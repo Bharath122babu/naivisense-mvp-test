@@ -1,0 +1,96 @@
+from __future__ import annotations
+from http.cookies import SimpleCookie
+from .security import authenticate_access
+from .db import SessionLocal
+from .config import get_settings
+from starlette.concurrency import run_in_threadpool
+
+settings = get_settings()
+try:
+    import socketio
+except ImportError:
+    if settings.production_like:
+        raise RuntimeError("python-socketio is required in production")
+    socketio=None
+socket_origins = "*" if settings.tunnel_mode and not settings.production_like else settings.origins
+
+def _authenticate(token):
+    with SessionLocal() as db:
+        user=authenticate_access(token,db)
+        from .services.centre_access import require_active_centre,require_password_change
+        require_active_centre(db,user)
+        require_password_change(user)
+        return user.id,user.id if user.role=='center_head' else user.center_id
+
+if socketio:
+    class AuthorizedRedisManager(socketio.AsyncRedisManager):
+        async def _handle_emit(self,message):
+            room=message.get('room')
+            # Every receiving process authenticates its own live sockets.
+            if not isinstance(room,str) or not room.startswith('user:'):return
+            for sid,_ in list(self.get_participants(message.get('namespace') or '/',room)):
+                try: session=await self.server.get_session(sid)
+                except KeyError:continue
+                if await _active(sid,session):
+                    local=dict(message,room=sid)
+                    await super()._handle_emit(local)
+
+        async def _publish(self,data):
+            # The base manager logs and swallows failures. Raise so the saved
+            # outbox job retries instead of incorrectly marking delivery done.
+            result=await super()._publish(data)
+            if result is None:raise RuntimeError('REALTIME_BROKER_UNAVAILABLE')
+            return result
+
+manager=AuthorizedRedisManager(settings.redis_url,channel='naivisense-events',redis_options={'socket_connect_timeout':3,'socket_timeout':5}) if socketio and settings.redis_url else None
+sio = socketio.AsyncServer(async_mode="asgi", client_manager=manager, cors_allowed_origins=socket_origins, logger=False, engineio_logger=False) if socketio else None
+
+if sio:
+    @sio.event
+    async def connect(sid,environ,auth):
+        token=(auth or {}).get("token")
+        if not token:
+            cookie=SimpleCookie()
+            try: cookie.load(environ.get("HTTP_COOKIE",""))
+            except Exception: return False
+            token=cookie["ns_access"].value if "ns_access" in cookie else None
+            origin=environ.get("HTTP_ORIGIN")
+            allowed=set(settings.origins)
+            if settings.public_app_url: allowed.add(settings.public_app_url.rstrip("/"))
+            if not settings.secure_http:
+                allowed.add(environ.get("wsgi.url_scheme","http")+"://"+environ.get("HTTP_HOST",""))
+            if origin not in allowed: return False
+        if not token:return False
+        try:
+            user_id,center_id=await run_in_threadpool(_authenticate,token)
+        except Exception:return False
+        await sio.save_session(sid,{"user_id":user_id,"center_id":center_id,"token":token})
+        await sio.enter_room(sid,f"user:{user_id}")
+        return True
+
+    @sio.on("joinRoom")
+    async def join_room(sid, requested_user_id):
+        session=await sio.get_session(sid)
+        if not await _active(sid,session): return {"ok":False}
+        # Client can only join its own room; caller-supplied room IDs are never trusted.
+        if str(requested_user_id)!=str(session.get("user_id")):return {"ok":False}
+        await sio.enter_room(sid,f"user:{session['user_id']}")
+        return {"ok":True}
+
+async def _active(sid,session):
+    try:
+        await run_in_threadpool(_authenticate,session["token"])
+        return True
+    except Exception:
+        await sio.disconnect(sid)
+        return False
+
+async def emit_user(user_id:str,event:str,data:dict):
+    if not sio: return
+    if manager:
+        await sio.emit(event,data,room=f'user:{user_id}')
+        return
+    # Revalidate before sending sensitive events to an established connection.
+    for sid,_ in list(sio.manager.get_participants("/",f"user:{user_id}")):
+        session=await sio.get_session(sid)
+        if await _active(sid,session): await sio.emit(event,data,to=sid)

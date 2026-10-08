@@ -1,0 +1,8 @@
+.env*
+.local/
+.team-test/
+__pycache__/
+*.db
+*.log
+*.key
+*.keystore

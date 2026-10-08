@@ -1,0 +1,151 @@
+from __future__ import annotations
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+
+
+def _bool(name: str, default: bool=False) -> bool:
+    return os.getenv(name, str(default)).strip().lower() in {"1","true","yes","on"}
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str = os.getenv("APP_NAME", "NaiviSense API")
+    environment: str = os.getenv("ENVIRONMENT", "development")
+    public_test_mode: bool = _bool("PUBLIC_TEST_MODE", False)
+    api_prefix: str = "/api/v1"
+    database_url: str = os.getenv("DATABASE_URL", "sqlite:///./naivisense.db")
+    jwt_access_secret: str = os.getenv("JWT_ACCESS_SECRET", "dev-access-change-me-please-use-32bytes")
+    jwt_refresh_secret: str = os.getenv("JWT_REFRESH_SECRET", "dev-refresh-change-me-please-use-32bytes")
+    jwt_issuer: str = os.getenv("JWT_ISSUER", "naivisense")
+    jwt_audience: str = os.getenv("JWT_AUDIENCE", "naivisense-app")
+    access_ttl_minutes: int = int(os.getenv("ACCESS_TTL_MINUTES", "30"))
+    refresh_ttl_days: int = int(os.getenv("REFRESH_TTL_DAYS", "30"))
+    field_encryption_key: str = os.getenv("FIELD_ENCRYPTION_KEY", "")
+    allowed_origins: str = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:8080")
+    max_request_bytes: int = int(os.getenv("MAX_REQUEST_BYTES", str(160*1024*1024)))
+    rate_limit_per_minute: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "180"))
+    user_rate_limit_per_minute: int = int(os.getenv("USER_RATE_LIMIT_PER_MINUTE", "600"))
+    upload_concurrency: int = int(os.getenv("UPLOAD_CONCURRENCY", "16"))
+    auth_rate_limit_per_minute: int = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "60"))
+    upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads")
+    upload_max_bytes: int = int(os.getenv("UPLOAD_MAX_BYTES", str(25*1024*1024)))
+    video_upload_max_bytes: int = int(os.getenv("VIDEO_UPLOAD_MAX_BYTES", str(150*1024*1024)))
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    gemini_embedding_model: str = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2")
+    gemini_embedding_dimensions: int = int(os.getenv("GEMINI_EMBEDDING_DIMENSIONS", "768"))
+    google_client_id: str = os.getenv("GOOGLE_CLIENT_ID", "")
+    google_client_secret: str = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    google_redirect_uri: str = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/v1/google/callback")
+    google_oauth_state_secret: str = os.getenv("GOOGLE_OAUTH_STATE_SECRET", "dev-google-state-change-me-use-32bytes")
+    trust_proxy: bool = _bool("TRUST_PROXY", False)
+    auto_create_schema: bool = _bool("AUTO_CREATE_SCHEMA", True)
+    serve_frontend: bool = _bool("SERVE_FRONTEND", False)
+    frontend_dist: str = os.getenv("FRONTEND_DIST", "")
+    tunnel_mode: bool = _bool("TUNNEL_MODE", False)
+    public_app_url: str = os.getenv("PUBLIC_APP_URL", "")
+    redis_url: str = os.getenv("REDIS_URL", "")
+    api_workers: int = int(os.getenv("API_WORKERS", "1"))
+    jobs_enabled: bool = _bool("JOBS_ENABLED", True)
+    recovery_smtp_host: str = os.getenv("RECOVERY_SMTP_HOST", "")
+    recovery_smtp_port: int = int(os.getenv("RECOVERY_SMTP_PORT", "587"))
+    recovery_smtp_user: str = os.getenv("RECOVERY_SMTP_USER", "")
+    recovery_smtp_password: str = os.getenv("RECOVERY_SMTP_PASSWORD", "")
+    recovery_smtp_from: str = os.getenv("RECOVERY_SMTP_FROM", "")
+    recovery_smtp_ssl: bool = _bool("RECOVERY_SMTP_SSL", False)
+
+    @property
+    def production_like(self) -> bool:
+        return self.environment.strip().lower() in {'production','staging'}
+
+    @property
+    def secure_http(self) -> bool:
+        return self.production_like or self.public_test_mode
+
+    def validate_public_test(self) -> None:
+        """Protect a disposable HTTPS demo without relaxing production rules."""
+        if not self.public_test_mode:
+            return
+        if self.environment.strip().lower() != 'testing':
+            raise RuntimeError('PUBLIC_TEST_MODE requires ENVIRONMENT=testing')
+        from urllib.parse import urlsplit
+        origin = urlsplit(self.public_app_url)
+        if (origin.scheme != 'https' or not origin.netloc or origin.username or
+                origin.path not in {'', '/'} or origin.query or origin.fragment):
+            raise RuntimeError('Public tests require an HTTPS PUBLIC_APP_URL origin')
+        if (not self.origins or '*' in self.origins or
+                any(not x.startswith('https://') for x in self.origins) or
+                self.public_app_url.rstrip('/') not in self.origins):
+            raise RuntimeError('Public tests require explicit HTTPS ALLOWED_ORIGINS including PUBLIC_APP_URL')
+        values = (self.jwt_access_secret, self.jwt_refresh_secret,
+                  self.google_oauth_state_secret, self.field_encryption_key)
+        if any(len(x) < 32 or 'change-me' in x.lower() or x.lower().startswith('dev-') for x in values) or len(set(values)) != 4:
+            raise RuntimeError('Public tests require four different random signing/encryption secrets')
+        if self.tunnel_mode or self.api_workers != 1:
+            raise RuntimeError('Public tests require explicit origins and one API worker')
+
+    @property
+    def origins(self) -> list[str]:
+        return [x.strip() for x in self.allowed_origins.split(",") if x.strip()]
+
+    def validate_production(self) -> None:
+        if not self.production_like:
+            return
+        secrets_to_check = {
+            "JWT_ACCESS_SECRET": self.jwt_access_secret,
+            "JWT_REFRESH_SECRET": self.jwt_refresh_secret,
+            "GOOGLE_OAUTH_STATE_SECRET": self.google_oauth_state_secret,
+            "FIELD_ENCRYPTION_KEY": self.field_encryption_key,
+        }
+        for name, value in secrets_to_check.items():
+            if len(value) < 32 or "change-me" in value.lower() or value.lower().startswith("dev-"):
+                raise RuntimeError(f"{name} must be configured with at least 32 random characters in production")
+        if not self.database_url.startswith(("postgresql+psycopg://", "postgresql://")):
+            raise RuntimeError("Production DATABASE_URL must point to PostgreSQL")
+        if any(marker in self.database_url.lower() for marker in ("change-me", "naivisense-local-only")):
+            raise RuntimeError("Production DATABASE_URL may not use a documented development password")
+        if bool(self.google_client_id) != bool(self.google_client_secret):
+            raise RuntimeError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured together")
+        if self.google_client_id and not self.google_redirect_uri.lower().startswith("https://"):
+            raise RuntimeError("Production GOOGLE_REDIRECT_URI must use HTTPS when Google OAuth is enabled")
+        if self.auto_create_schema:
+            raise RuntimeError("AUTO_CREATE_SCHEMA must be false in production; use Alembic migrations")
+        if not self.origins or "*" in self.origins:
+            raise RuntimeError("Production ALLOWED_ORIGINS must contain explicit origins and may not use wildcard CORS")
+        from urllib.parse import urlsplit
+        origin=urlsplit(self.public_app_url)
+        if origin.scheme!="https" or not origin.netloc or origin.path not in {"","/"} or origin.query or origin.fragment:
+            raise RuntimeError("Production PUBLIC_APP_URL must be a valid HTTPS origin")
+        if any(not x.startswith("https://") for x in self.origins) or self.public_app_url.rstrip("/") not in self.origins:
+            raise RuntimeError("Production origins must use HTTPS and include PUBLIC_APP_URL")
+        if self.tunnel_mode:
+            raise RuntimeError("TUNNEL_MODE must be false in production")
+        if not self.jobs_enabled:
+            raise RuntimeError("JOBS_ENABLED must be true in production for durable delivery")
+        if self.api_workers>1 and not self.redis_url:
+            raise RuntimeError("Multiple API workers require REDIS_URL for shared realtime delivery")
+        if self.jwt_access_secret==self.jwt_refresh_secret:
+            raise RuntimeError("Access and refresh signing secrets must be different")
+        if not all((self.recovery_smtp_host,self.recovery_smtp_user,self.recovery_smtp_password,self.recovery_smtp_from)):
+            raise RuntimeError("Production password recovery SMTP must be configured")
+        if not 1<=self.access_ttl_minutes<=30 or not 1<=self.refresh_ttl_days<=30:
+            raise RuntimeError("Production access/refresh lifetimes must be within 30 minutes/30 days")
+        if self.max_request_bytes < max(self.upload_max_bytes,self.video_upload_max_bytes) + 1024 * 1024:
+            raise RuntimeError("MAX_REQUEST_BYTES must exceed UPLOAD_MAX_BYTES to allow multipart overhead")
+
+@lru_cache
+def get_settings() -> Settings:
+    s=Settings()
+    if s.environment.strip().lower() not in {'development','test','testing','staging','production'}:raise RuntimeError('ENVIRONMENT must be development, test, staging or production')
+    if s.max_request_bytes <= 0 or s.upload_max_bytes <= 0 or s.video_upload_max_bytes <= 0:
+        raise RuntimeError("Request/upload size limits must be positive")
+    if not 1<=s.api_workers<=16:raise RuntimeError('API_WORKERS must be between 1 and 16')
+    if min(s.rate_limit_per_minute,s.user_rate_limit_per_minute,s.upload_concurrency,s.auth_rate_limit_per_minute,s.access_ttl_minutes,s.refresh_ttl_days)<=0:
+        raise RuntimeError("Rate limits and session lifetimes must be positive")
+    if not 128 <= s.gemini_embedding_dimensions <= 3072:
+        raise RuntimeError("GEMINI_EMBEDDING_DIMENSIONS must be between 128 and 3072")
+    if s.database_url.startswith(("postgresql+psycopg://", "postgresql://")) and s.gemini_embedding_dimensions != 768:
+        raise RuntimeError("This PostgreSQL schema stores vector(768); use 768 or create a matching Alembic migration")
+    s.validate_production()
+    s.validate_public_test()
+    return s

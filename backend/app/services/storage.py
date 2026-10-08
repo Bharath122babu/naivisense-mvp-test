@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import secrets
+from pathlib import Path
+from fastapi import UploadFile
+from ..config import get_settings
+from ..errors import AppError
+
+settings=get_settings()
+SAFE_VIDEO={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov"}
+SAFE_DOC={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png"}
+
+
+def _signature_matches(content_type: str, head: bytes) -> bool:
+    if content_type in {"video/mp4","video/quicktime"}:
+        return len(head) >= 12 and head[4:8] == b"ftyp"
+    if content_type == "video/webm":
+        return head.startswith(b"\x1a\x45\xdf\xa3")
+    if content_type == "application/pdf":
+        return head.startswith(b"%PDF-")
+    if content_type == "image/jpeg":
+        return head.startswith(b"\xff\xd8\xff")
+    if content_type == "image/png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    return False
+
+
+async def save_upload(file:UploadFile, *, category:str, allowed:dict[str,str], max_bytes:int|None=None)->tuple[str,str]:
+    if file.content_type not in allowed:
+        raise AppError(415,"UNSUPPORTED_MEDIA_TYPE","File type is not allowed")
+    limit=max_bytes or settings.upload_max_bytes
+    folder=Path(settings.upload_dir)/category
+    folder.mkdir(parents=True,exist_ok=True)
+    key=f"{secrets.token_hex(16)}{allowed[file.content_type]}"
+    path=folder/key
+    # A cleanup intent is durable before writing bytes. If the process dies
+    # before its business transaction commits, the orphan is reclaimed later.
+    from ..db import SessionLocal
+    from .jobs import enqueue
+    from .. import models
+    from datetime import datetime, timedelta, timezone
+    with SessionLocal() as cleanup_db:
+        cleanup_key='orphan:'+key
+        enqueue(cleanup_db,'file_orphan',{'path':str(path.resolve()),'url':f'/api/v1/media/{category}/{key}'},cleanup_key)
+        cleanup_db.query(models.Job).filter_by(dedupe_key=cleanup_key).update({'available_at':datetime.now(timezone.utc)+timedelta(hours=1)})
+        cleanup_db.commit()
+    size=0
+    head=b""
+    try:
+        with path.open("wb") as out:
+            while True:
+                chunk=await file.read(1024*1024)
+                if not chunk: break
+                if len(head)<32: head=(head+chunk)[:32]
+                size+=len(chunk)
+                if size>limit:
+                    raise AppError(413,"FILE_TOO_LARGE",f"File exceeds {limit} bytes")
+                out.write(chunk)
+        if size==0 or not _signature_matches(file.content_type or "",head):
+            raise AppError(415,"INVALID_FILE_SIGNATURE","Uploaded file content does not match its declared type")
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return str(path.resolve()), f"/api/v1/media/{category}/{key}"
+
+
+def commit_upload(db,path,payload):
+    from ..operations import commit_result
+    try:
+        db.flush()
+        return commit_result(db,payload())
+    except Exception:
+        db.rollback()
+        # The durable orphan job remains if immediate cleanup itself fails.
+        try:Path(path).unlink(missing_ok=True)
+        except OSError:pass
+        raise
+
+
+def enqueue_replaced_media(db,url):
+    if not url or not url.startswith('/api/v1/media/'):return
+    from .jobs import enqueue
+    parts=url.split('/')
+    if len(parts)!=6:return
+    try:path=resolve_media(parts[-2],parts[-1])
+    except AppError:return
+    # Recheck references before deletion, even for replaced legacy media.
+    enqueue(db,'file_orphan',{'path':str(path),'url':url},'replaced:'+parts[-1])
+
+
+def resolve_media(category:str,key:str)->Path:
+    if category not in {"videos","documents","photos","evidence"} or "/" in key or ".." in key:
+        raise AppError(404,"NOT_FOUND","Media not found")
+    p=(Path(settings.upload_dir)/category/key).resolve()
+    root=Path(settings.upload_dir).resolve()
+    if root not in p.parents or not p.exists() or not p.is_file():
+        raise AppError(404,"NOT_FOUND","Media not found")
+    return p

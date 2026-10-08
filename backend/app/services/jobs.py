@@ -1,0 +1,184 @@
+"""Transactional outbox with recoverable leases and bounded delivery retries."""
+import asyncio
+import json
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from sqlalchemy import update, or_, and_, case, delete
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from starlette.concurrency import run_in_threadpool
+from .. import models
+from ..db import SessionLocal
+from ..security import encrypt_secret, decrypt_secret
+from ..errors import AppError
+from ..config import get_settings
+from ..log_keeper import log_event
+
+def enqueue(db,kind,payload,key):
+    now=datetime.now(timezone.utc)
+    insert=pg_insert if db.bind.dialect.name=='postgresql' else sqlite_insert
+    encoded=encrypt_secret(json.dumps(payload,separators=(',',':')))
+    statement=insert(models.Job).values(id=models.new_id(),created_at=now,updated_at=now,kind=kind,dedupe_key=key,payload_encrypted=encoded,status='pending',attempts=0,available_at=now)
+    # Calendar and generic refresh jobs represent the latest desired state. Updating a leased job
+    # keeps its lease, so a second worker cannot run the same resource in parallel.
+    if kind=='calendar' or (kind=='realtime' and payload.get('event')=='dataChanged'):
+        statement=statement.on_conflict_do_update(index_elements=['dedupe_key'],set_={
+            'payload_encrypted':encoded,'updated_at':now,'available_at':now,'error_code':None,
+            'status':case((models.Job.status=='processing','processing'),else_='pending'),
+            'attempts':case((models.Job.status=='processing',models.Job.attempts),else_=0),
+        })
+    else:statement=statement.on_conflict_do_nothing(index_elements=['dedupe_key'])
+    db.execute(statement)
+
+def claim(job_id=None):
+    now=datetime.now(timezone.utc)
+    owner=secrets.token_hex(16)
+    with SessionLocal() as db:
+        eligible=or_(and_(models.Job.status=='pending',models.Job.available_at<=now),and_(models.Job.status=='processing',models.Job.lease_until<now))
+        query=db.query(models.Job.id).filter(eligible)
+        if job_id:query=query.filter(models.Job.id==job_id)
+        priority=case((models.Job.kind=='account_email',0),(models.Job.kind=='calendar',1),else_=2)
+        ident=query.order_by(priority,models.Job.available_at,models.Job.id).limit(1).scalar()
+        if not ident:return None
+        won=db.execute(update(models.Job).where(models.Job.id==ident,eligible).values(status='processing',owner=owner,lease_until=now+timedelta(minutes=2),attempts=models.Job.attempts+1)).rowcount
+        db.commit()
+        if not won:return None
+        row=db.get(models.Job,ident)
+        return {'id':ident,'owner':owner,'kind':row.kind,'encoded':row.payload_encrypted,'attempts':row.attempts}
+
+def finish(job,error=None):
+    now=datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        row=db.query(models.Job).filter_by(id=job['id'],owner=job['owner'],status='processing').with_for_update().first()
+        if not row:return
+        row.owner=None;row.lease_until=None
+        if row.payload_encrypted!=job['encoded']:
+            row.status='pending';row.attempts=0;row.available_at=now;row.error_code=None
+        elif error:
+            row.error_code=error.code if isinstance(error,AppError) else type(error).__name__
+            row.status='failed' if row.attempts>=5 or isinstance(error,AppError) and not error.retryable else 'pending'
+            row.available_at=now+timedelta(seconds=min(3600,30*2**(row.attempts-1)))
+            log_event('JOB_DELIVERY_RETRY' if row.status=='pending' else 'JOB_DELIVERY_EXHAUSTED',error=error,component='jobs',job_kind=row.kind,attempt=row.attempts)
+            if row.status=='failed':
+                log_event('JOB_FAILED',error=error,component='jobs',job_kind=row.kind,attempt=row.attempts)
+            if row.kind=='calendar' and row.status=='failed':
+                payload=json.loads(decrypt_secret(row.payload_encrypted))
+                db.execute(update(models.Session).where(models.Session.id==payload['session_id'],models.Session.calendar_version==payload['version']).values(calendar_sync_status='failed'))
+        else:row.status='done';row.error_code=None
+        db.commit()
+
+def _calendar(payload):
+    from .google_calendar import create_event,update_event,delete_event
+    from ..serializers import iso
+    with SessionLocal() as db:
+        session=db.get(models.Session,payload['session_id'])
+        if not session or session.calendar_version!=payload['version']:return
+        version=session.calendar_version
+        event_id=session.calendar_event_id or 'ns'+session.id
+        if session.mode!='online' or session.status=='cancelled':
+            if session.calendar_event_id:delete_event(db,session.center_id,event_id)
+            values={'calendar_event_id':None,'meeting_link':None,'calendar_provider':None,'calendar_sync_status':'disabled'}
+        else:
+            event=create_event(db,session.center_id,event_id=event_id,summary=f'{session.type.replace("_"," ").title()} therapy',start=session.scheduled_at,end=session.end_at,description=f'NaiviSense session {session.id}',with_meet=True)
+            # Deterministic insert can recover an existing event after a crash.
+            # Patch always reconciles it to the current desired time/type.
+            event=update_event(db,session.center_id,event_id,{'start':{'dateTime':iso(session.scheduled_at)},'end':{'dateTime':iso(session.end_at)},'summary':f'{session.type.replace("_"," ").title()} therapy'})
+            link=event.get('hangoutLink') or next((x.get('uri') for x in event.get('conferenceData',{}).get('entryPoints',[]) if x.get('entryPointType')=='video'),None)
+            if not link:raise AppError(502,'MEETING_LINK_PENDING','The meeting provider has not created the link yet',retryable=True)
+            values={'calendar_event_id':event_id,'meeting_link':link,'calendar_provider':'google','calendar_sync_status':'synced'}
+            values['calendar_synced_at']=datetime.now(timezone.utc)
+        changed=db.execute(update(models.Session).where(models.Session.id==session.id,models.Session.calendar_version==version).values(**values)).rowcount
+        if not changed:
+            # Reconcile again if an edit committed during the provider call,
+            # including when another worker already finished the newer intent.
+            db.expire(session);db.refresh(session)
+            enqueue(db,'calendar',{'session_id':session.id,'version':session.calendar_version},'calendar:'+session.id)
+            session.calendar_sync_status='pending'
+            db.commit()
+            return
+        child=db.get(models.Child,session.child_id)
+        for uid in {session.therapist_id,child.parent_id if child else None} - {None}:
+            enqueue(db,'realtime',{'user_id':uid,'event':'sessionUpdated','data':{'sessionId':session.id,'childId':session.child_id,'calendar_sync_status':values['calendar_sync_status']}},f'calendar-notify:{session.id}:{version}:{uid}')
+        db.commit()
+
+def _sync_dispatch(kind,payload):
+    if kind=='calendar':return _calendar(payload)
+    if kind=='account_email':
+        from .mail import send_account_email
+        with SessionLocal() as db:
+            purpose=payload['purpose']
+            user=db.get(models.User,payload['user_id'])
+            if not user or user.deleted_at is not None or user.email!=payload['to']:return
+            if purpose!='notice':
+                model={'reset':models.PasswordReset,'verify':models.EmailVerification,'invite':models.Invitation}.get(purpose)
+                if model is None:raise AppError(500,'UNKNOWN_EMAIL_PURPOSE','Unsupported account email')
+                token=db.query(model).filter_by(token_hash=payload['token_hash'],user_id=user.id).first()
+                if not token or token.used_at is not None:return
+                expires=token.expires_at if token.expires_at.tzinfo else token.expires_at.replace(tzinfo=timezone.utc)
+                if expires<=datetime.now(timezone.utc):return
+                if purpose=='verify' and user.is_verified:return
+                if purpose=='invite' and user.password_hash!='!invite':return
+            if not send_account_email(payload['to'],payload['subject'],payload['body']):
+                raise AppError(503,'EMAIL_DELIVERY_FAILED','Email delivery is unavailable',retryable=True)
+        return
+    if kind=='email':
+        from .mail import send_center_email
+        with SessionLocal() as db:
+            if not send_center_email(db,payload['center_id'],payload['to'],payload['subject'],payload['body']):
+                raise AppError(503,'EMAIL_DELIVERY_FAILED','Email delivery is unavailable',retryable=True)
+        return
+    if kind in {'file_delete','file_orphan'}:
+        path=Path(payload['path']).resolve();root=Path(get_settings().upload_dir).resolve()
+        if root not in path.parents:raise AppError(400,'INVALID_STORAGE_PATH','File cleanup target is invalid')
+        if kind=='file_orphan':
+            with SessionLocal() as db:
+                if db.query(models.Video.id).filter_by(storage_key=str(path)).first():return
+                if db.query(models.User.id).filter_by(photo_url=payload['url']).first():return
+                if db.query(models.Child.id).filter_by(photo_url=payload['url']).first():return
+                if db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=payload['url']).first():return
+                if db.query(models.TherapistProfile.user_id).filter(or_(models.TherapistProfile.degree_certificate_url==payload['url'],models.TherapistProfile.identity_proof_url==payload['url'])).first():return
+        path.unlink(missing_ok=True)
+        return
+    raise AppError(500,'UNKNOWN_JOB','Unsupported job type')
+
+async def run_once(job_id=None):
+    job=await run_in_threadpool(claim,job_id)
+    if not job:return False
+    try:
+        payload=json.loads(decrypt_secret(job['encoded']))
+        if job['kind']=='realtime':
+            from ..realtime import emit_user
+            await emit_user(payload['user_id'],payload['event'],payload['data'])
+        else:await run_in_threadpool(_sync_dispatch,job['kind'],payload)
+    except asyncio.CancelledError:
+        # Leave the lease intact. Another worker recovers it after expiry.
+        raise
+    except Exception as error:
+        await run_in_threadpool(finish,job,error)
+    else:await run_in_threadpool(finish,job)
+    return True
+
+async def worker(stop):
+    cleaned_at=None
+    while not stop.is_set():
+        try:
+            now=datetime.now(timezone.utc)
+            if cleaned_at is None or now-cleaned_at>timedelta(hours=1):
+                await run_in_threadpool(cleanup)
+                cleaned_at=now
+            if await run_once():continue
+        except Exception as error:
+            log_event('JOB_WORKER_FAILED',error=error,component='jobs')
+        try:await asyncio.wait_for(stop.wait(),timeout=1)
+        except asyncio.TimeoutError:pass
+
+def cleanup():
+    now=datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.execute(delete(models.Operation).where(models.Operation.expires_at<now,or_(models.Operation.status=='done',models.Operation.lease_until<now)))
+        db.execute(delete(models.Job).where(models.Job.status=='done',models.Job.updated_at<now-timedelta(days=7)))
+        db.execute(delete(models.Job).where(models.Job.status=='failed',models.Job.updated_at<now-timedelta(days=30)))
+        # All application counters use one-minute windows; keep five minutes.
+        db.execute(delete(models.RateBucket).where(models.RateBucket.window<int(now.timestamp())//60-5))
+        db.commit()
