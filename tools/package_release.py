@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+import argparse
 import hashlib
 import json
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT.parent / "NaiviSense-fixed-2026-10-05.zip"
+OUTPUT = ROOT.parent / "NaiviSense-source.zip"
 ROOT_FILES = {
     ".env.example", ".gitignore", "AUDIT_REPORT.md", "README.md", "CLAUDE.md",
     "RAG_DIET_PLAN_KNOWLEDGE_BASE.md", "RAG_HOME_PLAN_KNOWLEDGE_BASE.md",
@@ -22,7 +24,8 @@ SKIP_DIRS = {
     ".git", ".local", ".venv-local", ".venv", "venv", "__pycache__",
     ".pytest_cache", ".mypy_cache", ".ruff_cache", ".dart_tool",
     ".gradle", ".symlinks", "Pods", "uploads", "logs", "backups",
-    "node_modules", ".plugin_symlinks", "ephemeral",
+    "node_modules", ".plugin_symlinks", "ephemeral", ".vercel", ".team-test",
+    ".claude", "dist", "credentials",
 }
 
 
@@ -43,10 +46,11 @@ def included(path: Path) -> bool:
     if any(part.startswith(".flutter-plugins") for part in parts):
         return False
     if parts[0] == "naivisense" and "build" in parts:
-        return len(parts) > 3 and parts[1:3] == ("build", "web")
+        if not (len(parts) > 3 and parts[1:3] == ("build", "web")):
+            return False
     if path.name in {".env.example", ".env.production.example"}:
         return True
-    if path.name.startswith((".env", "client_secret_")) or path.suffix in {".apk",".db", ".log", ".pyc", ".pyo", ".pem", ".key", ".enc", ".jks", ".keystore", ".p12", ".pfx"}:
+    if path.name.startswith((".env", "client_secret_")) or path.suffix.lower() in {".apk", ".zip", ".db", ".sqlite", ".sqlite3", ".log", ".pyc", ".pyo", ".pem", ".key", ".enc", ".jks", ".keystore", ".p12", ".pfx"} or path.name.endswith(("-wal", "-shm", "-journal")):
         return False
     if path.name in {"local.properties", "key.properties", ".packages", ".DS_Store"}:
         return False
@@ -78,21 +82,46 @@ def verify_build(root=ROOT):
         raise SystemExit('Web build is missing or stale. Run python tools/build_web.py before packaging.')
 
 
-def main() -> None:
+def source_files(root=ROOT):
+    """Prune toolchains and local state before walking the source tree."""
+    root = Path(root)
+    for directory, folders, names in os.walk(root, followlinks=False):
+        current = Path(directory)
+        relative = current.relative_to(root)
+        folders[:] = sorted(folder for folder in folders
+                            if folder not in SKIP_DIRS
+                            and not (current / folder).is_symlink()
+                            and (relative.parts or folder in SOURCE_DIRS))
+        if relative.parts == ("naivisense", "build"):
+            folders[:] = [folder for folder in folders if folder == "web"]
+        for name in sorted(names):
+            path = current / name
+            # included() intentionally uses the real project root.
+            if not path.is_symlink() and included(ROOT / path.relative_to(root)):
+                yield path
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=OUTPUT)
+    output = parser.parse_args(argv).output.resolve()
+    if output.suffix.lower() != '.zip':
+        parser.error('The source archive must end in .zip')
     web_index = ROOT / "naivisense" / "build" / "web" / "index.html"
     if not web_index.is_file():
         raise SystemExit("Build Flutter Web before packaging: naivisense/build/web/index.html is missing")
     verify_build()
-    files = sorted(path for path in ROOT.rglob("*") if path.is_file() and included(path))
-    pending=OUTPUT.with_suffix('.zip.pending')
+    files = sorted(source_files())
+    output.parent.mkdir(parents=True, exist_ok=True)
+    pending=output.with_suffix('.zip.pending')
     with ZipFile(pending, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
         for path in files:
-            archive.write(path, path.relative_to(ROOT.parent))
-    pending.replace(OUTPUT)
-    with OUTPUT.open('rb') as source:checksum=hashlib.file_digest(source,'sha256').hexdigest()
-    for sidecar in (OUTPUT.with_suffix('.sha256'),Path(str(OUTPUT)+'.sha256')):
-        sidecar.write_text(f'{checksum}  {OUTPUT.name}\n')
-    print(f"Packaged {len(files)} files: {OUTPUT} ({OUTPUT.stat().st_size:,} bytes)")
+            archive.write(path, Path('NaiviSense-final') / path.relative_to(ROOT))
+    pending.replace(output)
+    with output.open('rb') as source:checksum=hashlib.file_digest(source,'sha256').hexdigest()
+    for sidecar in (output.with_suffix('.sha256'),Path(str(output)+'.sha256')):
+        sidecar.write_text(f'{checksum}  {output.name}\n')
+    print(f"Packaged {len(files)} files: {output} ({output.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

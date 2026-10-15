@@ -1,0 +1,247 @@
+name: Test, build and deliver MVP
+
+on:
+  push:
+    branches: [main, 'release/**', 'cleanup/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mvp-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  FLUTTER_VERSION: '3.47.5'
+  PYTHON_VERSION: '3.13'
+  NAIVISENSE_WAKE_URL: https://naivisense-mvp-testing.vercel.app/api/wake
+
+jobs:
+  backend:
+    name: Backend, API contracts and dependency audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - run: pip install -r backend/requirements.lock pytest pip-audit
+      - name: Backend tests on disposable SQLite
+        run: python -m pytest backend/tests -q --junitxml=backend-results.xml
+        env: {PYTHONPATH: backend}
+      - run: python backend/scripts/audit_routes.py
+      - run: python backend/scripts/audit_schema.py
+      - run: python tools/audit_frontend.py
+      - run: python tools/audit_dart_dependencies.py
+      - run: pip-audit -r backend/requirements.lock
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-results
+          path: backend-results.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  postgres-business:
+    name: PostgreSQL ${{ matrix.postgres }} and Redis integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [pg16, pg17]
+    services:
+      postgres:
+        image: pgvector/pgvector:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: naivisense
+          POSTGRES_PASSWORD: ci-synthetic-password-only
+          POSTGRES_DB: naivisense_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U naivisense -d naivisense_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://naivisense:ci-synthetic-password-only@localhost:5432/naivisense_test
+      NAIVISENSE_TEST_POSTGRES_URL: postgresql+psycopg://naivisense:ci-synthetic-password-only@localhost:5432/naivisense_test
+      NAIVISENSE_TEST_REDIS_URL: redis://localhost:6379/15
+      NAIVISENSE_REQUIRE_INTEGRATION: 'true'
+    defaults:
+      run: {working-directory: backend}
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - run: pip install -r requirements.lock pytest
+      - run: alembic upgrade head
+      - run: python scripts/check_postgres.py
+        env: {AUTO_CREATE_SCHEMA: 'false'}
+      - name: Full suite with integration skips forbidden
+        run: python -m pytest -q --junitxml=../postgres-results.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: postgres-${{ matrix.postgres }}-results
+          path: postgres-results.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  frontend:
+    name: Flutter analysis, tests and web release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ env.PYTHON_VERSION }}'}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+        working-directory: naivisense
+      - run: flutter analyze --no-fatal-infos
+        working-directory: naivisense
+      - run: flutter test --no-pub
+        working-directory: naivisense
+      - name: Build web with a source freshness receipt
+        run: python tools/build_web.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-release-candidate
+          path: naivisense/build/web
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    name: Signed Android MVP build
+    if: github.event_name != 'pull_request'
+    needs: [backend, postgres-business, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+        working-directory: naivisense
+      - name: Restore existing MVP test signing identity
+        env:
+          MVP_KEYSTORE_BASE64: ${{ secrets.MVP_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$MVP_KEYSTORE_BASE64" || { echo 'Configure MVP_KEYSTORE_BASE64 before delivering installable updates'; exit 1; }
+          printf '%s' "$MVP_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mvp.keystore"
+          chmod 600 "$RUNNER_TEMP/mvp.keystore"
+      - name: Build one APK for ARM32 and ARM64 phones
+        working-directory: naivisense
+        env:
+          NAIVISENSE_OPTIMIZED_TEST_BUILD: 'true'
+          NAIVISENSE_DEBUG_KEYSTORE: ${{ runner.temp }}/mvp.keystore
+        run: >-
+          flutter build apk --release --no-pub --target-platform android-arm,android-arm64
+          --dart-define=NAIVISENSE_API_BASE_URL=https://sb-7ocbi5at5sdk.vercel.run/api/v1
+          --dart-define=NAIVISENSE_SOCKET_URL=https://sb-7ocbi5at5sdk.vercel.run
+          --dart-define=NAIVISENSE_WAKE_URL="$NAIVISENSE_WAKE_URL"
+      - name: Verify Android signature
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$signer"
+          result=$("$signer" verify --verbose --print-certs naivisense/build/app/outputs/flutter-apk/app-release.apk)
+          printf '%s\n' "$result"
+          printf '%s\n' "$result" | grep -F 'certificate SHA-1 digest: 04cb9db5ca9198cdeeff0a9892fefa19b08265a9'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-mvp-candidate
+          path: naivisense/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  backup-restore:
+    name: Production container and encrypted recovery rehearsal
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v5
+        with: {name: web-release-candidate, path: naivisense/build/web}
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ env.PYTHON_VERSION }}'}
+      - run: pip install -r backend/requirements.lock
+      - run: python tools/verify_operations.py
+
+  package:
+    name: Verify and package APK and complete source ZIP
+    if: github.event_name != 'pull_request'
+    needs: [backend, postgres-business, frontend, android, backup-restore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ env.PYTHON_VERSION }}'}
+      - uses: actions/download-artifact@v5
+        with: {name: web-release-candidate, path: naivisense/build/web}
+      - uses: actions/download-artifact@v5
+        with: {name: android-mvp-candidate, path: dist}
+      - run: mv dist/app-release.apk dist/NaiviSense.apk
+      - run: python tools/package_release.py --output dist/NaiviSense-source.zip
+      - name: Verify archives and write release checksums
+        env: {RELEASE_COMMIT: '${{ github.sha }}'}
+        run: >-
+          python tools/release_manifest.py --source dist/NaiviSense-source.zip
+          --apk dist/NaiviSense.apk --output dist/release-manifest.json --commit "$RELEASE_COMMIT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naivisense-mvp-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  deliver:
+    name: Deliver tagged MVP release for review
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: naivisense-mvp-release, path: dist}
+      - name: Create draft prerelease after every gate passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: >-
+          gh release create "$RELEASE_TAG" dist/* --verify-tag --draft --prerelease
+          --title "NaiviSense $RELEASE_TAG"
+          --notes "Tested MVP APK, complete source ZIP and SHA-256 manifest. Review before publishing. Live hosting and database migrations are separate operations."

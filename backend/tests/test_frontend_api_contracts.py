@@ -1,8 +1,24 @@
 """Compare the shipped Dart API calls with FastAPI's registered methods."""
 from pathlib import Path
 import re
+import subprocess
+import sys
 
 from app.main import app
+
+
+def test_ci_route_audit_handles_dotted_dart_interpolation():
+    script = Path(__file__).resolve().parents[1] / 'scripts/audit_routes.py'
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'unmatched=0' in result.stdout
+
+
+def test_ci_schema_audit_covers_incremental_column_helpers():
+    script = Path(__file__).resolve().parents[1] / 'scripts/audit_schema.py'
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'schema_audit=ok' in result.stdout
 
 
 def test_frontend_literal_api_calls_have_registered_backend_methods():

@@ -24,18 +24,42 @@ blocks = dict(re.findall(r"CREATE TABLE\s+([a-z_]+)\s*\((.*?)\n\);", source, re.
 for incremental in sorted(migration.parent.glob('*.py')):
     if incremental==migration: continue
     tree=ast.parse(incremental.read_text())
-    for node in ast.walk(tree):
+    upgrade=next(node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name=='upgrade')
+    parents={child:parent for parent in ast.walk(upgrade) for child in ast.iter_child_nodes(parent)}
+    helpers={node.name:node for node in ast.walk(upgrade) if isinstance(node,ast.FunctionDef)}
+
+    def column_names(node):
+        if isinstance(node,ast.Starred):return column_names(node.value)
+        if isinstance(node,(ast.List,ast.Tuple)):
+            return [name for child in node.elts for name in column_names(child)]
+        if isinstance(node,ast.Call):
+            if isinstance(node.func,ast.Attribute) and node.func.attr=='Column':
+                return [ast.literal_eval(node.args[0])]
+            if isinstance(node.func,ast.Name) and node.func.id in helpers:
+                returns=[item for item in helpers[node.func.id].body if isinstance(item,ast.Return)]
+                if len(returns)!=1:raise RuntimeError('Unsupported column helper in '+incremental.name)
+                return column_names(returns[0].value)
+        if isinstance(node,ast.Name):
+            parent=parents.get(node)
+            while parent:
+                if isinstance(parent,ast.For) and isinstance(parent.target,ast.Name) and parent.target.id==node.id:
+                    return column_names(parent.iter)
+                parent=parents.get(parent)
+            raise RuntimeError('Unresolved migration column '+node.id+' in '+incremental.name)
+        return []
+
+    for node in ast.walk(upgrade):
         if isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute) and node.func.attr=='create_table':
             table_name=ast.literal_eval(node.args[0])
             columns=[]
             for column in node.args[1:]:
-                if isinstance(column,ast.Call) and isinstance(column.func,ast.Attribute) and column.func.attr=='Column':
-                    columns.append(ast.literal_eval(column.args[0])+' COLUMN')
+                columns.extend(name+' COLUMN' for name in column_names(column))
             blocks[table_name]='\n'.join(columns)
         if isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute) and node.func.attr=='add_column':
             table_name=ast.literal_eval(node.args[0])
-            column_name=ast.literal_eval(node.args[1].args[0])
-            blocks[table_name]+='\n'+column_name+' COLUMN'
+            names=column_names(node.args[1])
+            if not names:raise RuntimeError('Unresolved added column in '+incremental.name)
+            blocks[table_name]+='\n'+'\n'.join(name+' COLUMN' for name in names)
 
 orm_tables = set(Base.metadata.tables)
 migration_tables = set(blocks)

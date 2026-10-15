@@ -2,7 +2,7 @@ name: naivisense
 description: AI-powered therapy coordination platform for children.
 publish_to: 'none'
 
-version: 1.0.3+10
+version: 1.0.4+11
 
 environment:
   sdk: ^3.11.5

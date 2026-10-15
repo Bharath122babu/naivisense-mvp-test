@@ -1,8 +1,8 @@
 {
   "date": "2026-10-16",
-  "release": "1.0.3-test",
-  "build": 10,
-  "purpose": "Source snapshot after frontend-first dead-code cleanup",
+  "release": "1.0.4-test",
+  "build": 11,
+  "purpose": "Current tested source and CI/CD release candidate",
   "files": [
     {
       "source": ".dockerignore",
@@ -18,9 +18,9 @@
     },
     {
       "source": ".github/workflows/release-checks.yml",
-      "stored": "repository-backup/github-workflows/release-checks.yml",
-      "bytes": 3851,
-      "sha256": "1b5b807861b96e85ecb1c6443ff5ccb07b33a5bcae1b48af673774905864dab4"
+      "stored": ".github/workflows/release-checks.yml",
+      "bytes": 9799,
+      "sha256": "6f275e7db73253a1f7fd917fc35948c56beea1976f5fcde7ca2d6a7670fc6a7e"
     },
     {
       "source": ".gitignore",
@@ -469,14 +469,14 @@
     {
       "source": "backend/scripts/audit_routes.py",
       "stored": "backend/scripts/audit_routes.py",
-      "bytes": 2011,
-      "sha256": "923b5107243ee54bf0e60d038671f8c3bebd1646db46d0247416a21c16cc654a"
+      "bytes": 2026,
+      "sha256": "b04d39de974d3ea89b47e7ef8cc435234106306670d85c9c34a9866261c15dcc"
     },
     {
       "source": "backend/scripts/audit_schema.py",
       "stored": "backend/scripts/audit_schema.py",
-      "bytes": 3462,
-      "sha256": "a8e9a3b5fe4a19f319d16096b410c89b52fc9e347343629c409066534fa16fbf"
+      "bytes": 4935,
+      "sha256": "9102b9929ba14deb6f10b0d6a725fd66994e4dd07962097fa62f3b6bc4805baf"
     },
     {
       "source": "backend/scripts/backup_media.py",
@@ -631,8 +631,8 @@
     {
       "source": "backend/tests/test_frontend_api_contracts.py",
       "stored": "backend/tests/test_frontend_api_contracts.py",
-      "bytes": 3599,
-      "sha256": "d78c045f13e0af8d57895f2b9472389cf1797057ab9790b7215db7d47aa2b108"
+      "bytes": 4349,
+      "sha256": "3c0f04e1853426d0449cccf57b723bfc125fce226fc15e70462ba4af77bcb54e"
     },
     {
       "source": "backend/tests/test_google_connection.py",
@@ -681,6 +681,12 @@
       "stored": "backend/tests/test_release_freshness.py",
       "bytes": 1235,
       "sha256": "b6abfe0b3348fc61dcbc30576e9c815e28c4e2e626cc7eb00d05d0148c5f0609"
+    },
+    {
+      "source": "backend/tests/test_release_packaging.py",
+      "stored": "backend/tests/test_release_packaging.py",
+      "bytes": 2588,
+      "sha256": "cda29fbeae174b1906e3f0ae28b1c43c1ac924f875278817fe8a23fe4e7eb973"
     },
     {
       "source": "backend/tests/test_reliability.py",
@@ -921,6 +927,12 @@
       "stored": "docs/CENTRE_MEMBERSHIP_AND_SYSTEM_REVIEW_2026-10-15.md",
       "bytes": 11359,
       "sha256": "64b31b6ca681c9a1f41f183de63e17bf11a63d06cc2943ab35ae7bff9ef3a268"
+    },
+    {
+      "source": "docs/CI_CD.md",
+      "stored": "docs/CI_CD.md",
+      "bytes": 3530,
+      "sha256": "7c1879ace90ba92e7ab7db393a642094112322faaab0108520d570ecd04f15bd"
     },
     {
       "source": "docs/CLAUDE_SPEC_REVIEW_2026-10-05.md",
@@ -1297,8 +1309,8 @@
     {
       "source": "naivisense/android/app/build.gradle.kts",
       "stored": "naivisense/android/app/build.gradle.kts",
-      "bytes": 3649,
-      "sha256": "e6b4b7d452787df023607d05cd7c35b88b99151868dccd0f8424d53ac9fca4ed"
+      "bytes": 3648,
+      "sha256": "b9881794c7cc13d1ef3ddf51c0afde248dc931f85cb962655fc040f41b3c3f1c"
     },
     {
       "source": "naivisense/android/app/src/debug/AndroidManifest.xml",
@@ -1472,13 +1484,13 @@
       "source": "naivisense/build/web/.build-receipt.json",
       "stored": "naivisense/build/web/.build-receipt.json",
       "bytes": 224,
-      "sha256": "0a7c4e8837e36ddad707224b967a1862572154b3952fbf1f878f25164e49db95"
+      "sha256": "b09a37056c190719dac55b4479b75338bc71b530fa6789c738d3b25bb52e7c35"
     },
     {
       "source": "naivisense/build/web/.last_build_id",
       "stored": "naivisense/build/web/.last_build_id",
       "bytes": 32,
-      "sha256": "8158c926d6f458f5bba12fcd68e787489208caddbf96311eed8045575c9072c9"
+      "sha256": "e3fd625d1b2118dd8e672631d9094e0c26fddef34ba90c4d07ff2b7add6db266"
     },
     {
       "source": "naivisense/build/web/assets/AssetManifest.bin",
@@ -3296,7 +3308,7 @@
       "source": "naivisense/build/web/version.json",
       "stored": "naivisense/build/web/version.json",
       "bytes": 91,
-      "sha256": "89c0e8ee7ff6d56f5fdc1fe4a961b7d39aed21d9e854eb3d590a20ba74c7a03c"
+      "sha256": "805d1dcc3fbd401b33f96c962090394824b353dc0a99d5795a6bae4523b737c8"
     },
     {
       "source": "naivisense/devtools_options.yaml",
@@ -5930,7 +5942,7 @@
       "source": "naivisense/pubspec.yaml",
       "stored": "naivisense/pubspec.yaml",
       "bytes": 1180,
-      "sha256": "a3f40e393b5575691eca5bf5d891a35e2b58f645749e83988f75ffbbb1ce46da"
+      "sha256": "baf953e7023a6f14d3c953d8575cd5a2486980e4302881c1878a907a2612392b"
     },
     {
       "source": "naivisense/README.md",
@@ -6727,14 +6739,20 @@
     {
       "source": "tools/package_release.py",
       "stored": "tools/package_release.py",
-      "bytes": 4485,
-      "sha256": "9e049d24936a09eec031b6d5af5e36f506f34859bff497b7c27e5cc869ca7ac5"
+      "bytes": 5922,
+      "sha256": "cf620fc5b908baf056a5cb7cfad19fd6e0f15299ab474916307059058308338e"
     },
     {
       "source": "tools/prepare_team_deployment.py",
       "stored": "tools/prepare_team_deployment.py",
       "bytes": 2136,
       "sha256": "6c14fb9131a0ae33d181cd845fb150bcad2b52d0092ddcf53bbfde3be499c003"
+    },
+    {
+      "source": "tools/release_manifest.py",
+      "stored": "tools/release_manifest.py",
+      "bytes": 2732,
+      "sha256": "3fc29ea1f6adf6b575f46bad6d206f9d7a7441ec5fe617d6f415b25c8b69a6a3"
     },
     {
       "source": "tools/run_local.py",
@@ -6778,49 +6796,5 @@
       "bytes": 4132,
       "sha256": "c531473408900d36dd5d0f4824d31b78d7bb34019c828ebd931748bb3a441fd5"
     }
-  ],
-  "excluded": "Credentials, runtime databases, uploads, signing keys, APKs, source archives and local toolchains",
-  "inactive_workflows": "CI definitions retain exact source bytes under repository-backup/github-workflows; no CI/deployment activation requested for this backup.",
-  "pre_cleanup_commit": "d9ee60e2a69597abde792e41bce01389a7e7b342",
-  "cleanup_files": [
-    "backend/app/main.py",
-    "backend/app/schema_compat.py",
-    "backend/app/write_contracts.py",
-    "backend/app/routers/session_workflows.py",
-    "backend/app/services/sdg_seed.py"
-  ],
-  "cleanup_validation": {
-    "existing_backend_tests_passed": 105,
-    "postgres_specific_tests_skipped_locally": 2,
-    "application_behavior": "No functional or database changes; five unused imports removed; event hooks preserved."
-  },
-  "frontend_cleanup": {
-    "removed_members": 23,
-    "removed_dependencies": [
-      "hive",
-      "hive_flutter"
-    ],
-    "other_dependency_versions_changed": false,
-    "baseline_commit": "f3eb98aad2028bbf2de4d37314b0e63638c51d6c",
-    "flutter_tests": 769,
-    "analyzer_errors": 0,
-    "analyzer_warnings": 0,
-    "analyzer_infos": 131,
-    "published_deployment_changed": false,
-    "validation": {
-      "android_release_build": "passed",
-      "web_release_build": "passed",
-      "flutter_tests": 769,
-      "analyzer_errors": 0,
-      "analyzer_warnings": 0,
-      "analyzer_infos": 131,
-      "api_contract_test": "passed",
-      "signature": "existing test certificate verified",
-      "validation_apk_bytes": 48323852,
-      "validation_apk_sha256": "3af686f1612a6092c0c9608c4842290ae85c0729f3b50cf1c38211662e23f1fb",
-      "previous_shared_apk_unchanged": true,
-      "public_deployment_changed": false
-    }
-  },
-  "cleanup_report": "docs/FRONTEND_CLEANUP_2026-10-16.md"
+  ]
 }

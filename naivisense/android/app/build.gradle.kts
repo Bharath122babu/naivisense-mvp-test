@@ -77,7 +77,7 @@ android {
                 signingConfig = signingConfigs.getByName("debug")
                 applicationIdSuffix = ".debug"
                 versionNameSuffix = "-test"
-                manifestPlaceholders["appLabel"] = "MVP Testing"
+                manifestPlaceholders["appLabel"] = "naivisense"
             } else {
                 signingConfig = signingConfigs.findByName("release")
             }

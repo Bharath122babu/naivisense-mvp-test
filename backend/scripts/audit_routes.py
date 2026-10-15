@@ -10,7 +10,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.main import app
 
-VAR = re.compile(r"\$\{?\w+\}?")
+VAR = re.compile(r"\$\{[^}]+\}|\$[A-Za-z_]\w*")
 
 
 def norm(path: str) -> str:
