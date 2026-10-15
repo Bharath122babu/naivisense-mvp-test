@@ -101,6 +101,8 @@ services:
   redis:
     logging: *bounded-logs
     image: redis:7-alpine
+    # Start unprivileged: cap_drop prevents the root entrypoint changing UID.
+    user: redis:redis
     restart: unless-stopped
     command: [redis-server, --maxmemory, 128mb, --maxmemory-policy, noeviction]
     networks: [database]

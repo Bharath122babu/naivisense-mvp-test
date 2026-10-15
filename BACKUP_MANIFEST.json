@@ -823,8 +823,8 @@
     {
       "source": "docker-compose.production.yml",
       "stored": "docker-compose.production.yml",
-      "bytes": 5253,
-      "sha256": "3dc6e2ea715963b7cf0e28b014e7245266ab6174767a197984f1305fb6f3142b"
+      "bytes": 5355,
+      "sha256": "7c406de2140b3df1035de3d29c20d5aa08ec0c5e8bff22e8a8db54c5a67ddd3e"
     },
     {
       "source": "docker-compose.yml",
