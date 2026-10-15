@@ -1,0 +1,115 @@
+{
+  "date": "2026-10-12",
+  "backend_http_operations": 162,
+  "backend_unique_api_paths": 132,
+  "health_readiness_operations": 2,
+  "frontend_literal_call_sites": 128,
+  "frontend_unique_method_path_templates": 115,
+  "frontend_files_using_literal_api_calls": 32,
+  "frontend_backend_operation_matches": 119,
+  "unmatched_literal_calls": [],
+  "backend_by_group": {
+    "admin": 5,
+    "ai": 13,
+    "alerts": 3,
+    "assessments": 4,
+    "attendance": 4,
+    "auth": 12,
+    "centre": 3,
+    "chatbot": 5,
+    "children": 9,
+    "concerns": 3,
+    "diet-plans": 9,
+    "diet-requests": 3,
+    "goals": 3,
+    "google": 9,
+    "home-plans": 10,
+    "media": 1,
+    "notifications": 3,
+    "parent": 7,
+    "payments": 4,
+    "rag": 3,
+    "reports": 1,
+    "reviews": 3,
+    "session-notes": 3,
+    "session-timings": 3,
+    "sessions": 9,
+    "settings": 4,
+    "users": 17,
+    "verification": 2,
+    "videos": 7
+  },
+  "backend_by_method": {
+    "GET": 60,
+    "PATCH": 23,
+    "POST": 67,
+    "DELETE": 10,
+    "PUT": 2
+  },
+  "scope_note": "Counts GET and POST on the same path separately. Frontend counts exclude transport wrappers and do not enumerate calls with wholly variable paths. Web gateway and Socket.IO are separate.",
+  "validation": {
+    "targeted_backend_tests": 58,
+    "result": "passed",
+    "literal_query_maps_checked": 23,
+    "postgres_redis_integration": "not run in this audit",
+    "live": {
+      "wake": {
+        "status": 200,
+        "cache_control": "no-store",
+        "etag": "W/\"3c-Z+KGzSEshwvz1yLsX7Xti35iJvM\"",
+        "body": {
+          "ready": true,
+          "origin": "https://sb-7ocbi5at5sdk.vercel.run"
+        }
+      },
+      "health": {
+        "status": 200,
+        "cache_control": "no-cache",
+        "etag": null,
+        "body": {
+          "status": "ok",
+          "version": "2.0.0"
+        }
+      },
+      "readiness": {
+        "status": 200,
+        "cache_control": "no-cache",
+        "etag": null,
+        "body": {
+          "status": "ready",
+          "database": "ok",
+          "revision": "test-schema",
+          "realtime": "single-worker",
+          "delivery": "ok",
+          "storage": "ok",
+          "failed_jobs": 0
+        }
+      },
+      "website": {
+        "status": 200,
+        "cache_control": "no-cache",
+        "etag": "W/\"f7e4af3beb985784b5e5f9cf6eaf22f7\""
+      }
+    },
+    "parent_note_field_projection": {
+      "scope": "disposable local test only",
+      "route": "GET /api/v1/parent/session/{sid}/notes",
+      "status": 200,
+      "unfiltered_free_text_returned_to_parent": true
+    }
+  },
+  "live_capacity": {
+    "region": "bom1",
+    "vcpus": 1,
+    "memory": 2048,
+    "timeout": 2700000,
+    "snapshotExpiration": 604800000
+  },
+  "assessment": {
+    "load_balancing": "Public sandbox: one instance and worker; no horizontal balancing or replica failover. Production Compose has Caddy and two API processes in one service, not a deployed replica pool.",
+    "rate_limiting": "Atomic, shared database fixed-window counters. Default: 180 unauthenticated requests/IP/min, 600 authenticated requests/user/min, 60 auth requests/action/IP/min, ten failed login attempts/account/IP/min and fifty/account/min. No dedicated AI quota or shared provider concurrency cap. Defaults were inspected in source; cloud overrides were not independently recovered.",
+    "caching": "Riverpod read caching with logout/account-change, mutation, dataChanged and reconnect invalidation. Private API responses no-store; web assets no-cache. Redis is currently absent; production Redis supports realtime rather than response caching. No backend read-result cache or general frontend cache TTL.",
+    "pagination": "Backend uses default 100/max 200 rows per page. Frontend transport follows all next-page offsets up to 10000 items when explicit page params are absent.",
+    "parent_note_privacy": "Parent note route returns session.notes wholesale after child ownership check. No explicit projection distinguishes parent-visible from clinician-only free text."
+  }
+}

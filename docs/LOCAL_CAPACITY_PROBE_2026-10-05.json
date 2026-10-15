@@ -1,0 +1,12 @@
+{
+  "environment": "disposable local SQLite, one worker, no Redis",
+  "staging_verified": false,
+  "idle_tcp_connections": 300,
+  "health_status_with_300_tcp": 200,
+  "stalled_authenticated_uploads": 16,
+  "login_status": 200,
+  "login_latency_ms": 109.0,
+  "unauthenticated_upload_rejected_before_body": true,
+  "unauthenticated_rejection_ms": 19.2,
+  "authenticated_socket_probe": "connected=300/300 health_samples=10 p95_ms=9.2"
+}

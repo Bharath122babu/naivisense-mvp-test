@@ -1,1 +1,1 @@
-CURRENT_REVISION='0006_centre_approval'
+CURRENT_REVISION='0008_centre_membership'

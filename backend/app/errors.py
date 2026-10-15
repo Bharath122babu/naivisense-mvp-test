@@ -29,7 +29,9 @@ def error_response(request:Request, status:int, code:str, message:str, details=N
 async def app_error_handler(request:Request, exc:AppError):
     if exc.status_code >= 500:
         log_event(exc.code,error=exc,request=request,status=exc.status_code)
-    return error_response(request,exc.status_code,exc.code,exc.message,exc.details,exc.retryable)
+    wait=exc.details.get('retry_after') if isinstance(exc.details,dict) else None
+    headers={'Retry-After':str(wait)} if exc.status_code==429 and isinstance(wait,int) and wait>0 else None
+    return error_response(request,exc.status_code,exc.code,exc.message,exc.details,exc.retryable,headers=headers)
 
 async def validation_error_handler(request:Request, exc:RequestValidationError):
     details=[{k:v for k,v in error.items() if k not in {'input','ctx'}} for error in exc.errors()]

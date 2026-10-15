@@ -12,11 +12,11 @@ from .center_time import aware
 def ai_child_context(db,user,child,purpose):
     if user is not None:
         child=get_child(db,user,child.id)
-    if get_settings().production_like and (child.consent_record or {}).get('allow_external_ai') is not True:
+    if (get_settings().production_like or (get_settings().public_test_mode and (child.consent_record or {}).get('synthetic_data') is not True)) and (child.consent_record or {}).get('allow_external_ai') is not True:
         raise AppError(403,'AI_CONSENT_REQUIRED','Guardian permission is required before sending child information to the AI provider')
     now=datetime.now(timezone.utc);dob=aware(child.dob)
     age=now.year-dob.year-((now.month,now.day)<(dob.month,dob.day))
-    context={'age':max(0,age),'diagnosis':child.diagnosis,'severity':child.severity,
+    context={'data_provenance':'Synthetic testing records; not measured clinical evidence' if (child.consent_record or {}).get('synthetic_data') else 'Recorded care information; observations may be unverified','age':max(0,age),'diagnosis':child.diagnosis,'severity':child.severity,
         'primary_concerns':child.primary_concerns,'therapy_targets':child.therapy_targets,
         'functional_baseline':child.functional_baseline,'home_context':child.home_context}
     if purpose=='diet':

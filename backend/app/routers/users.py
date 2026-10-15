@@ -48,8 +48,20 @@ def _sync_availability(db,user,slots):
     db.query(models.SessionTiming).filter_by(therapist_id=user.id).delete()
     for day,start,end,mode in set(validated):db.add(models.SessionTiming(center_id=user.center_id,therapist_id=user.id,day=day,from_time=start,to_time=end,mode=mode,capacity=1))
 
-def _enroll_staff(db,actor,data,role,request):
+def _enrollment_limit(db,actor):
+    if get_settings().secure_http:
+        from ..services.rate_limits import consume
+        consume(db,'enroll:centre:'+actor.id,30)
+        consume(db,'enroll:centre-day:'+actor.id,300,86400)
+
+def _enroll_staff(db,actor,data,role,request,commit=True):
     if actor.role!="center_head": raise AppError(403,"FORBIDDEN","Center head access required")
+    settings=get_settings()
+    # The approval caller reserves budgets before locking its transaction.
+    # Database counter commits must never release those locks mid-approval.
+    if commit:_enrollment_limit(db,actor)
+    if data.get('password') is not None and (settings.production_like or settings.public_test_mode):
+        raise AppError(422,'INVITATION_REQUIRED','Invite this member so they can choose their own password')
     name=req_str(data,"name",2,100); phone=ensure_phone(data.get("phone")); email=ensure_email(data.get("email")); password=_enrollment_password(data) if data.get("password") is not None else None; _check_unique(db,phone,email)
     u=models.User(id=new_id(),name=name,phone=phone,email=email,password_hash=hash_password(password) if password else "!invite",must_change_password=bool(password),role=role,is_verified=bool(password),center_id=actor.id); db.add(u); db.flush()
     if role=="parent": db.add(models.ParentProfile(user_id=u.id,center_id=actor.id))
@@ -70,7 +82,7 @@ def _enroll_staff(db,actor,data,role,request):
     if not password:
         from ..services.invitations import issue_invitation, invitation_origin
         result['invite_url']=issue_invitation(db,u,actor,invitation_origin(request))
-    return commit_result(db,result,201)
+    return commit_result(db,result,201) if commit else result
 
 def _enrollment_password(data):
     value=data.get('password')

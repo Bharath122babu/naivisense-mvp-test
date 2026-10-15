@@ -38,5 +38,5 @@ UserWrite=contract('UserWrite',models.User,models.TherapistProfile,overrides={'p
 ChildWrite=contract('ChildWrite',models.Child,overrides={'therapists':(list,None),'goals':(dict,None)})
 TimingWrite=contract('TimingWrite',models.SessionTiming)
 ChatThreadWrite=contract('ChatThreadWrite',models.ChatThread,overrides={'child_name':(Annotated[StrictStr,Field(max_length=120)],None)})
-ChatMessageWrite=contract('ChatMessageWrite',overrides={'message':(Annotated[StrictStr,Field(min_length=1,max_length=10000)],None)})
+ChatMessageWrite=contract('ChatMessageWrite',overrides={'message':(Annotated[StrictStr,Field(min_length=1,max_length=10000)],None),'input_mode':(Literal['text','speech'],'text')})
 KnowledgeWrite=contract('KnowledgeWrite',models.KnowledgeDocument,overrides={'content':(Annotated[StrictStr,Field(min_length=10,max_length=200000)],None),'category':(Annotated[StrictStr,Field(max_length=40)],None),'audience':(Literal['clinical','parent'],None)})

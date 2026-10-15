@@ -24,6 +24,7 @@ def eligible(path,method):
         path in {'/api/v1/children','/api/v1/payments','/api/v1/videos','/api/v1/sessions','/api/v1/users/parents','/api/v1/users/therapists','/api/v1/users/staff','/api/v1/users/me/photo','/api/v1/alerts','/api/v1/concerns','/api/v1/goals','/api/v1/reviews','/api/v1/diet-requests','/api/v1/notifications','/api/v1/home-plans','/api/v1/diet-plans','/api/v1/assessments'}
         or re.fullmatch(r'/api/v1/users/therapists/[a-f0-9]{24}/(photo|degree|identity)',path)
         or re.fullmatch(r'/api/v1/(home|diet)-plans/[a-f0-9]{24}/ai-draft',path)
+        or re.fullmatch(r'/api/v1/sessions/[a-f0-9]{24}/(feedback|change-requests)',path)
         or path in {'/api/v1/ai/plan','/api/v1/ai/therapy-plan','/api/v1/ai/home-plan','/api/v1/ai/diet-summary','/api/v1/ai/reinforcement-activities','/api/v1/ai/insights-v2'}
     )
 

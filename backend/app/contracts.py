@@ -88,6 +88,7 @@ class SessionUpdate(WriteContract):
     offline_location: Annotated[str, Field(max_length=2000)] | None = None
 
 class SessionNotes(WriteContract):
+    publish_to_parent: StrictBool = True
     mood: Annotated[str, Field(max_length=80)] | None = None
     attention_score: Score | None = None
     communication_score: Score | None = None

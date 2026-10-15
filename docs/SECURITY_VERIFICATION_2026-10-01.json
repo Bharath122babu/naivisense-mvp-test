@@ -1,0 +1,15 @@
+{
+  "verified_on": "2026-10-01",
+  "release_status": "candidate; production gates incomplete",
+  "backend_tests": {"passed": 56, "warnings": 1, "database": "temporary SQLite", "runtime": "project virtualenv"},
+  "flutter_tests": {"passed": 649},
+  "flutter_analyzer": {"errors": 0, "warnings_and_infos": 53},
+  "flutter_web_build": {"status": "passed", "mode": "release JavaScript", "local_web_resources": true, "flutter": "3.47.5"},
+  "live_local_api": {"GET": 4, "POST": 3, "DELETE": 3, "status": "passed"},
+  "api_contracts": {"frontend_unique": 101, "backend_operations": 143, "unmatched": 0},
+  "schema_source_audit": {"orm_tables": 36, "migration_tables": 36, "vector_dimensions": 768},
+  "frontend_source_audit": {"dart_files": 397, "problems": 0},
+  "python_dependency_audit": {"packages": 39, "reported_vulnerabilities": 0, "cryptography": "50.0.2"},
+  "dart_osv_audit": {"hosted_packages": 142, "affected_packages": 0},
+  "unverified": ["production Docker execution", "PostgreSQL migration/role behavior", "real domain HTTPS and multi-tab session lifecycle", "SMTP delivery", "external AI/Google/provider journeys", "backup restore", "monitoring delivery", "production load", "Android signing/device tests"]
+}

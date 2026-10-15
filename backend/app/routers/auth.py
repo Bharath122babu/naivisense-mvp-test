@@ -43,13 +43,16 @@ def _auth_response(u,t,request,response):
     return {"user":user_dict(u),"accessToken":t["accessToken"],"refreshToken":t["refreshToken"],"tokens":t,"centreStatus":user_dict(u).get("centreStatus")}
 
 def _limit(request,db,action,account=None):
-    ip=request.client.host if request.client else "unknown"
+    ip=getattr(request.state,'client_ip',None) or (request.client.host if request.client else "unknown")
     consume(db,f"auth:{action}:ip:{ip}",settings.auth_rate_limit_per_minute)
     if account: consume(db,f"auth:{action}:account:{account}",10)
 
 @router.post("/register",status_code=201)
 def register(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db)):
     _limit(request,db,"register")
+    if settings.secure_http:
+        consume(db,'centre-register:ip:'+request.state.client_ip,5,86400)
+        consume(db,'centre-register:global',100,86400)
     # Public registration creates an isolated center tenant only. Staff/parent
     # accounts must be enrolled by their center head; this closes self-assigned
     # tenant/role escalation present in the legacy service.
@@ -80,7 +83,7 @@ def login(request:Request,response:Response,data:dict=Body(...),db:Session=Depen
     except AppError:phone=None
     password=str(data.get("password") or "")
     _limit(request,db,"login")
-    ip=request.client.host if request.client else 'unknown'
+    ip=getattr(request.state,'client_ip',None) or (request.client.host if request.client else 'unknown')
     pair=f'auth:login:account-ip:{phone or raw_phone[:40]}:{ip}'
     global_key=f'auth:login:account:{phone or raw_phone[:40]}'
     check(db,pair,10);check(db,global_key,50)

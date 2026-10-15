@@ -15,14 +15,16 @@ from ..serializers import ai_draft_dict, model_dict
 from ..errors import AppError
 from ..validation import req_str
 from ..services.gemini import GeminiClient
+from ..services.ai_limits import ai_budget
+from ..services.ai_draft_validation import validate as validate_draft, instruction as draft_instruction
 from ..services.rag import ingest, retrieve
 from ..config import get_settings
 from ..services.ai_context import ai_child_context, chat_child_context, resolve_chat_child
 from ..operations import OperationRoute,commit_result
 
-rag_router=APIRouter(prefix="/rag",tags=["rag"])
-ai_router=APIRouter(prefix="/ai",tags=["ai"],route_class=OperationRoute)
-chat_router=APIRouter(prefix="/chatbot",tags=["chatbot"])
+rag_router=APIRouter(prefix="/rag",tags=["rag"],dependencies=[Depends(ai_budget)])
+ai_router=APIRouter(prefix="/ai",tags=["ai"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
+chat_router=APIRouter(prefix="/chatbot",tags=["chatbot"],dependencies=[Depends(ai_budget)])
 
 @rag_router.post("",status_code=201)
 def rag_add(data:KnowledgeWrite=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
@@ -45,23 +47,26 @@ def _child_prompt(db,user,child_id,task):
     return c,context,knowledge
 
 def _generate_draft(db,user,child_id,kind,task,system,instruction):
+    instruction+=draft_instruction(kind)
     c,context,knowledge=_child_prompt(db,user,child_id,task); started=time.perf_counter(); client=GeminiClient(); result=client.generate_json(system,f"Child context: {json.dumps(context,default=str)}\nRetrieved center knowledge: {json.dumps(knowledge)}\n{instruction}")
+    result=validate_draft(kind,result)
     latency=int((time.perf_counter()-started)*1000); d=models.AiDraft(center_id=c.center_id,child_id=c.id,generated_by=user.id,type=kind,status="pending",content=json.dumps(result,ensure_ascii=False),structured_content=result,model_used=client.model,prompt_hash=hashlib.sha256((system+instruction).encode()).hexdigest());db.add(d);db.flush();db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,endpoint=f"/ai/{kind}",model=client.model,input_tokens=int(client.usage.get("promptTokenCount",0)),output_tokens=int(client.usage.get("candidatesTokenCount",0)),latency_ms=latency,redacted_request={"child_id":c.id,"task":task},response_summary="Structured draft generated; clinical content omitted from telemetry"));commit_result(db,ai_draft_dict(d));return d
 
 @ai_router.post("/plan")
 def legacy_plan(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db)):
     return ai_draft_dict(_generate_draft(db,user,data.get("child_id"),"therapy_plan","therapy plan","You assist licensed pediatric therapists. Do not diagnose or prescribe. Output JSON only.","Create a therapist-reviewable therapy plan with goals, interventions, safety notes and measurable review criteria."))
 @ai_router.post("/plan/{draft_id}/approve")
-def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
+def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db)):
     d=db.get(models.AiDraft,draft_id)
     if not d or d.center_id!=center_id_for(user):raise AppError(404,"NOT_FOUND","Draft not found")
     get_child(db,user,d.child_id,True)
     if d.type in {'home_plan','diet_plan'}:raise AppError(409,'USE_PLAN_APPROVAL','Approve this draft through its home or diet plan endpoint')
     if d.status!='pending':raise AppError(409,'INVALID_DRAFT_STATE','Only pending drafts may be approved')
+    validate_draft(d.type,d.structured_content)
     d.status="approved";d.approved_by=user.id;d.approved_at=datetime.now(timezone.utc);db.commit();return ai_draft_dict(d)
 @ai_router.post("/insights")
 def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
-    c,ctx,k=_child_prompt(db,user,data.get("child_id"),"therapy progress insights");return GeminiClient().generate_json("You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\nReturn concise evidence-linked insights, risks and next review questions.")
+    c,ctx,k=_child_prompt(db,user,data.get("child_id"),"therapy progress insights");return validate_draft("insights",GeminiClient().generate_json("You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\n"+draft_instruction("insights")))
 
 GENS={
 "therapy-plan":("therapy_plan","therapy plan","Create a structured therapy-plan draft with goals, interventions, frequency, measurable outcomes, safety and review criteria.",{"therapist","center_head","lead_therapist"}),
@@ -85,12 +90,13 @@ def drafts(child_id:str|None=None,user=Depends(require_roles("therapist","center
     if child_id:get_child(db,user,child_id);q=q.filter_by(child_id=child_id)
     return [ai_draft_dict(x) for x in page.rows(q.order_by(models.AiDraft.created_at.desc()))]
 @ai_router.patch("/drafts/{i}/approve")
-def draft_approve(i:str,user=Depends(require_roles("therapist","center_head","dietician")),db:Session=Depends(get_db)):
+def draft_approve(i:str,user=Depends(require_roles("therapist","center_head","dietician","lead_therapist")),db:Session=Depends(get_db)):
     d=db.get(models.AiDraft,i)
     if not d or d.center_id!=center_id_for(user):raise AppError(404,"NOT_FOUND","Draft not found")
     get_child(db,user,d.child_id,True)
     if d.type in {'home_plan','diet_plan'}:raise AppError(409,'USE_PLAN_APPROVAL','Approve this draft through its home or diet plan endpoint')
     if d.status!='pending':raise AppError(409,'INVALID_DRAFT_STATE','Only pending drafts may be approved')
+    validate_draft(d.type,d.structured_content)
     d.status="approved";d.approved_by=user.id;d.approved_at=datetime.now(timezone.utc);db.commit();return ai_draft_dict(d)
 
 # Parent/center chatbot. Threads are center-owned, and parents can only access their own.
@@ -132,7 +138,7 @@ def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles("pa
     # Centre staff viewing a caregiver thread must use the caregiver context too.
     parent=ensure_same_center_user(db,user,t.parent_id,{'parent'})
     recent=[{'role':m.role,'content':m.content[:1800]} for m in reversed(history[:6])]
-    reply,metadata=_chat_answer(db,parent,c,text,recent,audit_actor=user)
+    reply,metadata=_chat_answer(db,parent,c,text,recent,audit_actor=user,input_mode=data.get('input_mode','text'))
     u=models.ChatMessage(thread_id=t.id,role='user',content=text);db.add(u)
     a=models.ChatMessage(thread_id=t.id,role='assistant',content=reply);db.add(a);db.commit()
     return {**model_dict(a),**metadata}
@@ -147,7 +153,7 @@ CHAT_ROLES=('parent','center_head','therapist','lead_therapist','dietician','cli
 def ai_status(user=Depends(require_roles(*CHAT_ROLES))):
     settings=get_settings()
     return {'configured':bool(settings.gemini_api_key),'provider':'Gemini','model':settings.gemini_model,
-            'tts_enabled':False,'speech_input_enabled':False}
+            'tts_enabled':False,'speech_input_enabled':True,'speech_input':{'provider':'device_speech_service','audio_upload_supported':False,'transcript_review_required':True,'max_characters':10000},'limits':{'user_per_minute':settings.ai_user_per_minute,'centre_per_minute':settings.ai_centre_per_minute,'centre_per_day':settings.ai_centre_per_day,'provider_concurrency':settings.ai_provider_concurrency}}
 
 
 class ConversationTurn(BaseModel):
@@ -162,9 +168,10 @@ class ClinicalChatWrite(BaseModel):
     child_name:str|None=Field(default=None,min_length=1,max_length=120)
     message:str=Field(min_length=1,max_length=10000)
     history:list[ConversationTurn]=Field(default_factory=list,max_length=6)
+    input_mode:Literal['text','speech']='text'
 
 
-def _chat_answer(db,user,child,message,history,*,audit_actor=None):
+def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='text'):
     parent=user.role=='parent'
     context=chat_child_context(db,user,child)
     notice=None
@@ -194,11 +201,16 @@ def _chat_answer(db,user,child,message,history,*,audit_actor=None):
     db.add(models.AiCall(center_id=child.center_id,called_by=actor.id,child_id=child.id,
         endpoint='/chatbot/messages' if parent else '/ai/chat',model=client.model,
         input_tokens=int(client.usage.get('promptTokenCount',0)),output_tokens=int(client.usage.get('candidatesTokenCount',0)),
-        latency_ms=int((time.perf_counter()-started)*1000),redacted_request={'scope':'parent' if parent else 'clinical'},
+        latency_ms=int((time.perf_counter()-started)*1000),redacted_request={'scope':'parent' if parent else 'clinical','input_mode':input_mode},
         response_summary='Care support answer; message and clinical content omitted from telemetry'))
     sources=[{'label':row['source'],'title':row.get('title') or key.replace('_',' '),'date':row.get('date') or row.get('updated_at') or row.get('scheduled_at')}
         for key,rows in context['care_records'].items() if isinstance(rows,list) for row in rows if isinstance(row,dict) and 'source' in row]
     sources.extend({'label':k['source'],'title':'Caregiver guidance' if parent else 'Centre guidance'} for k in knowledge)
+    known={source['label'] for source in sources}
+    unknown=set(re.findall(r'\[([HDPGASK]\d+)\]',reply))-known
+    if unknown:
+        reply=re.sub(r'\[([HDPGASK]\d+)\]',lambda m:m.group(0) if m.group(1) in known else '',reply)
+        notice='Some AI reference labels could not be verified. Ask the clinical team to review the answer.'
     return reply,{'child_id':child.id,'child_name':child.name,'model':client.model,'context_sources':sources,'notice':notice}
 
 
@@ -228,7 +240,7 @@ def clinical_chat(data:ClinicalChatWrite,user=Depends(require_roles('center_head
     child=_clinical_message_child(db,user,data)
     same_child=(data.child_id==child.id) if data.child_id else bool(data.child_name and data.child_name.casefold()==child.name.casefold())
     recent=[turn.model_dump() for turn in data.history] if same_child else []
-    reply,metadata=_chat_answer(db,user,child,req_str({'message':data.message},'message',1,10000),recent)
+    reply,metadata=_chat_answer(db,user,child,req_str({'message':data.message},'message',1,10000),recent,input_mode=data.input_mode)
     db.commit()
     return {'role':'assistant','content':reply,'created_at':datetime.now(timezone.utc).isoformat(),**metadata,
             'history_persisted':False}

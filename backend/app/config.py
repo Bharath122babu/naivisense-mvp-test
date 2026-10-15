@@ -31,6 +31,10 @@ class Settings:
     upload_max_bytes: int = int(os.getenv("UPLOAD_MAX_BYTES", str(25*1024*1024)))
     video_upload_max_bytes: int = int(os.getenv("VIDEO_UPLOAD_MAX_BYTES", str(150*1024*1024)))
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    ai_user_per_minute: int = int(os.getenv('AI_USER_PER_MINUTE','10'))
+    ai_centre_per_minute: int = int(os.getenv('AI_CENTRE_PER_MINUTE','40'))
+    ai_centre_per_day: int = int(os.getenv('AI_CENTRE_PER_DAY','500'))
+    ai_provider_concurrency: int = int(os.getenv('AI_PROVIDER_CONCURRENCY','2'))
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
     gemini_embedding_model: str = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2")
     gemini_embedding_dimensions: int = int(os.getenv("GEMINI_EMBEDDING_DIMENSIONS", "768"))
@@ -140,6 +144,7 @@ def get_settings() -> Settings:
     if s.max_request_bytes <= 0 or s.upload_max_bytes <= 0 or s.video_upload_max_bytes <= 0:
         raise RuntimeError("Request/upload size limits must be positive")
     if not 1<=s.api_workers<=16:raise RuntimeError('API_WORKERS must be between 1 and 16')
+    if min(s.ai_user_per_minute,s.ai_centre_per_minute,s.ai_centre_per_day,s.ai_provider_concurrency)<=0:raise RuntimeError('AI budgets and concurrency must be positive')
     if min(s.rate_limit_per_minute,s.user_rate_limit_per_minute,s.upload_concurrency,s.auth_rate_limit_per_minute,s.access_ttl_minutes,s.refresh_ttl_days)<=0:
         raise RuntimeError("Rate limits and session lifetimes must be positive")
     if not 128 <= s.gemini_embedding_dimensions <= 3072:

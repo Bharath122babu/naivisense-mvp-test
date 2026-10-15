@@ -1,0 +1,10 @@
+[Unit]
+Description=NaiviSense readiness and backup monitor
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/naivisense
+EnvironmentFile=/etc/naivisense-operations.env
+ExecStart=/opt/naivisense/.venv-ops/bin/python tools/check_operations.py --url ${NAIVISENSE_READY_URL} --backup-root /mnt/naivisense-backups --state /var/lib/naivisense-monitor/state.json
+UMask=0077

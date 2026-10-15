@@ -52,6 +52,8 @@ class BodyLimitMiddleware:
         downstream_started=False
         try:
             body_limit=self.max_bytes if multipart else min(self.max_bytes,1024*1024)
+            if scope.get('path','').startswith('/api/v1/auth/'):
+                body_limit=min(body_limit,16*1024)
             deadline=asyncio.get_running_loop().time()+(600 if multipart else 30)
             if multipart and self.spool_dir:
                 await run_in_threadpool(self.spool_dir.mkdir,parents=True,exist_ok=True)

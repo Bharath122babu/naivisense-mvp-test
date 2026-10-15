@@ -10,7 +10,7 @@ TRACKED={models.User,models.CenterProfile,models.TherapistProfile,models.ParentP
     models.DietPlan,models.MealLog,models.Verification,models.Alert,
     models.Concern,models.Goal,models.Review,models.Video,models.VideoAssignment,
     models.DietRequest,models.Attendance,models.Notification,models.Payment,
-    models.SystemSetting,models.ChatThread,models.ChatMessage}
+    models.SystemSetting,models.ChatThread,models.ChatMessage,models.SessionFeedback,models.SessionChangeRequest}
 
 def _remember(db,row):
     center=getattr(row,'center_id',None)

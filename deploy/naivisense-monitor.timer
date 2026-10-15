@@ -1,0 +1,10 @@
+[Unit]
+Description=Check NaiviSense operations every minute
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=60
+Unit=naivisense-monitor.service
+
+[Install]
+WantedBy=timers.target

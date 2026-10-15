@@ -1,0 +1,13 @@
+{
+  "origin": "https://michael-sociology-beer-parties.trycloudflare.com",
+  "checked_at": "2026-10-07T17:03:52.290777+00:00",
+  "checks": {
+    "https_frontend_and_readiness": "passed",
+    "private_api_and_disabled_documentation": "passed",
+    "existing_test_login_and_centre_access": "passed",
+    "test_document_upload_and_authenticated_link": "passed",
+    "authenticated_public_websocket": "passed",
+    "logout_revokes_access": "passed",
+    "secure_web_cookies_and_csrf": "passed"
+  }
+}

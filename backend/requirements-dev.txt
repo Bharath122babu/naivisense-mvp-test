@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8.4,<9
+pytest-cov>=6,<7
+# Required by the authenticated Socket.IO load probe, not by the production API.
+aiohttp>=3.13,<4

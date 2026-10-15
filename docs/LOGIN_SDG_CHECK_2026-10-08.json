@@ -1,0 +1,171 @@
+{
+  "origin": "https://sb-7ocbi5at5sdk.vercel.run",
+  "accounts": [
+    {
+      "name": "Drishya Sen",
+      "role": "center_head",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 10
+    },
+    {
+      "name": "Synthetic Demo Owner",
+      "role": "platform_admin",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 403,
+      "child_count": null
+    },
+    {
+      "name": "Meera Kulkarni",
+      "role": "lead_therapist",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 10
+    },
+    {
+      "name": "Rahul Menon",
+      "role": "therapist",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 5
+    },
+    {
+      "name": "Kavya Iyer",
+      "role": "therapist",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 5
+    },
+    {
+      "name": "Nikhil Bhat",
+      "role": "therapist",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 4
+    },
+    {
+      "name": "Rhea Narayan",
+      "role": "dietician",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 10
+    },
+    {
+      "name": "Sahana Rao",
+      "role": "clinical_psychologist",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 10
+    },
+    {
+      "name": "Naveen Nandan",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 2
+    },
+    {
+      "name": "Leela Dev",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    },
+    {
+      "name": "Rohit Shetty",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    },
+    {
+      "name": "Pooja Prakash",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    },
+    {
+      "name": "Neha Arora",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    },
+    {
+      "name": "Vikram Varma",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    },
+    {
+      "name": "Rina Bose",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    },
+    {
+      "name": "Manoj Pillai",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    },
+    {
+      "name": "Asha Malik",
+      "role": "parent",
+      "login_status": 200,
+      "session_status": 200,
+      "requires_password_change": null,
+      "children_status": 200,
+      "child_count": 1
+    }
+  ],
+  "all_logins_passed": true,
+  "api_login": "17/17 passed",
+  "browser_cookie_session": "national and international numbers both passed",
+  "web_startup_issue": "Loader ignored CanvasKit base URL supplied only to initializeEngine; attempted Google CDN and failed",
+  "web_startup_fix": "Configured canvasKitBaseUrl in loader.load; source rebuilt and remote bootstrap patched",
+  "apk_download": "200; SHA-256 matches verified version 7 APK",
+  "reported_invalid_credentials": "Not reproduced yet; waiting for affected phone number and installed APK version",
+  "database_reseeded": false,
+  "browser_login": {
+    "center_head": "Drishya Sen signed in; dashboard showed 10 children and 9 parents",
+    "parent": "Naveen Nandan signed in; dashboard showed Aarav and Sia plus imported appointments and plans",
+    "parent_child_records": "Aarav child page fetched synthetic speech/sensory appointments and published five-task home plan"
+  }
+}

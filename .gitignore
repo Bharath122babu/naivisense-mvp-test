@@ -1,8 +1,57 @@
-.env*
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Secrets and local runtime configuration
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+!deploy/.env.production.example
+*.pem
+*.key
+credentials/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+coverage.xml
+.coverage
+htmlcov/
+backend/uploads/
+backend/*.db
+backend/*.sqlite*
+backend/*.log
+
+# Flutter / Dart
+naivisense/.dart_tool/
+naivisense/.flutter-plugins
+naivisense/.flutter-plugins-dependencies
+naivisense/.packages
+naivisense/build/
+naivisense/android/.gradle/
+naivisense/android/local.properties
+naivisense/android/key.properties
+naivisense/ios/.symlinks/
+naivisense/ios/Pods/
+naivisense/ios/Flutter/Flutter.framework
+naivisense/ios/Flutter/Flutter.podspec
+
+# Local tooling
+.claude/settings.local.json
+
+# One-command local launcher state
 .local/
 .team-test/
-__pycache__/
-*.db
-*.log
-*.key
-*.keystore
+.venv-local/
+backend/logs/
+node_modules/

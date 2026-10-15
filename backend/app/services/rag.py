@@ -66,6 +66,7 @@ def ingest(
     visibility: str = "center",
     metadata: dict | None = None,
     embedder: GeminiClient | None = None,
+    document_id: str | None = None,
 ):
     chunks = chunk_text(content)
     if not chunks:
@@ -77,7 +78,7 @@ def ingest(
         center_id = None
 
     doc = models.KnowledgeDocument(
-        id=new_id(),
+        id=document_id or new_id(),
         center_id=center_id,
         uploaded_by=uploaded_by,
         title=title.strip()[:255],
@@ -86,12 +87,9 @@ def ingest(
         metadata_json=metadata or {},
         mime_type="text/plain",
     )
-    db.add(doc)
-    db.flush()
-
     client = embedder or GeminiClient()
     deadline=time.monotonic()+90
-    pending_vectors: list[tuple[str, list[float]]] = []
+    embeddings = []
     for idx, chunk in enumerate(chunks):
         remaining=deadline-time.monotonic()
         if remaining<=0:raise AppError(504,'INGESTION_TIMEOUT','Knowledge processing timed out. Split this document into smaller sections.',retryable=True)
@@ -104,6 +102,13 @@ def ingest(
                 "Embedding provider returned an unexpected vector dimension",
                 retryable=True,
             )
+        embeddings.append(emb)
+
+    # Provider calls finish before opening a write transaction (SQLite/shared leases).
+    db.add(doc)
+    db.flush()
+    pending_vectors: list[tuple[str, list[float]]] = []
+    for idx, (chunk, emb) in enumerate(zip(chunks, embeddings)):
         row = models.KnowledgeChunk(
             document_id=doc.id,
             center_id=center_id,

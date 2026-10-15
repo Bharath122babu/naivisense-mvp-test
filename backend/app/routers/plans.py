@@ -13,13 +13,14 @@ from ..serializers import home_plan_dict, diet_plan_dict, ai_draft_dict, model_d
 from ..validation import parse_dt, ensure_list, ensure_dict, req_str, bounded_num
 from ..errors import AppError
 from ..services.gemini import GeminiClient
+from ..services.ai_limits import ai_budget
 from ..services.rag import retrieve
 from ..services.ai_context import ai_child_context
 from ..services.center_time import today,aware,center_zone
 from ..operations import commit_result
 
-home_router=APIRouter(prefix="/home-plans",tags=["home-plans"],route_class=OperationRoute)
-diet_router=APIRouter(prefix="/diet-plans",tags=["diet-plans"],route_class=OperationRoute)
+home_router=APIRouter(prefix="/home-plans",tags=["home-plans"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
+diet_router=APIRouter(prefix="/diet-plans",tags=["diet-plans"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
 
 def _progress_log_dict(db: Session, log, log_type: str) -> dict:
     """Serialize a task/meal log with the review state the UI actually uses.

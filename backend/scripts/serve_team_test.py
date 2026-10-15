@@ -66,6 +66,10 @@ def prepare(origin: str, data_dir: Path) -> None:
                 if connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one() != CURRENT_REVISION:
                     raise RuntimeError('Review and migrate the dedicated demo database separately')
     else:
+        from sqlalchemy import inspect
+        if inspect(engine).has_table('center_profiles'):
+            from app.schema_compat import upgrade_local
+            upgrade_local(engine)
         Base.metadata.create_all(engine)
     from app.security import hash_password
     with SessionLocal() as db:

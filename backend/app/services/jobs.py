@@ -103,6 +103,13 @@ def _calendar(payload):
         db.commit()
 
 def _sync_dispatch(kind,payload):
+    if kind=='knowledge':
+        from ..routers.knowledge_jobs import process
+        return process(payload)
+    if kind=='session_notice':
+        from .session_reminders import deliver
+        with SessionLocal() as db:deliver(db,payload)
+        return
     if kind=='calendar':return _calendar(payload)
     if kind=='account_email':
         from .mail import send_account_email
@@ -161,9 +168,16 @@ async def run_once(job_id=None):
 
 async def worker(stop):
     cleaned_at=None
+    reminded_at=None
     while not stop.is_set():
         try:
             now=datetime.now(timezone.utc)
+            if reminded_at is None or now-reminded_at>timedelta(minutes=1):
+                def reminders():
+                    from .session_reminders import sweep
+                    with SessionLocal() as db:sweep(db)
+                await run_in_threadpool(reminders)
+                reminded_at=now
             if cleaned_at is None or now-cleaned_at>timedelta(hours=1):
                 await run_in_threadpool(cleanup)
                 cleaned_at=now
@@ -176,9 +190,11 @@ async def worker(stop):
 def cleanup():
     now=datetime.now(timezone.utc)
     with SessionLocal() as db:
+        db.execute(delete(models.CentreJoinRequest).where(models.CentreJoinRequest.expires_at<now))
+        db.execute(delete(models.SessionNoteDraft).where(models.SessionNoteDraft.updated_at<now-timedelta(days=7)))
         db.execute(delete(models.Operation).where(models.Operation.expires_at<now,or_(models.Operation.status=='done',models.Operation.lease_until<now)))
         db.execute(delete(models.Job).where(models.Job.status=='done',models.Job.updated_at<now-timedelta(days=7)))
         db.execute(delete(models.Job).where(models.Job.status=='failed',models.Job.updated_at<now-timedelta(days=30)))
         # All application counters use one-minute windows; keep five minutes.
-        db.execute(delete(models.RateBucket).where(models.RateBucket.window<int(now.timestamp())//60-5))
+        db.execute(delete(models.RateBucket).where(models.RateBucket.window<int(now.timestamp())//60-2880))
         db.commit()

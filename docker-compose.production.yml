@@ -1,0 +1,141 @@
+name: naivisense-production
+x-bounded-logs: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+services:
+  db:
+    logging: *bounded-logs
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: naivisense
+      POSTGRES_USER: naivisense_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U naivisense_owner -d naivisense"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 1g
+  migrate:
+    logging: *bounded-logs
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+    image: naivisense:${RELEASE_TAG:-candidate}
+    environment:
+      DATABASE_URL: postgresql+psycopg://naivisense_owner:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/naivisense
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:?Set RUNTIME_DB_PASSWORD}
+      LOG_DIR: /app/logs
+    command: [python, -m, scripts.migrate_production]
+    volumes: [runtime_logs:/app/logs]
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [database]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  api:
+    logging: *bounded-logs
+    image: naivisense:${RELEASE_TAG:-candidate}
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      LOG_DIR: /app/logs
+      REDIS_URL: redis://redis:6379/0
+      API_WORKERS: ${API_WORKERS:-2}
+      JOBS_ENABLED: "true"
+      DATABASE_URL: postgresql+psycopg://naivisense_app:${RUNTIME_DB_PASSWORD:?Set RUNTIME_DB_PASSWORD}@db:5432/naivisense
+      PUBLIC_APP_URL: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+      ALLOWED_ORIGINS: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+      AUTO_CREATE_SCHEMA: "false"
+      TRUST_PROXY: "false"
+      TUNNEL_MODE: "false"
+      SERVE_FRONTEND: "true"
+      FRONTEND_DIST: /app/frontend
+      UPLOAD_DIR: /app/uploads
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-26214400}
+      VIDEO_UPLOAD_MAX_BYTES: ${VIDEO_UPLOAD_MAX_BYTES:-157286400}
+      MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-167772160}
+      UPLOAD_CONCURRENCY: ${UPLOAD_CONCURRENCY:-16}
+      USER_RATE_LIMIT_PER_MINUTE: ${USER_RATE_LIMIT_PER_MINUTE:-600}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET}
+      GOOGLE_OAUTH_STATE_SECRET: ${GOOGLE_OAUTH_STATE_SECRET:?Set GOOGLE_OAUTH_STATE_SECRET}
+      FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?Set FIELD_ENCRYPTION_KEY}
+      ACCESS_TTL_MINUTES: ${ACCESS_TTL_MINUTES:-15}
+      REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-7}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-180}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-60}
+      RECOVERY_SMTP_HOST: ${RECOVERY_SMTP_HOST:?Set RECOVERY_SMTP_HOST}
+      RECOVERY_SMTP_PORT: ${RECOVERY_SMTP_PORT:-587}
+      RECOVERY_SMTP_SSL: ${RECOVERY_SMTP_SSL:-false}
+      RECOVERY_SMTP_USER: ${RECOVERY_SMTP_USER:?Set RECOVERY_SMTP_USER}
+      RECOVERY_SMTP_PASSWORD: ${RECOVERY_SMTP_PASSWORD:?Set RECOVERY_SMTP_PASSWORD}
+      RECOVERY_SMTP_FROM: ${RECOVERY_SMTP_FROM:?Set RECOVERY_SMTP_FROM}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_USER_PER_MINUTE: ${AI_USER_PER_MINUTE:-10}
+      AI_CENTRE_PER_MINUTE: ${AI_CENTRE_PER_MINUTE:-40}
+      AI_CENTRE_PER_DAY: ${AI_CENTRE_PER_DAY:-500}
+      AI_PROVIDER_CONCURRENCY: ${AI_PROVIDER_CONCURRENCY:-2}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}/api/v1/google/callback
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    volumes: [uploads:/app/uploads, runtime_logs:/app/logs]
+    networks: [database, web]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 2
+  redis:
+    logging: *bounded-logs
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: [redis-server, --maxmemory, 128mb, --maxmemory-policy, noeviction]
+    networks: [database]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 192m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  proxy:
+    logging: *bounded-logs
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    networks: [web]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+networks:
+  database: {internal: true}
+  web:
+volumes:
+  postgres_data:
+  uploads:
+  caddy_data:
+  caddy_config:
+  runtime_logs:

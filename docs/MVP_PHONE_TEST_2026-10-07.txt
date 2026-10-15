@@ -1,0 +1,27 @@
+MVP Testing (8 October 2026)
+
+Download APK: https://michael-sociology-beer-parties.trycloudflare.com/downloads/MVP-testing.apk
+Test website: https://michael-sociology-beer-parties.trycloudflare.com/#/login
+
+Android 7 or later; ARM64 and ARM32 phones. Allow installation from the app opening the APK when Android asks. This build uses the previous app ID and signing key and should update it.
+
+The supplied synthetic dataset replaces previous test records. Use the private SDG test account sheet distributed by the owner; previous test logins no longer apply. The centre is approved, with six clinical staff, nine parents and ten children. Aarav and Sia share a parent.
+
+1. Log in with the synthetic account for your role.
+2. Open a child and inspect Progress: original assessment results and generated session graphs are populated.
+3. Clinician AI: open Child AI chat. Ask using the full child name or use Change child to switch to an accessible child. The current name is displayed. Switching clears previous-child conversation context.
+4. Parent AI: open your own child's chat. It reads published home/diet plans and shared progress. Children without supplied diet plans show no diet plan.
+5. Test plans, attendance, caregiver logs and review states with synthetic data only.
+6. For a bug, record steps, expected/actual result, phone model and Android version. Avoid real patient details in screenshots.
+
+Version code 6 includes the actual NaiviSense logo on login/navigation, corrected Sunday-based booking availability and SDG review counts in reports. The current audit passed all 17 logins and all ten child profiles/graphs/plans through the public backend.
+
+Generated graph scores and verification states are synthetic test data, not measured outcomes. Missing original assessment domains remain missing. Latest plans stay active through 22 October for the demo.
+Gemini text chat is configured on the backend. TTS is disabled and STT is not implemented. Recovery email and SMS OTP are not configured.
+
+Google Calendar: the centre head opens Google Calendar from the menu or Profile, then connects an allowed Google test account in the phone browser. Grant Calendar event permission, return to MVP Testing and tap Refresh connection if needed. Once connected, Sync upcoming online sessions explicitly queues Calendar events and Meet links. New or edited online sessions use the existing background sync worker. Parents and therapists do not connect the centre's Google account. Offline sessions are not synced in this MVP. Disconnect removes the app's access; existing Calendar events remain.
+
+Google OAuth remains in Testing status. Only approved Gmail test accounts can authorize it. Testing refresh tokens expire after seven days, so reconnect when needed. Changing the public tunnel requires updating the Web client's authorized redirect URI and the backend configuration.
+
+This URL is a temporary tunnel to the owner's PC. Keep the PC awake and connected. A tunnel URL change requires a new APK. Video limit: 90 MiB; photos/documents: 25 MiB.
+Physical phone testing remains for the team. Share the private account sheet only with intended testers.

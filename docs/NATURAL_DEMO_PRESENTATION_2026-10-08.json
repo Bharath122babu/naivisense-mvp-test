@@ -1,0 +1,11 @@
+{
+  "version_code": 8,
+  "public_apk_bytes": 48015312,
+  "sha256": "1a92074fac22b21e6ac2a2ab9125e5c837317dcece88eec63cbf77ede495faec",
+  "download": "matched",
+  "generated_data_banner": "removed from deployed build",
+  "parent_login": "passed",
+  "parent_children": 2,
+  "records": "preserved",
+  "layout_checks": "4 passed"
+}

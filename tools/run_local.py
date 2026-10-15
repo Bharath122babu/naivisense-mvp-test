@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""NaiviSense local development launcher.
+
+Starts a zero-config SQLite FastAPI backend and, by default, builds/serves the
+Flutter web client from the same origin.  With --tunnel, one cloudflared/ngrok
+URL exposes both frontend and API, so no hard-coded public API URL is needed.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+BACKEND = ROOT / "backend"
+FRONTEND = ROOT / "naivisense"
+LOCAL = ROOT / ".local"
+VENV = ROOT / ".venv-local"
+STAMP = VENV / ".requirements.sha256"
+
+
+def _venv_python() -> Path:
+    return VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def _requirements_digest() -> str:
+    h = hashlib.sha256()
+    for name in ("requirements.txt",):
+        h.update((BACKEND / name).read_bytes())
+    return h.hexdigest()
+
+
+def ensure_python_env() -> None:
+    """Create/update a project-local venv, then re-exec inside it once."""
+    if os.environ.get("NAIVISENSE_LOCAL_VENV") == "1":
+        return
+    py = _venv_python()
+    if not py.exists():
+        print("[setup] Creating local Python environment...")
+        subprocess.check_call([sys.executable, "-m", "venv", str(VENV)])
+    digest = _requirements_digest()
+    installed = STAMP.read_text().strip() if STAMP.exists() else ""
+    if installed != digest:
+        print("[setup] Installing backend dependencies...")
+        subprocess.check_call([str(py), "-m", "pip", "install", "-r", str(BACKEND / "requirements.txt")])
+        STAMP.write_text(digest)
+    env = os.environ.copy()
+    env["NAIVISENSE_LOCAL_VENV"] = "1"
+    command = [str(py), str(Path(__file__).resolve()), *sys.argv[1:]]
+    if os.name == "nt":
+        # Windows execve starts a replacement process without keeping this
+        # console launcher attached to its output or exit status.
+        raise SystemExit(subprocess.call(command, env=env))
+    os.execve(str(py), command, env)
+
+
+def ensure_dev_secrets() -> dict[str, str]:
+    LOCAL.mkdir(parents=True, exist_ok=True)
+    path = LOCAL / "dev_secrets.json"
+    if path.exists():
+        try:
+            data = json.loads(path.read_text())
+            if all(len(data.get(k, "")) >= 32 for k in ("access", "refresh", "field", "oauth")):
+                return data
+        except Exception:
+            pass
+    data = {k: secrets.token_urlsafe(48) for k in ("access", "refresh", "field", "oauth")}
+    path.write_text(json.dumps(data, indent=2))
+    return data
+
+
+def build_web(skip_build: bool) -> Path:
+    dist = FRONTEND / "build" / "web"
+    if skip_build:
+        if not (dist / "index.html").is_file():
+            raise SystemExit("--no-build was used, but naivisense/build/web/index.html does not exist.")
+        return dist
+    local_flutter = LOCAL / "flutter-sdk" / "bin" / ("flutter.bat" if os.name == "nt" else "flutter")
+    flutter = shutil.which("flutter") or (str(local_flutter) if local_flutter.is_file() else None)
+    if not flutter:
+        raise SystemExit(
+            "Flutter is not on PATH. Install Flutter, then rerun this command. "
+            "For API-only mode use --api-only."
+        )
+    package_config = FRONTEND / ".dart_tool" / "package_config.json"
+    dependencies_current = package_config.is_file() and all(
+        package_config.stat().st_mtime >= (FRONTEND / name).stat().st_mtime
+        for name in ("pubspec.yaml", "pubspec.lock")
+    )
+    if not dependencies_current:
+        print("[frontend] Resolving Flutter packages...")
+        subprocess.check_call([flutter, "pub", "get"], cwd=FRONTEND)
+    print("[frontend] Building Flutter web for same-origin API/socket access...")
+    subprocess.check_call([flutter, "build", "web", "--release", "--no-pub", "--no-web-resources-cdn"], cwd=FRONTEND)
+    if not (dist / "index.html").is_file():
+        raise SystemExit("Flutter build finished but build/web/index.html is missing.")
+    return dist
+
+
+def wait_for_health(port: int, proc: subprocess.Popen) -> None:
+    url = f"http://127.0.0.1:{port}/health"
+    for _ in range(80):
+        if proc.poll() is not None:
+            raise SystemExit(f"Backend exited early with code {proc.returncode}.")
+        try:
+            with urlopen(url, timeout=0.5) as r:  # noqa: S310 - local fixed URL
+                if r.status == 200:
+                    return
+        except Exception:
+            time.sleep(0.25)
+    raise SystemExit("Backend did not become healthy.")
+
+
+def start_tunnel(port: int) -> subprocess.Popen:
+    cloudflared = shutil.which("cloudflared")
+    if cloudflared:
+        print("[tunnel] Starting Cloudflare Quick Tunnel. The public HTTPS URL will appear below.")
+        return subprocess.Popen(
+            [cloudflared, "tunnel", "--url", f"http://127.0.0.1:{port}", "--no-autoupdate"],
+            cwd=ROOT,
+        )
+    ngrok = shutil.which("ngrok")
+    if ngrok:
+        print("[tunnel] cloudflared not found; starting ngrok instead.")
+        return subprocess.Popen([ngrok, "http", str(port)], cwd=ROOT)
+    raise SystemExit(
+        "Tunnel requested, but neither cloudflared nor ngrok is installed.\n"
+        "Windows: winget install --id Cloudflare.cloudflared -e\n"
+        "Then rerun start_tunnel.bat (or python tools/run_local.py --tunnel)."
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run NaiviSense locally with optional one-URL tunnel.")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--tunnel", action="store_true", help="Expose the same frontend/API origin using cloudflared or ngrok.")
+    parser.add_argument("--no-build", action="store_true", help="Reuse an existing Flutter build/web output.")
+    parser.add_argument("--api-only", action="store_true", help="Start only the backend; do not build/serve Flutter web.")
+    args = parser.parse_args()
+
+    ensure_python_env()
+    LOCAL.mkdir(parents=True, exist_ok=True)
+    (LOCAL / "uploads").mkdir(parents=True, exist_ok=True)
+    secrets_data = ensure_dev_secrets()
+
+    dist = None if args.api_only else build_web(args.no_build)
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "ENVIRONMENT": "development",
+            "DATABASE_URL": f"sqlite:///{(LOCAL / 'naivisense.db').as_posix()}",
+            "AUTO_CREATE_SCHEMA": "true",
+            "UPLOAD_DIR": str((LOCAL / "uploads").resolve()),
+            "JWT_ACCESS_SECRET": secrets_data["access"],
+            "JWT_REFRESH_SECRET": secrets_data["refresh"],
+            "FIELD_ENCRYPTION_KEY": secrets_data["field"],
+            "GOOGLE_OAUTH_STATE_SECRET": secrets_data["oauth"],
+            "ALLOWED_ORIGINS": f"http://localhost:{args.port},http://127.0.0.1:{args.port}",
+            "TUNNEL_MODE": "true" if args.tunnel else "false",
+            "SERVE_FRONTEND": "false" if args.api_only else "true",
+            "FRONTEND_DIST": "" if dist is None else str(dist.resolve()),
+            "LOG_DIR": str((LOCAL / 'logs').resolve()),
+        }
+    )
+
+    backend_cmd = [
+        sys.executable,
+        "-m",
+        "scripts.serve",
+        "--host",
+        args.host,
+        "--port",
+        str(args.port),
+    ]
+    print("[backend] Starting FastAPI + SQLite...")
+    backend = subprocess.Popen(backend_cmd, cwd=BACKEND, env=env)
+    tunnel = None
+
+    def stop(*_):
+        for proc in (tunnel, backend):
+            if proc and proc.poll() is None:
+                proc.terminate()
+        deadline = time.time() + 4
+        for proc in (tunnel, backend):
+            if not proc:
+                continue
+            while proc.poll() is None and time.time() < deadline:
+                time.sleep(0.1)
+            if proc.poll() is None:
+                proc.kill()
+
+    signal.signal(signal.SIGINT, stop)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, stop)
+
+    try:
+        wait_for_health(args.port, backend)
+        if args.api_only:
+            print(f"[ready] API: http://127.0.0.1:{args.port}/api/v1")
+            print(f"[ready] Docs: http://127.0.0.1:{args.port}/docs")
+        else:
+            print(f"[ready] App:  http://127.0.0.1:{args.port}")
+            print(f"[ready] API:  http://127.0.0.1:{args.port}/api/v1")
+            print(f"[ready] Docs: http://127.0.0.1:{args.port}/docs")
+        if args.tunnel:
+            tunnel = start_tunnel(args.port)
+            return_code = tunnel.wait()
+            if return_code != 0:
+                return return_code
+        else:
+            return backend.wait()
+    finally:
+        stop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

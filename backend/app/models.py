@@ -1,6 +1,6 @@
 from __future__ import annotations
 from datetime import datetime, timezone, date
-from sqlalchemy import String, Integer, Float, Boolean, DateTime, Date, ForeignKey, Text, JSON, UniqueConstraint, Index, CheckConstraint
+from sqlalchemy import String, Integer, Float, Boolean, DateTime, Date, ForeignKey, Text, JSON, UniqueConstraint, Index, CheckConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
@@ -48,6 +48,26 @@ class Invitation(Base):
     used_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str|None]=mapped_column(String(24), ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+class CentreJoinRequest(Base, IdTsMixin):
+    __tablename__='centre_join_requests'
+    __table_args__=(
+        CheckConstraint("status IN ('pending','approved','rejected')",name='ck_join_status'),
+        CheckConstraint("requested_role IN ('parent','clinician')",name='ck_join_role'),
+        Index('ix_join_queue','center_id','status','created_at'),
+        Index('uq_join_pending_phone','center_id','phone',unique=True,
+              sqlite_where=text("status='pending'"),postgresql_where=text("status='pending'")),)
+    center_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='CASCADE'))
+    name: Mapped[str]=mapped_column(String(100))
+    phone: Mapped[str]=mapped_column(String(20))
+    email: Mapped[str|None]=mapped_column(String(254),nullable=True)
+    requested_role: Mapped[str]=mapped_column(String(16))
+    status: Mapped[str]=mapped_column(String(16),default='pending')
+    receipt_hash: Mapped[str]=mapped_column(String(64),unique=True)
+    expires_at: Mapped[datetime]=mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[str|None]=mapped_column(String(24),nullable=True)
+    reviewed_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    user_id: Mapped[str|None]=mapped_column(String(24),ForeignKey('users.id',ondelete='SET NULL'),nullable=True)
 
 class CentreCodeSequence(Base):
     __tablename__='centre_code_sequences'
@@ -177,6 +197,7 @@ class ChildTherapist(Base, IdTsMixin):
 
 class Session(Base, IdTsMixin):
     __tablename__="sessions"
+    __table_args__=(Index("ix_sessions_follow_up_queue","center_id","follow_up_status","follow_up_owner","follow_up_due"),)
     center_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     child_id: Mapped[str]=mapped_column(String(24), ForeignKey("children.id", ondelete="CASCADE"), index=True)
     therapist_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="RESTRICT"), index=True)
@@ -194,6 +215,55 @@ class Session(Base, IdTsMixin):
     calendar_version: Mapped[int]=mapped_column(Integer,nullable=False,default=0,server_default="0")
     offline_location: Mapped[str|None]=mapped_column(Text, nullable=True)
     notes: Mapped[dict]=mapped_column(JSONType, default=dict)
+    notes_published: Mapped[bool]=mapped_column(Boolean, default=True, server_default='true')
+    outcome_reason: Mapped[str|None]=mapped_column(Text, nullable=True)
+    follow_up_owner: Mapped[str|None]=mapped_column(String(24), nullable=True)
+    follow_up_due: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
+    follow_up_status: Mapped[str]=mapped_column(String(20), default='none', server_default='none')
+    follow_up_resolution: Mapped[str|None]=mapped_column(Text, nullable=True)
+
+class SessionFeedback(Base, IdTsMixin):
+    __tablename__='session_feedback'
+    __table_args__=(UniqueConstraint('session_id','parent_id',name='uq_session_feedback_parent'), CheckConstraint('rating >= 1 AND rating <= 5',name='ck_feedback_rating'))
+    center_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id'), index=True)
+    child_id: Mapped[str]=mapped_column(String(24), ForeignKey('children.id'), index=True)
+    session_id: Mapped[str]=mapped_column(String(24), ForeignKey('sessions.id'), index=True)
+    parent_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id'))
+    therapist_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id'))
+    rating: Mapped[int]=mapped_column(Integer)
+    comment: Mapped[str]=mapped_column(Text, default='')
+    history: Mapped[list]=mapped_column(JSONType, default=list)
+    reply: Mapped[str|None]=mapped_column(Text, nullable=True)
+    replied_by: Mapped[str|None]=mapped_column(String(24), nullable=True)
+
+class SessionChangeRequest(Base, IdTsMixin):
+    __tablename__='session_change_requests'
+    __table_args__=(Index('uq_session_change_pending','session_id','parent_id',unique=True,sqlite_where=text("status='pending'"),postgresql_where=text("status='pending'")),)
+    center_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id'), index=True)
+    child_id: Mapped[str]=mapped_column(String(24), ForeignKey('children.id'), index=True)
+    session_id: Mapped[str]=mapped_column(String(24), ForeignKey('sessions.id'), index=True)
+    parent_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id'))
+    kind: Mapped[str]=mapped_column(String(20))
+    reason: Mapped[str]=mapped_column(Text)
+    requested_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str]=mapped_column(String(20), default='pending', index=True)
+    resolution: Mapped[str|None]=mapped_column(Text, nullable=True)
+    resolved_by: Mapped[str|None]=mapped_column(String(24), nullable=True)
+
+class SessionNoteDraft(Base, IdTsMixin):
+    __tablename__='session_note_drafts'
+    __table_args__=(UniqueConstraint('session_id','actor_id',name='uq_session_note_draft'),)
+    center_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id'))
+    child_id: Mapped[str]=mapped_column(String(24), ForeignKey('children.id'))
+    session_id: Mapped[str]=mapped_column(String(24), ForeignKey('sessions.id'))
+    actor_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id'))
+    content_encrypted: Mapped[str]=mapped_column(Text)
+
+class AiLease(Base):
+    __tablename__='ai_leases'
+    slot: Mapped[int]=mapped_column(Integer, primary_key=True)
+    owner: Mapped[str]=mapped_column(String(64))
+    expires_at: Mapped[datetime]=mapped_column(DateTime(timezone=True))
 
 class SessionTiming(Base, IdTsMixin):
     __tablename__="session_timings"

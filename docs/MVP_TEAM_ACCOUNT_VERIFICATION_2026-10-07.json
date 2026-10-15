@@ -1,0 +1,16 @@
+{
+  "origin": "https://sox-concord-departments-brooks.trycloudflare.com",
+  "new_accounts": 25,
+  "children": 5,
+  "all_local_logins_and_visibility": "passed",
+  "public_role_checks": {
+    "https_frontend_and_readiness": "passed",
+    "therapist_public_login_and_children": "passed",
+    "lead_therapist_public_login_and_children": "passed",
+    "dietician_public_login_and_children": "passed",
+    "clinical_psychologist_public_login_and_children": "passed",
+    "parent_public_login_and_children": "passed"
+  },
+  "all_public_logins_and_visibility": "passed",
+  "checked_at": "2026-10-07T08:29:26.389682+00:00"
+}

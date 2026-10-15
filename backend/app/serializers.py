@@ -65,10 +65,26 @@ def children_dict(db,children):
         upcoming.setdefault((s.child_id,s.therapist_id),[]).append(s)
     return [child_dict(db,c,assignments=assignments.get(c.id,[]),upcoming=upcoming) for c in children]
 
-def session_dict(s:models.Session) -> dict:
-    d=model_dict(s); n=s.notes or {}
+PARENT_NOTE_FIELDS={'mood','attention_score','communication_score','motor_score','behavior_score','activities','what_worked','what_didnt_work','homework','follow_up_required','submitted_at','synthetic_generated'}
+
+def session_notes(s,user):
+    if user is not None and user.role=='parent':
+        if not s.notes_published:return None
+        return {k:v for k,v in (s.notes or {}).items() if k in PARENT_NOTE_FIELDS} or None
+    return s.notes or None
+
+def session_dict(s:models.Session,user=None) -> dict:
+    d=model_dict(s); n=session_notes(s,user) or {}
+    d['notes']=n or None
+    if user is not None and user.role=='parent':
+        for k in ('follow_up_owner','follow_up_resolution','outcome_reason'):d.pop(k,None)
     for k in ["mood","attention_score","communication_score","motor_score","behavior_score","activities","what_worked","what_didnt_work","homework","notes","observations","progress_log","tantrums_observed","resolution_notes","follow_up_required","submitted_at"]:
         if k in n and k!='notes': d[k]=n[k]
+    from sqlalchemy.orm import object_session
+    db=object_session(s)
+    if db:
+        child=db.get(models.Child,s.child_id);therapist=db.get(models.User,s.therapist_id)
+        d['child_name']=child.name if child else None;d['therapist_name']=therapist.name if therapist else None
     d["meetingLink"]=s.meeting_link
     return d
 

@@ -1,0 +1,100 @@
+from datetime import datetime,timedelta,timezone
+import pytest
+from app import models
+from app.db import SessionLocal
+from test_backend import bootstrap
+
+@pytest.fixture
+def family(client):return bootstrap(client,'Session workflow')
+
+def session(family,status='completed',future=False):
+    now=datetime.now(timezone.utc);start=now+timedelta(days=2) if future else now-timedelta(days=1)
+    with SessionLocal() as db:
+        s=models.Session(center_id=family['center']['id'],child_id=family['child']['_id'],therapist_id=family['therapist']['_id'],scheduled_at=start,end_at=start+timedelta(minutes=45),type='speech',status=status,notes={'notes':'PRIVATE-SENTINEL','observations':'PRIVATE-OBSERVATION','homework':'Published practice','attention_score':None,'communication_score':6})
+        db.add(s);db.commit();return s.id
+
+def test_parent_projection_covers_all_session_reads(client,family):
+    sid=session(family)
+    paths=['/sessions',f'/sessions/{sid}',f'/session-notes/{sid}/notes',f'/parent/session/{sid}/notes',f"/parent/child/{family['child']['_id']}/sessions/history"]
+    for path in paths:
+        r=client.get('/api/v1'+path,headers=family['P']);assert r.status_code==200,r.text
+        assert 'PRIVATE-SENTINEL' not in r.text and 'PRIVATE-OBSERVATION' not in r.text
+    assert 'PRIVATE-SENTINEL' in client.get('/api/v1/sessions/'+sid,headers=family['T']).text
+
+def test_outcome_correction_reconciles_attendance_without_exposing_reason(client,family):
+    sid=session(family,'scheduled')
+    assert client.post(f'/api/v1/sessions/{sid}/outcome',headers=family['T'],json={'status':'no_show','reason':'Initial attendance report'}).status_code==200
+    result=client.post(f'/api/v1/sessions/{sid}/outcome',headers=family['H'],json={'status':'completed','reason':'PRIVATE-CORRECTION: attendance confirmed'})
+    assert result.status_code==200,result.text
+    with SessionLocal() as db:assert db.query(models.Attendance).filter_by(session_id=sid).one().status=='present'
+    assert 'PRIVATE-CORRECTION' not in client.get(f'/api/v1/sessions/{sid}',headers=family['P']).text
+
+def test_feedback_create_edit_reply_and_family_boundary(client,family):
+    sid=session(family);path=f'/api/v1/sessions/{sid}/feedback'
+    created=client.post(path,headers=family['P'],json={'rating':4,'comment':'Helpful session'});assert created.status_code==200,created.text
+    assert client.post(path,headers=family['P'],json={'rating':4,'comment':'Helpful session'}).json()['_id']==created.json()['_id']
+    assert client.post(path,headers=family['P'],json={'rating':5}).status_code==409
+    assert client.patch(path,headers=family['P'],json={'rating':5,'comment':'Updated'}).status_code==200
+    assert client.post(path,headers=family['T'],json={'rating':5}).status_code==403
+    other=bootstrap(client,'Other family')
+    assert client.get(path,headers=other['P']).status_code in {403,404}
+    reply=client.patch('/api/v1/session-feedback/'+created.json()['_id']+'/reply',headers=family['H'],json={'reply':'Thank you'});assert reply.status_code==200,reply.text
+    result=client.get(path,headers=family['P']).json();assert result['reply']=='Thank you' and 'history' not in result
+
+@pytest.mark.parametrize('rating',[0,6,2.5,True])
+def test_invalid_ratings_rejected(client,family,rating):
+    sid=session(family)
+    assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=family['P'],json={'rating':rating}).status_code==422
+
+def test_feedback_requires_completion(client,family):
+    sid=session(family,'cancelled')
+    assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=family['P'],json={'rating':3}).status_code==409
+
+def test_encrypted_drafts_are_actor_scoped_and_do_not_complete_session(client,family):
+    sid=session(family,'scheduled');path=f'/api/v1/sessions/{sid}/note-draft'
+    r=client.put(path,headers=family['T'],json={'notes':'PRIVATE-DRAFT','attention_score':None});assert r.status_code==200,r.text
+    assert client.get(path,headers=family['P']).status_code==403
+    assert client.get(path,headers=family['T']).json()['data']['notes']=='PRIVATE-DRAFT'
+    with SessionLocal() as db:
+        row=db.query(models.SessionNoteDraft).filter_by(session_id=sid).one();assert 'PRIVATE-DRAFT' not in row.content_encrypted
+        assert db.get(models.Session,sid).status=='scheduled'
+
+def test_notes_publication_and_completion_notice_are_independent(client,family):
+    sid=session(family,'scheduled')
+    r=client.post(f'/api/v1/session-notes/{sid}/notes',headers=family['T'],json={'homework':'Not published','publish_to_parent':False,'follow_up_required':True});assert r.status_code==200,r.text
+    assert client.get(f'/api/v1/sessions/{sid}',headers=family['P']).json()['notes'] is None
+    assert any(s['_id']==sid for s in client.get('/api/v1/session-feedback/pending',headers=family['P']).json())
+    r=client.patch(f'/api/v1/session-notes/{sid}/notes',headers=family['T'],json={'publish_to_parent':True});assert r.status_code==200,r.text
+    with SessionLocal() as db:
+        notices=db.query(models.Notification).filter_by(user_id=family['parent']['_id'],type='session_feedback').all()
+        assert sum(n.data.get('key')=='completed:'+sid for n in notices)==1
+        s=db.get(models.Session,sid);assert s.follow_up_owner==family['therapist']['_id'] and s.follow_up_status=='open'
+
+def test_change_request_approval_uses_schedule_validation(client,family):
+    sid=session(family,'scheduled',True)
+    r=client.post(f'/api/v1/sessions/{sid}/change-requests',headers=family['P'],json={'kind':'cancel','reason':'Unavailable'});assert r.status_code==200,r.text
+    rid=r.json()['_id']
+    assert client.patch(f'/api/v1/session-change-requests/{rid}',headers=family['P'],json={'status':'accepted','resolution':'Yes'}).status_code==403
+    r=client.patch(f'/api/v1/session-change-requests/{rid}',headers=family['H'],json={'status':'accepted','resolution':'Confirmed cancellation'});assert r.status_code==200,r.text
+    assert client.get(f'/api/v1/sessions/{sid}',headers=family['P']).json()['status']=='cancelled'
+
+def test_no_show_and_follow_up_resolution(client,family):
+    sid=session(family,'scheduled')
+    r=client.post(f'/api/v1/sessions/{sid}/outcome',headers=family['T'],json={'status':'no_show','reason':'Child did not attend'});assert r.status_code==200,r.text
+    due=datetime.now(timezone.utc)+timedelta(days=1)
+    data={'owner_id':family['therapist']['_id'],'due_at':due.isoformat()}
+    assert client.patch(f'/api/v1/sessions/{sid}/follow-up',headers=family['H'],json=data).status_code==200
+    assert client.patch(f'/api/v1/sessions/{sid}/follow-up',headers=family['T'],json={**data,'status':'resolved'}).status_code==422
+    assert client.patch(f'/api/v1/sessions/{sid}/follow-up',headers=family['T'],json={**data,'status':'resolved','resolution':'Parent contacted'}).status_code==200
+    with SessionLocal() as db:assert db.query(models.Attendance).filter_by(session_id=sid).one().status=='absent'
+
+def test_reminders_deduplicate_and_skip_cancelled(client,family):
+    from app.services.session_reminders import sweep,deliver
+    sid=session(family,'scheduled',True);now=datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        s=db.get(models.Session,sid);s.scheduled_at=now+timedelta(minutes=30);s.end_at=s.scheduled_at+timedelta(minutes=45);db.commit()
+        payload={'session_id':sid,'phase':'1h','scheduled_at':s.scheduled_at.isoformat()}
+        sweep(db,now);sweep(db,now)
+        jobs=db.query(models.Job).filter_by(kind='session_notice').all();assert sum(sid in j.dedupe_key for j in jobs)==1
+        deliver(db,payload);deliver(db,payload)
+        notices=db.query(models.Notification).filter_by(type='session_reminder',user_id=family['parent']['_id']).all();assert sum(n.data['session_id']==sid for n in notices)==1

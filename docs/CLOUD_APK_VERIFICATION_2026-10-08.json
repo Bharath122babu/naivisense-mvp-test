@@ -1,0 +1,17 @@
+{
+  "apk": "C:\\Users\\ASUS\\Downloads\\NaiviSense-final-connected\\NaiviSense.apk",
+  "bytes": 48015312,
+  "sha256": "1a92074fac22b21e6ac2a2ab9125e5c837317dcece88eec63cbf77ede495faec",
+  "version_code": 8,
+  "package": "com.naivisense.naivisense.debug",
+  "label": "MVP Testing",
+  "public_download": "https://naivisense-mvp-testing.vercel.app/apk",
+  "backend": "https://sb-7ocbi5at5sdk.vercel.run",
+  "wake": "https://naivisense-mvp-testing.vercel.app/api/wake",
+  "signature": "verified v2, unchanged SHA-1",
+  "compiled_endpoints": "matched in both ARM libraries",
+  "zip_crc": "passed",
+  "remote_file_hash": "matched",
+  "phone_acceptance": "pending",
+  "checked_at": "2026-10-08T08:37:55.351755+00:00"
+}

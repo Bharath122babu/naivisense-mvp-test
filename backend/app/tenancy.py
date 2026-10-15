@@ -24,7 +24,7 @@ def child_scope(db:Session,user:models.User,column):
 
 def get_child(db:Session,user:models.User,child_id:str,write:bool=False)->models.Child:
     if not child_id: raise AppError(404,"NOT_FOUND","Child not found")
-    c=db.get(models.Child,child_id)
+    c=db.query(models.Child).filter_by(id=child_id).populate_existing().with_for_update().first() if write else db.get(models.Child,child_id)
     if not c or c.deleted_at is not None: raise AppError(404,"NOT_FOUND","Child not found")
     if c.center_id!=center_id_for(user): raise AppError(403,"FORBIDDEN","Child belongs to another center")
     if user.role=="parent" and c.parent_id!=user.id: raise AppError(403,"FORBIDDEN","Child is not linked to this parent")

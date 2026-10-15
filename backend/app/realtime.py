@@ -43,11 +43,18 @@ if socketio:
             return result
 
 manager=AuthorizedRedisManager(settings.redis_url,channel='naivisense-events',redis_options={'socket_connect_timeout':3,'socket_timeout':5}) if socketio and settings.redis_url else None
-sio = socketio.AsyncServer(async_mode="asgi", client_manager=manager, cors_allowed_origins=socket_origins, logger=False, engineio_logger=False) if socketio else None
+sio = socketio.AsyncServer(async_mode="asgi", client_manager=manager, cors_allowed_origins=socket_origins, logger=False, engineio_logger=False,max_http_buffer_size=16384) if socketio else None
+
+def _budget(key,limit):
+    from .services.rate_limits import consume
+    with SessionLocal() as db:consume(db,key,limit)
 
 if sio:
     @sio.event
     async def connect(sid,environ,auth):
+        try:await run_in_threadpool(_budget,'socket:connect:ip:'+str(environ.get('REMOTE_ADDR','unknown')),60)
+        except Exception:return False
+        if auth is not None and not isinstance(auth,dict):return False
         token=(auth or {}).get("token")
         if not token:
             cookie=SimpleCookie()
@@ -63,6 +70,7 @@ if sio:
         if not token:return False
         try:
             user_id,center_id=await run_in_threadpool(_authenticate,token)
+            await run_in_threadpool(_budget,'socket:connect:user:'+user_id,20)
         except Exception:return False
         await sio.save_session(sid,{"user_id":user_id,"center_id":center_id,"token":token})
         await sio.enter_room(sid,f"user:{user_id}")
@@ -71,6 +79,8 @@ if sio:
     @sio.on("joinRoom")
     async def join_room(sid, requested_user_id):
         session=await sio.get_session(sid)
+        try:await run_in_threadpool(_budget,'socket:join:'+session['user_id'],60)
+        except Exception:return {"ok":False}
         if not await _active(sid,session): return {"ok":False}
         # Client can only join its own room; caller-supplied room IDs are never trusted.
         if str(requested_user_id)!=str(session.get("user_id")):return {"ok":False}

@@ -35,6 +35,8 @@ from .body_limit import BodyLimitMiddleware
 from .schema_version import CURRENT_REVISION
 from .routers.centre import router as centre_router
 from .routers.admin import router as admin_router
+from .routers.knowledge_jobs import router as knowledge_jobs_router
+from .routers.session_workflows import router as workflow_router
 
 settings=get_settings()
 
@@ -126,7 +128,7 @@ def _secure_response(response, request: Request):
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["X-Frame-Options"]="DENY"
     response.headers["Referrer-Policy"]="strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=(self)"
+    response.headers["Permissions-Policy"]="camera=(), microphone=(self), geolocation=(self)"
     if settings.secure_http:
         response.headers["Strict-Transport-Security"]="max-age=31536000; includeSubDomains"
     # API responses can use a deny-all CSP. Do not attach that policy to the
@@ -140,6 +142,7 @@ def _secure_response(response, request: Request):
         websocket_origin=("wss://" if origin.scheme=="https" else "ws://")+origin.netloc
         response.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' "+websocket_origin+" https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     response.headers["Cache-Control"]="no-store" if request.url.path.startswith("/api/") or response.status_code>=400 else "no-cache"
+    if request.url.path.startswith(('/assets/','/canvaskit/')) and response.status_code==200:response.headers['Cache-Control']='public, max-age=300'
     return response
 
 @app.middleware("http")
@@ -164,6 +167,7 @@ async def hardening(request:Request,call_next):
     if settings.trust_proxy:
         forwarded=request.headers.get("x-forwarded-for","").split(",",1)[0].strip()
         if forwarded: client_host=forwarded
+    request.state.client_ip=client_host
     if request.url.path.startswith('/api/') and request.method!='OPTIONS':
         from .security import decode_token
         token=request.headers.get('authorization','')
@@ -177,8 +181,8 @@ async def hardening(request:Request,call_next):
         key='general:user:'+subject if subject else 'general:ip:'+client_host
         limit=settings.user_rate_limit_per_minute if subject else settings.rate_limit_per_minute
         try:await run_in_threadpool(_consume_request,key,limit)
-        except AppError:
-            return _secure_response(JSONResponse(status_code=429,content=error_payload("RATE_LIMITED","Too many requests. Please wait before trying again",retryable=True),headers={"Retry-After":str(60-int(time.time())%60)}),request)
+        except AppError as error:
+            return _secure_response(await app_error_handler(request,error),request)
         except Exception as exc:
             return _secure_response(await database_error_handler(request,exc),request)
     try:
@@ -200,8 +204,12 @@ async def hardening(request:Request,call_next):
 
 prefix=settings.api_prefix
 app.include_router(centre_router,prefix=prefix)
+from .routers.membership import router as membership_router
+app.include_router(membership_router,prefix=prefix)
 app.include_router(admin_router,prefix=prefix)
 for r in [auth_router,users_router,children_router,assessments_router,sessions_router,notes_router,timing_router,home_router,diet_router,verification_router,alerts_router,concerns_router,goals_router,reviews_router,videos_router,diet_requests_router,attendance_router,notifications_router,google_router,rag_router,reports_router,ai_router,chat_router,payments_router,settings_router,parent_router,media_router]: app.include_router(r,prefix=prefix)
+app.include_router(workflow_router,prefix=prefix)
+app.include_router(knowledge_jobs_router,prefix=prefix)
 
 @app.get("/health")
 def health():return {"status":"ok","version":"2.0.0"}

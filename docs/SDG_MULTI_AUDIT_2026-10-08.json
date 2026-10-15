@@ -1,0 +1,134 @@
+{
+  "date": "2026-10-08",
+  "origin": "https://michael-sociology-beer-parties.trycloudflare.com",
+  "checks": {
+    "database": {
+      "seed_fingerprint": "matched",
+      "appointments": 301,
+      "availability_time_day_mode": "matched"
+    },
+    "logins": 17,
+    "children": [
+      {
+        "child": "Aarav Nandan",
+        "assessments": 3,
+        "completed_graph_points": 24,
+        "approved_logs": 321,
+        "total_logs": 365
+      },
+      {
+        "child": "Sia Nandan",
+        "assessments": 3,
+        "completed_graph_points": 24,
+        "approved_logs": 185,
+        "total_logs": 206
+      },
+      {
+        "child": "Mira Dev",
+        "assessments": 3,
+        "completed_graph_points": 17,
+        "approved_logs": 199,
+        "total_logs": 219
+      },
+      {
+        "child": "Vihaan Shetty",
+        "assessments": 3,
+        "completed_graph_points": 24,
+        "approved_logs": 303,
+        "total_logs": 349
+      },
+      {
+        "child": "Tara Prakash",
+        "assessments": 3,
+        "completed_graph_points": 20,
+        "approved_logs": 303,
+        "total_logs": 339
+      },
+      {
+        "child": "Dev Arora",
+        "assessments": 3,
+        "completed_graph_points": 16,
+        "approved_logs": 156,
+        "total_logs": 174
+      },
+      {
+        "child": "Isha Varma",
+        "assessments": 3,
+        "completed_graph_points": 23,
+        "approved_logs": 355,
+        "total_logs": 404
+      },
+      {
+        "child": "Kian Bose",
+        "assessments": 3,
+        "completed_graph_points": 24,
+        "approved_logs": 302,
+        "total_logs": 342
+      },
+      {
+        "child": "Anaya Pillai",
+        "assessments": 3,
+        "completed_graph_points": 23,
+        "approved_logs": 353,
+        "total_logs": 399
+      },
+      {
+        "child": "Reyansh Malik",
+        "assessments": 3,
+        "completed_graph_points": 21,
+        "approved_logs": 151,
+        "total_logs": 170
+      }
+    ],
+    "parent_isolation": "nine families; profile, progress, plan and Calendar denial passed",
+    "clinical_name_access": [
+      {
+        "role": "center_head",
+        "accessible_children": 10
+      },
+      {
+        "role": "lead_therapist",
+        "accessible_children": 10
+      },
+      {
+        "role": "therapist",
+        "accessible_children": 5
+      },
+      {
+        "role": "therapist",
+        "accessible_children": 5
+      },
+      {
+        "role": "therapist",
+        "accessible_children": 4
+      },
+      {
+        "role": "dietician",
+        "accessible_children": 10
+      },
+      {
+        "role": "clinical_psychologist",
+        "accessible_children": 10
+      }
+    ],
+    "calendar": {
+      "configured": true,
+      "connected": false,
+      "email": null,
+      "connected_at": null,
+      "calendar": "primary",
+      "scope": "https://www.googleapis.com/auth/calendar.events",
+      "upcoming_online": 8,
+      "upcoming_offline": 53,
+      "live_event_test": "pending consent"
+    },
+    "gemini": {
+      "model": "gemini-3.8-flash",
+      "name_switch_to_mira": "passed",
+      "aarav_parent_published_plans": "passed",
+      "tts_enabled": false
+    },
+    "current_parent_context": "all ten children: published plans, no private clinician records"
+  },
+  "requests_checked": 192
+}

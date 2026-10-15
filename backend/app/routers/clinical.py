@@ -12,7 +12,7 @@ from ..write_contracts import AlertWrite,AttendanceWrite,ConcernWrite,DietReques
 from .. import models
 from ..security import get_current_user, require_roles
 from ..tenancy import get_child, center_id_for, ensure_same_center_user, child_scope
-from ..serializers import model_dict, concern_dict, goal_dict, diet_request_dict, session_dict
+from ..serializers import session_notes, model_dict, concern_dict, goal_dict, diet_request_dict, session_dict
 from ..validation import req_str, parse_dt, bounded_num, ensure_list, ensure_dict, opt_str
 from ..errors import AppError
 from ..contracts import PaymentCreate
@@ -132,6 +132,10 @@ def goal_update(i:str,data:GoalWrite=Body(...),user=Depends(require_roles("thera
     db.commit();return goal_dict(g)
 
 # Reviews
+def _published_review_notice(db,review):
+    child=db.get(models.Child,review.child_id)
+    if child:db.add(models.Notification(center_id=review.center_id,user_id=child.parent_id,type='review_published',title='A progress review is available',body='Open your child history to read the published review.',data={'child_id':child.id,'review_id':review.id}))
+
 @reviews_router.post("")
 def review_create(data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db)):
     data=data.model_dump(mode='json',exclude_unset=True)
@@ -147,7 +151,9 @@ def review_create(data:ReviewWrite=Body(...),user=Depends(require_roles("therapi
         if not a or a.center_id!=c.center_id or a.child_id!=c.id: raise AppError(422,"VALIDATION_ERROR","Invalid assessment linkage")
     status=str(data.get("status","draft"))
     if status not in {"draft","published","archived"}: raise AppError(422,"VALIDATION_ERROR","Invalid review status")
-    r=models.Review(center_id=c.center_id,child_id=c.id,review_type=str(data.get("review_type","monthly"))[:20],created_by=user.id,period_start=start,period_end=end,text_observations=req_str(data,"text_observations",1,10000),admin_notes=opt_str(data,"admin_notes",10000),video_ids=video_ids,assessment_id=assessment_id,status=status); db.add(r); db.flush(); return commit_result(db,model_dict(r))
+    r=models.Review(center_id=c.center_id,child_id=c.id,review_type=str(data.get("review_type","monthly"))[:20],created_by=user.id,period_start=start,period_end=end,text_observations=req_str(data,"text_observations",1,10000),admin_notes=opt_str(data,"admin_notes",10000),video_ids=video_ids,assessment_id=assessment_id,status=status); db.add(r); db.flush();
+    if r.status=='published':_published_review_notice(db,r)
+    return commit_result(db,model_dict(r))
 @reviews_router.get("")
 def review_list(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db),page:Page=Depends()):
     get_child(db,user,childId); q=db.query(models.Review).filter_by(child_id=childId); 
@@ -156,7 +162,7 @@ def review_list(childId:str=Query(...),user=Depends(get_current_user),db:Session
 @reviews_router.patch("/{i}")
 def review_update(i:str,data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db)):
     data=data.model_dump(mode='json',exclude_unset=True)
-    r=_item(db,models.Review,user,i); c=get_child(db,user,r.child_id,True)
+    r=_item(db,models.Review,user,i); c=get_child(db,user,r.child_id,True);was_published=r.status=='published'
     if "review_type" in data: r.review_type=req_str(data,"review_type",1,20)
     if "text_observations" in data: r.text_observations=req_str(data,"text_observations",1,10000)
     if "admin_notes" in data: r.admin_notes=opt_str(data,"admin_notes",10000)
@@ -175,6 +181,7 @@ def review_update(i:str,data:ReviewWrite=Body(...),user=Depends(require_roles("t
     if "status" in data:
         if data["status"] not in {"draft","published","archived"}: raise AppError(422,"VALIDATION_ERROR","Invalid review status")
         r.status=data["status"]
+    if r.status=='published' and not was_published:_published_review_notice(db,r)
     db.commit();return model_dict(r)
 
 # Notifications
@@ -365,7 +372,7 @@ def _progress(db,user,child_id,from_date=None,to_date=None):
         meals=meals.filter(models.MealLog.log_date<=to_date)
     sessions=sessions.order_by(models.Session.scheduled_at).yield_per(200);byweek={}
     for s in sessions:
-        iso=aware(s.scheduled_at).astimezone(zone).isocalendar();k=(iso.year,iso.week); x=byweek.setdefault(k,{"week":iso.week,"total":0,"completed":0,"att":[],"comm":[],"motor":[],"behavior":[]});x["total"]+=1;x["completed"]+=s.status=="completed";n=s.notes or {}
+        iso=aware(s.scheduled_at).astimezone(zone).isocalendar();k=(iso.year,iso.week); x=byweek.setdefault(k,{"week":iso.week,"total":0,"completed":0,"att":[],"comm":[],"motor":[],"behavior":[]});x["total"]+=1;x["completed"]+=s.status=="completed";n=session_notes(s,user) or {}
         for key,dest in [("attention_score","att"),("communication_score","comm"),("motor_score","motor"),("behavior_score","behavior")]:
             if isinstance(n.get(key),(int,float)):x[dest].append(n[key])
     weeks=[]
@@ -390,24 +397,24 @@ def report_progress(childId:str=Query(...),from_date:date|None=Query(None,alias=
 def parent_progress(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db)):return _progress(db,user,cid)
 @parent_router.get("/child/{cid}/sessions/upcoming")
 def parent_upcoming(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db),page:Page=Depends()):
-    get_child(db,user,cid);return [session_dict(s) for s in page.rows(db.query(models.Session).filter(models.Session.child_id==cid,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at))]
+    get_child(db,user,cid);return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter(models.Session.child_id==cid,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at))]
 @parent_router.get("/child/{cid}/sessions/pending-attendance")
 def parent_pending(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db),page:Page=Depends()):
-    get_child(db,user,cid);q=db.query(models.Session).filter(models.Session.child_id==cid,models.Session.end_at<datetime.now(timezone.utc),models.Session.status=="scheduled",~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc());return [session_dict(s) for s in page.rows(q)]
+    get_child(db,user,cid);q=db.query(models.Session).filter(models.Session.child_id==cid,models.Session.end_at<datetime.now(timezone.utc),models.Session.status=="scheduled",~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc());return [session_dict(s,user) for s in page.rows(q)]
 @parent_router.get("/child/{cid}/sessions/history")
 def parent_history(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db),page:Page=Depends()):
-    get_child(db,user,cid);return [session_dict(s) for s in page.rows(db.query(models.Session).filter_by(child_id=cid).order_by(models.Session.scheduled_at.desc()))]
+    get_child(db,user,cid);return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter_by(child_id=cid).order_by(models.Session.scheduled_at.desc()))]
 @parent_router.get("/session/{sid}/notes")
 def parent_notes(sid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db)):
     s=db.get(models.Session,sid)
     if not s:raise AppError(404,"NOT_FOUND","Session not found")
-    get_child(db,user,s.child_id);return s.notes or None
+    get_child(db,user,s.child_id);return session_notes(s,user)
 @parent_router.get("/child/{cid}/homework")
 def parent_homework(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db),page:Page=Depends()):
     get_child(db,user,cid);return [model_dict(x) for x in page.rows(db.query(models.HomeTaskLog).filter_by(child_id=cid).order_by(models.HomeTaskLog.logged_at.desc()))]
 @parent_router.get("/dashboard")
 def parent_dashboard(user=Depends(require_roles("parent")),db:Session=Depends(get_db)):
-    cs=db.query(models.Child).filter_by(parent_id=user.id,deleted_at=None).all();return {"children":[{"_id":c.id,"name":c.name} for c in cs],"upcoming_sessions":[session_dict(s) for s in db.query(models.Session).join(models.Child,models.Child.id==models.Session.child_id).filter(models.Child.parent_id==user.id,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at).limit(10).all()]}
+    cs=db.query(models.Child).filter_by(parent_id=user.id,deleted_at=None).all();return {"children":[{"_id":c.id,"name":c.name} for c in cs],"upcoming_sessions":[session_dict(s,user) for s in db.query(models.Session).join(models.Child,models.Child.id==models.Session.child_id).filter(models.Child.parent_id==user.id,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at).limit(10).all()]}
 
 # Settings
 @settings_router.get("")

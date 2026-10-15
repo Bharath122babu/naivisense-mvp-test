@@ -1,0 +1,66 @@
+"""Check readiness and verified backup age; optional alerts only on state changes."""
+import argparse
+import json
+import os
+import urllib.request
+from datetime import datetime,timezone,timedelta
+from pathlib import Path
+
+
+def backup_ready(root,max_age_hours=26,now=None):
+    now=now or datetime.now(timezone.utc)
+    # A restore receipt is stronger than an export completion marker.
+    times=[]
+    for receipt in Path(root).glob('*/restore-verified.json'):
+        try:
+            record=json.loads(receipt.read_text())
+            at=datetime.fromisoformat(record['verified_at'])
+            created=datetime.fromisoformat(record['backup_created_at'])
+            if record['status']=='restored' and at.tzinfo and created.tzinfo and created<=at<=now:
+                times.append(min(at,created))
+        except (OSError,ValueError,KeyError,TypeError):continue
+    return bool(times) and now-max(times)<=timedelta(hours=max_age_hours)
+
+
+def check(url,backup_root):
+    result={'api':'unavailable','backup':'stale'}
+    try:
+        with urllib.request.urlopen(url,timeout=10) as response:
+            data=json.load(response)
+            if response.status==200 and data.get('status')=='ready':result['api']='ready'
+            result['failed_jobs']=int(data.get('failed_jobs',0))
+    except Exception:pass
+    if backup_ready(backup_root):result['backup']='verified'
+    return result
+
+
+def record_state(result,state_file,webhook=None,send=None):
+    path=Path(state_file)
+    try:previous=json.loads(path.read_text())
+    except (OSError,ValueError):previous=None
+    changed=previous is None or any(previous.get(k)!=result.get(k) for k in ('api','backup'))
+    increased=int(result.get('failed_jobs',0))>int((previous or {}).get('failed_jobs',0))
+    if previous==result:return False
+    if webhook and (changed or increased):
+        body=json.dumps({'service':'NaiviSense','checks':result}).encode()
+        request=urllib.request.Request(webhook,data=body,headers={'Content-Type':'application/json'},method='POST')
+        with (send or urllib.request.urlopen)(request,timeout=10) as response:
+            if not 200<=response.status<300:raise RuntimeError('Operator alert was rejected')
+    # Save only after successful delivery so a broken alert destination retries.
+    path.parent.mkdir(parents=True,exist_ok=True)
+    pending=path.with_suffix('.pending');pending.write_text(json.dumps(result));pending.replace(path)
+    return changed or increased
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--url',required=True)
+    parser.add_argument('--backup-root',required=True)
+    parser.add_argument('--state',required=True)
+    args=parser.parse_args()
+    result=check(args.url,args.backup_root)
+    try:record_state(result,args.state,os.environ.get('OPERATOR_ALERT_WEBHOOK'))
+    except Exception:
+        print('Operator alert delivery failed');raise SystemExit(2)
+    print(json.dumps(result))
+    raise SystemExit(0 if result.get('api')=='ready' and result.get('backup')=='verified' else 1)
