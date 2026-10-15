@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      operations_only:
+        description: Run only the disposable Docker recovery rehearsal
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,6 +26,7 @@ env:
 
 jobs:
   backend:
+    if: inputs.operations_only != true
     name: Backend, API contracts and dependency audits
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -50,6 +56,7 @@ jobs:
           retention-days: 7
 
   postgres-business:
+    if: inputs.operations_only != true
     name: PostgreSQL ${{ matrix.postgres }} and Redis integration
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -104,6 +111,7 @@ jobs:
           retention-days: 7
 
   frontend:
+    if: inputs.operations_only != true
     name: Flutter analysis, tests and web release
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -135,7 +143,7 @@ jobs:
 
   android:
     name: Signed Android MVP build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && inputs.operations_only != true
     needs: [backend, postgres-business, frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -185,21 +193,26 @@ jobs:
   backup-restore:
     name: Production container and encrypted recovery rehearsal
     needs: frontend
+    if: always() && (inputs.operations_only == true || needs.frontend.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v5
+        if: inputs.operations_only != true
         with: {name: web-release-candidate, path: naivisense/build/web}
       - uses: actions/setup-python@v6
         with: {python-version: '${{ env.PYTHON_VERSION }}'}
       - run: pip install -r backend/requirements.lock
+      - name: Check committed web freshness for isolated operations dispatch
+        if: inputs.operations_only == true
+        run: python -c "import sys; sys.path.insert(0, 'tools'); from package_release import verify_build; verify_build()"
       - run: python tools/verify_operations.py
 
   package:
     name: Verify and package APK and complete source ZIP
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && inputs.operations_only != true
     needs: [backend, postgres-business, frontend, android, backup-restore]
     runs-on: ubuntu-latest
     timeout-minutes: 10

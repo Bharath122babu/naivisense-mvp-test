@@ -19,8 +19,8 @@
     {
       "source": ".github/workflows/release-checks.yml",
       "stored": ".github/workflows/release-checks.yml",
-      "bytes": 9799,
-      "sha256": "6f275e7db73253a1f7fd917fc35948c56beea1976f5fcde7ca2d6a7670fc6a7e"
+      "bytes": 10525,
+      "sha256": "53178eaaa1ddc0fbe31dbf61f072da03e86980dac328fe6f75e37e2ef2e87c23"
     },
     {
       "source": ".gitignore",
@@ -595,8 +595,8 @@
     {
       "source": "backend/tests/test_backup_operations.py",
       "stored": "backend/tests/test_backup_operations.py",
-      "bytes": 6027,
-      "sha256": "160d46fe17cba2173ecf6d9827e726c7e300ec14d0ed2271378d952c437160a1"
+      "bytes": 6848,
+      "sha256": "df76ace9a37a920688d0753b5a5e734d3f446eca003905c99e0eb00191f957f1"
     },
     {
       "source": "backend/tests/test_centre_membership.py",
@@ -679,8 +679,8 @@
     {
       "source": "backend/tests/test_release_freshness.py",
       "stored": "backend/tests/test_release_freshness.py",
-      "bytes": 1235,
-      "sha256": "b6abfe0b3348fc61dcbc30576e9c815e28c4e2e626cc7eb00d05d0148c5f0609"
+      "bytes": 1748,
+      "sha256": "e0665f6a7fc99c7b689eaa46ce12709e0a786a9cd09ac5b515984a6010b770b9"
     },
     {
       "source": "backend/tests/test_release_packaging.py",
@@ -931,8 +931,8 @@
     {
       "source": "docs/CI_CD.md",
       "stored": "docs/CI_CD.md",
-      "bytes": 3530,
-      "sha256": "7c1879ace90ba92e7ab7db393a642094112322faaab0108520d570ecd04f15bd"
+      "bytes": 3896,
+      "sha256": "a06282773a1c91d96a6472584561a2cccafb99415e44bc843bb91a5de11cb6df"
     },
     {
       "source": "docs/CLAUDE_SPEC_REVIEW_2026-10-05.md",
@@ -1484,7 +1484,7 @@
       "source": "naivisense/build/web/.build-receipt.json",
       "stored": "naivisense/build/web/.build-receipt.json",
       "bytes": 224,
-      "sha256": "b09a37056c190719dac55b4479b75338bc71b530fa6789c738d3b25bb52e7c35"
+      "sha256": "96d76e07723414f55702124035ce1a852f214bc4c5ec796e51ea1cc0a4f02663"
     },
     {
       "source": "naivisense/build/web/.last_build_id",
@@ -6739,8 +6739,8 @@
     {
       "source": "tools/package_release.py",
       "stored": "tools/package_release.py",
-      "bytes": 5922,
-      "sha256": "cf620fc5b908baf056a5cb7cfad19fd6e0f15299ab474916307059058308338e"
+      "bytes": 6124,
+      "sha256": "da54bcc4179246a56f210b9476a4a8117a310cc8371e4f484b8ddb6575cde475"
     },
     {
       "source": "tools/prepare_team_deployment.py",
@@ -6787,8 +6787,8 @@
     {
       "source": "tools/verify_operations.py",
       "stored": "tools/verify_operations.py",
-      "bytes": 2126,
-      "sha256": "1f78e1d8c7dd353837e0cb90928f9f778a3b1a56094afdac887f7039e9768feb"
+      "bytes": 4744,
+      "sha256": "070d3cd4d40cef3bca33fc9bb56592fc5ef9f199fb274f0d3cffcfe3c82ddb0c"
     },
     {
       "source": "tools/verify_v1_live.py",

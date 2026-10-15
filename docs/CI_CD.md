@@ -38,6 +38,12 @@ create a **draft prerelease** with the same assets after every gate succeeds.
 Review and publish that draft from GitHub Releases when ready. No workflow
 deploys to the live backend or migrates the live database.
 
+For recovery troubleshooting, manual dispatch offers `operations_only=true`.
+That mode checks the committed web build's freshness and runs only the
+disposable Docker rehearsal. It never packages or delivers a release. Failure
+diagnostics identify the stage and redact generated credentials before logging.
+Ordinary releases still require every test and build gate.
+
 The MVP APK uses the existing public test backend and its wake endpoint. That
 host sleeps and is subject to free hosting quotas; CI artifacts do not change
 that availability limit. This is a test build signed with the existing MVP

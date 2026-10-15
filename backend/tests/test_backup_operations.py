@@ -21,6 +21,25 @@ def load(name):
 backup=load('backup_restore');monitor=load('check_operations')
 
 
+def test_operations_diagnostics_redact_generated_secrets(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/'tools'))
+    operations=load('verify_operations')
+    password='private-ci-password-0123456789'
+    output=operations.redact('postgresql://user:'+password+'@db/test failed', [password])
+    assert password not in output
+    assert '[REDACTED-CI-SECRET]' in output
+
+
+def test_operations_rehearsal_refuses_non_ci_before_docker(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/'tools'))
+    operations=load('verify_operations')
+    monkeypatch.delenv('CI',raising=False)
+    def forbidden(*args,**kwargs):raise AssertionError('Docker must not run')
+    monkeypatch.setattr(operations.subprocess,'run',forbidden)
+    with pytest.raises(RuntimeError,match='only enabled in CI'):
+        operations.main()
+
+
 def bundle(root,key):
     ident='a'*32
     for name in backup.FILES:

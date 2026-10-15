@@ -64,7 +64,9 @@ def input_fingerprint(root=ROOT):
         files.extend(p for p in (frontend/folder).rglob('*') if p.is_file())
     files.extend(frontend/name for name in ('pubspec.yaml','pubspec.lock'))
     digest=hashlib.sha256()
-    for path in sorted(files):
+    # Path ordering is case-insensitive on Windows and case-sensitive on Linux.
+    # Use the same relative POSIX spelling on both build hosts.
+    for path in sorted(files, key=lambda path: path.relative_to(frontend).as_posix()):
         digest.update(path.relative_to(frontend).as_posix().encode()+b'\0')
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()

@@ -22,3 +22,15 @@ def test_packaging_rejects_changed_source_or_modified_compiled_app(tmp_path):
     (lib/'main.dart').write_text('first source')
     (web/'main.dart.js').write_bytes(b'modified compiled app')
     with pytest.raises(SystemExit,match='stale'):pack.verify_build(tmp_path)
+
+
+def test_source_fingerprint_uses_same_case_sensitive_order_on_every_platform(tmp_path):
+    frontend=tmp_path/'naivisense'
+    (frontend/'lib').mkdir(parents=True)
+    names=['lib/B.dart','lib/a.dart','pubspec.lock','pubspec.yaml']
+    expected=hashlib.sha256()
+    for name in names:
+        (frontend/name).write_bytes(name.encode())
+        expected.update(name.encode()+b'\0')
+        expected.update(hashlib.sha256(name.encode()).digest())
+    assert pack.input_fingerprint(tmp_path)==expected.hexdigest()
