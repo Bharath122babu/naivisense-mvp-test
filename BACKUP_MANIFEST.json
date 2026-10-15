@@ -19,8 +19,8 @@
     {
       "source": ".github/workflows/release-checks.yml",
       "stored": ".github/workflows/release-checks.yml",
-      "bytes": 10524,
-      "sha256": "e68efb2e857078170d7feede78a5c12c2eef982c289b6661890f4d0c810dfdfb"
+      "bytes": 11057,
+      "sha256": "fa50550e2211fa8835d720556ce7011e3f19437f9313a14dbb5a9c568f55e828"
     },
     {
       "source": ".gitignore",
@@ -931,8 +931,8 @@
     {
       "source": "docs/CI_CD.md",
       "stored": "docs/CI_CD.md",
-      "bytes": 3992,
-      "sha256": "09dfd88e10b341bc30f151fe9289995d45a02ae8834a1f0589394b299cc62967"
+      "bytes": 4540,
+      "sha256": "ad9a1fd787e7bc934787a809481f5bbb595f714545bd32966281c1a1ac641c71"
     },
     {
       "source": "docs/CLAUDE_SPEC_REVIEW_2026-10-05.md",

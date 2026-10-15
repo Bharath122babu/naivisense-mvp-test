@@ -3,6 +3,14 @@
 The source repository is private: https://github.com/Bharath122babu/naivisense-mvp-test.
 The active workflow is `.github/workflows/release-checks.yml`.
 
+Jobs use `ubuntu-24.04`, the runner image used for the verified build, to avoid
+automatic changes to the Ubuntu major version. Artifact upload and download
+actions use Node.js 24 releases pinned to their reviewed commit SHAs
+([upload v7.0.2](https://github.com/actions/upload-artifact/releases/tag/v7.0.2),
+[download v8.0.2](https://github.com/actions/download-artifact/releases/tag/v8.0.2)).
+Default ZIP transfer and download digest validation remain enabled. Updating
+these pins requires rerunning the workflow, including the artifact handoffs.
+
 ## What runs
 
 Pushes to `main`, `release/**` and `cleanup/**`, pull requests, version tags and

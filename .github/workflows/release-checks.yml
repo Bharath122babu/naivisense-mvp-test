@@ -28,7 +28,7 @@ jobs:
   backend:
     if: inputs.operations_only != true
     name: Backend, API contracts and dependency audits
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -47,7 +47,7 @@ jobs:
       - run: python tools/audit_frontend.py
       - run: python tools/audit_dart_dependencies.py
       - run: pip-audit -r backend/requirements.lock
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         if: always()
         with:
           name: backend-results
@@ -58,7 +58,7 @@ jobs:
   postgres-business:
     if: inputs.operations_only != true
     name: PostgreSQL ${{ matrix.postgres }} and Redis integration
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -102,7 +102,7 @@ jobs:
         env: {AUTO_CREATE_SCHEMA: 'false'}
       - name: Full suite with integration skips forbidden
         run: python -m pytest -q --junitxml=../postgres-results.xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         if: always()
         with:
           name: postgres-${{ matrix.postgres }}-results
@@ -113,7 +113,7 @@ jobs:
   frontend:
     if: inputs.operations_only != true
     name: Flutter analysis, tests and web release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -133,7 +133,7 @@ jobs:
         working-directory: naivisense
       - name: Build web with a source freshness receipt
         run: python tools/build_web.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         with:
           name: web-release-candidate
           path: naivisense/build/web
@@ -145,7 +145,7 @@ jobs:
     name: Signed Android MVP build
     if: github.event_name != 'pull_request' && inputs.operations_only != true
     needs: [backend, postgres-business, frontend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
@@ -183,7 +183,7 @@ jobs:
           result=$("$signer" verify --verbose --print-certs naivisense/build/app/outputs/flutter-apk/app-release.apk)
           printf '%s\n' "$result"
           printf '%s\n' "$result" | grep -F 'certificate SHA-1 digest: 04cb9db5ca9198cdeeff0a9892fefa19b08265a9'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         with:
           name: android-mvp-candidate
           path: naivisense/build/app/outputs/flutter-apk/app-release.apk
@@ -194,12 +194,12 @@ jobs:
     name: Production container and encrypted recovery rehearsal
     needs: frontend
     if: always() && (inputs.operations_only == true || needs.frontend.result == 'success')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node.js 24)
         if: inputs.operations_only != true
         with: {name: web-release-candidate, path: naivisense/build/web}
       - uses: actions/setup-python@v6
@@ -214,16 +214,16 @@ jobs:
     name: Verify and package APK and complete source ZIP
     if: github.event_name != 'pull_request' && inputs.operations_only != true
     needs: [backend, postgres-business, frontend, android, backup-restore]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
       - uses: actions/setup-python@v6
         with: {python-version: '${{ env.PYTHON_VERSION }}'}
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node.js 24)
         with: {name: web-release-candidate, path: naivisense/build/web}
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node.js 24)
         with: {name: android-mvp-candidate, path: dist}
       - run: mv dist/app-release.apk dist/NaiviSense.apk
       - run: python tools/package_release.py --output dist/NaiviSense-source.zip
@@ -232,7 +232,7 @@ jobs:
         run: >-
           python tools/release_manifest.py --source dist/NaiviSense-source.zip
           --apk dist/NaiviSense.apk --output dist/release-manifest.json --commit "$RELEASE_COMMIT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         with:
           name: naivisense-mvp-release
           path: dist/
@@ -243,11 +243,11 @@ jobs:
     name: Deliver tagged MVP release for review
     if: startsWith(github.ref, 'refs/tags/v')
     needs: package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {contents: write}
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node.js 24)
         with: {name: naivisense-mvp-release, path: dist}
       - name: Create draft prerelease after every gate passes
         env:
