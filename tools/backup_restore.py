@@ -11,6 +11,7 @@ import io
 import json
 import os
 import re
+import runpy
 import subprocess
 from datetime import datetime,timezone
 from pathlib import Path
@@ -175,7 +176,8 @@ def restore_drill(env_file,path,project,key):
     _run(base+['run','--rm','--no-deps','-T','api','python','scripts/check_postgres.py'])
     # Do not start the API, worker or proxy: restored email jobs must not send
     # patient email, and restore drills must not bind production ports.
-    return {'project':project,'status':'restored','revision':'0006_centre_approval'}
+    revision=runpy.run_path(str(ROOT/'backend/app/schema_version.py'))['CURRENT_REVISION']
+    return {'project':project,'status':'restored','revision':revision}
 
 
 def main():

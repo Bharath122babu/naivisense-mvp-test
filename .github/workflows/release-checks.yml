@@ -139,7 +139,7 @@ jobs:
           path: naivisense/build/web
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   android:
     name: Signed Android MVP build
@@ -188,7 +188,7 @@ jobs:
           name: android-mvp-candidate
           path: naivisense/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   backup-restore:
     name: Production container and encrypted recovery rehearsal
@@ -237,7 +237,7 @@ jobs:
           name: naivisense-mvp-release
           path: dist/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   deliver:
     name: Deliver tagged MVP release for review

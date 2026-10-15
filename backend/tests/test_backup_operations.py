@@ -89,6 +89,17 @@ def test_restore_refuses_existing_target_even_with_safe_name(tmp_path,monkeypatc
     assert len(commands)==1 and 'up' not in commands[0]
 
 
+def test_successful_restore_reports_the_current_checked_revision(tmp_path,monkeypatch):
+    from app.schema_version import CURRENT_REVISION
+    key=b'k'*32;bundle(tmp_path,key)
+    env=tmp_path/'env';env.write_text('FIELD_ENCRYPTION_KEY=synthetic-field-key\n')
+    monkeypatch.setattr(backup,'_run',lambda command:b'')
+    monkeypatch.setattr(backup,'_import',lambda *args:None)
+    result=backup.restore_drill(env,tmp_path,'fresh-restore-test',key)
+    assert result['status']=='restored'
+    assert result['revision']==CURRENT_REVISION
+
+
 def test_media_restore_round_trip_and_no_overwrite(tmp_path):
     original=tmp_path/'original';original.mkdir();(original/'nested').mkdir()
     (original/'nested'/'synthetic.mp4').write_bytes(b'synthetic-video')

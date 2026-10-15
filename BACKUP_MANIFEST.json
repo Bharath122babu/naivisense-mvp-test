@@ -19,8 +19,8 @@
     {
       "source": ".github/workflows/release-checks.yml",
       "stored": ".github/workflows/release-checks.yml",
-      "bytes": 10525,
-      "sha256": "53178eaaa1ddc0fbe31dbf61f072da03e86980dac328fe6f75e37e2ef2e87c23"
+      "bytes": 10524,
+      "sha256": "e68efb2e857078170d7feede78a5c12c2eef982c289b6661890f4d0c810dfdfb"
     },
     {
       "source": ".gitignore",
@@ -595,8 +595,8 @@
     {
       "source": "backend/tests/test_backup_operations.py",
       "stored": "backend/tests/test_backup_operations.py",
-      "bytes": 6848,
-      "sha256": "df76ace9a37a920688d0753b5a5e734d3f446eca003905c99e0eb00191f957f1"
+      "bytes": 7388,
+      "sha256": "7ae5bf2c87441ef117a3bbecec69beaa5f410b021ed95f4f3ae24721e5f5ea4d"
     },
     {
       "source": "backend/tests/test_centre_membership.py",
@@ -931,8 +931,8 @@
     {
       "source": "docs/CI_CD.md",
       "stored": "docs/CI_CD.md",
-      "bytes": 3896,
-      "sha256": "a06282773a1c91d96a6472584561a2cccafb99415e44bc843bb91a5de11cb6df"
+      "bytes": 3992,
+      "sha256": "09dfd88e10b341bc30f151fe9289995d45a02ae8834a1f0589394b299cc62967"
     },
     {
       "source": "docs/CLAUDE_SPEC_REVIEW_2026-10-05.md",
@@ -6691,8 +6691,8 @@
     {
       "source": "tools/backup_restore.py",
       "stored": "tools/backup_restore.py",
-      "bytes": 10315,
-      "sha256": "1538158547558f8745db448efac32e7baeeb78c56aa1bd1a9120dab4a18f8501"
+      "bytes": 10407,
+      "sha256": "a36a59eba40b4389554f4ef9b89279fc1eaf2511b272b0412d5278b7d8adf9d3"
     },
     {
       "source": "tools/build_android.py",

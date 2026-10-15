@@ -33,7 +33,8 @@ tagged release runs finish independently.
 ## Delivery
 
 Successful ordinary pushes expose the bundle as the `naivisense-mvp-release`
-Actions artifact for 14 days. Push a version tag such as `v1.0.4-test.11` to
+Actions artifact for three days. Intermediate web/APK artifacts expire after
+one day to limit private repository storage use. Push a version tag such as `v1.0.4-test.11` to
 create a **draft prerelease** with the same assets after every gate succeeds.
 Review and publish that draft from GitHub Releases when ready. No workflow
 deploys to the live backend or migrates the live database.
