@@ -2,7 +2,7 @@
   "date": "2026-10-16",
   "release": "1.0.3-test",
   "build": 10,
-  "purpose": "Complete source snapshot before cleanup",
+  "purpose": "Source snapshot after reviewed unused-import cleanup",
   "files": [
     {
       "source": ".dockerignore",
@@ -157,8 +157,8 @@
     {
       "source": "backend/app/main.py",
       "stored": "backend/app/main.py",
-      "bytes": 17155,
-      "sha256": "a4cc645c4f448356e3602c6cd27449391ffdaa108623305b00da59ee2f8004f6"
+      "bytes": 17142,
+      "sha256": "7cfbce94d3358cd768aef99a0496f3f6f6b4b3dca7f47da59a674025416e2bbf"
     },
     {
       "source": "backend/app/models.py",
@@ -259,8 +259,8 @@
     {
       "source": "backend/app/routers/session_workflows.py",
       "stored": "backend/app/routers/session_workflows.py",
-      "bytes": 17438,
-      "sha256": "94e93f3d61fbdee36e9dc1eadd1d839cbdff5bff86e6885e2ff5c5b20c3ebf5e"
+      "bytes": 17433,
+      "sha256": "4dc088d2e1c63922cc84d29efc1e636ed9405cef23b9e7629ecd6b39690f3e1c"
     },
     {
       "source": "backend/app/routers/sessions.py",
@@ -277,8 +277,8 @@
     {
       "source": "backend/app/schema_compat.py",
       "stored": "backend/app/schema_compat.py",
-      "bytes": 1474,
-      "sha256": "eb8bf9da3023f5c4c37df72b4fcd07e56d701528faab5ca527bcc9e57f8c0da4"
+      "bytes": 1469,
+      "sha256": "93fe4a1aade68d641b2e95508f15e5b35e5bb5d27cac4ba345faf73a94dcb036"
     },
     {
       "source": "backend/app/schema_version.py",
@@ -409,8 +409,8 @@
     {
       "source": "backend/app/services/sdg_seed.py",
       "stored": "backend/app/services/sdg_seed.py",
-      "bytes": 21509,
-      "sha256": "2aa6cb2cbb7acee9d317e45a806853247159554042e3ca0a3e06091e41fab446"
+      "bytes": 21481,
+      "sha256": "cf096eb7fe44b6bee59786bee77d62183d857c2dd377c01cb3b7816b7f06c9ca"
     },
     {
       "source": "backend/app/services/session_reminders.py",
@@ -439,8 +439,8 @@
     {
       "source": "backend/app/write_contracts.py",
       "stored": "backend/app/write_contracts.py",
-      "bytes": 3676,
-      "sha256": "b6f906c14302c7604193abfb8acb7c4f7ad3c84841a8100a0d051284dbe617eb"
+      "bytes": 3671,
+      "sha256": "ec1c8e04b1999cb82b909dbe29f39e22798965cf4c8ed5d6fd2ce40ed1042f97"
     },
     {
       "source": "backend/Dockerfile",
@@ -6774,5 +6774,18 @@
     }
   ],
   "excluded": "Credentials, runtime databases, uploads, signing keys, APKs, source archives and local toolchains",
-  "inactive_workflows": "CI definitions retain exact source bytes under repository-backup/github-workflows; no CI/deployment activation requested for this backup."
+  "inactive_workflows": "CI definitions retain exact source bytes under repository-backup/github-workflows; no CI/deployment activation requested for this backup.",
+  "pre_cleanup_commit": "d9ee60e2a69597abde792e41bce01389a7e7b342",
+  "cleanup_files": [
+    "backend/app/main.py",
+    "backend/app/schema_compat.py",
+    "backend/app/write_contracts.py",
+    "backend/app/routers/session_workflows.py",
+    "backend/app/services/sdg_seed.py"
+  ],
+  "cleanup_validation": {
+    "existing_backend_tests_passed": 105,
+    "postgres_specific_tests_skipped_locally": 2,
+    "application_behavior": "No functional or database changes; five unused imports removed; event hooks preserved."
+  }
 }

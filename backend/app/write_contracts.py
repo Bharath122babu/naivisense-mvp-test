@@ -1,7 +1,7 @@
 """Bounds for legacy writes; extra display keys are ignored for compatibility."""
 from typing import Annotated,Any,Literal
 from pydantic import BaseModel,ConfigDict,Field,StrictStr,StrictInt,StrictBool,create_model
-from sqlalchemy import String,Text,Integer,Boolean,Float,DateTime,JSON
+from sqlalchemy import String,Text,Integer,Boolean,Float,DateTime
 from . import models
 
 class LegacyWrite(BaseModel):

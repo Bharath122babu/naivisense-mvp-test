@@ -7,7 +7,7 @@ from pydantic import Field,StrictInt
 from sqlalchemy.orm import Session,object_session
 from sqlalchemy import func
 from .. import models
-from ..contracts import WriteContract,SessionNotes,Identifier,Text
+from ..contracts import WriteContract,SessionNotes,Identifier
 from ..db import get_db
 from ..security import require_roles,get_current_user,encrypt_secret,decrypt_secret
 from ..tenancy import get_child,child_scope,center_id_for,ensure_same_center_user

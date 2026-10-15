@@ -3,7 +3,7 @@
 Fresh test databases use metadata. Production always runs Alembic explicitly.
 """
 from pathlib import Path
-from sqlalchemy import inspect,text
+from sqlalchemy import inspect
 
 def upgrade_local(engine):
     inspector=inspect(engine)

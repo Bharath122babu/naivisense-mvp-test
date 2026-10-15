@@ -1,6 +1,6 @@
-# NaiviSense source backup before cleanup
+# NaiviSense source after reviewed import cleanup
 
-Captured on 16 October 2026, before cleanup. Source release 1.0.3-test, Android build 10.
+Source release 1.0.3-test, Android build 10, with five unused backend imports removed on 16 October 2026. The complete pre-cleanup source remains on `backup/pre-cleanup-2026-10-16`, commit `d9ee60e2a69597abde792e41bce01389a7e7b342`. The essential `change_events` import is preserved because it registers transaction listeners.
 
 This backup branch contains the application source, matching compiled web release, migrations, tests, deployment configuration and project documentation. It does not change the repository default branch or the running public deployment.
 

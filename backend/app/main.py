@@ -1,7 +1,6 @@
 from __future__ import annotations
 from .log_keeper import configure_logging, log_event
 configure_logging()
-import time
 import uuid
 import re
 import asyncio

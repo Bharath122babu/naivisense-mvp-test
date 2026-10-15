@@ -6,7 +6,6 @@ synthetic expansion of the supplied behaviour rates, never clinical evidence.
 from datetime import date,datetime,time,timedelta,timezone
 from zoneinfo import ZoneInfo
 import calendar,hashlib,json,math,random,secrets
-from sqlalchemy import func
 from .. import models
 from ..security import hash_password
 from ..validation import ensure_phone,ensure_email,THERAPY_TYPES
