@@ -1,9 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:naivisense/data/models/session.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:naivisense/data/services/location_service.dart';
 
-import '../../../data/models/child.dart';
 import '../../../data/repositories/attendance_repository.dart';
 
 class AttendanceState {
@@ -38,15 +36,6 @@ class AttendanceNotifier extends Notifier<AttendanceState> {
   @override
   AttendanceState build() {
     return const AttendanceState();
-  }
-
-  Future<void> markAttendanceForChild(
-    ChildModel child,
-    SessionModel session,
-  ) async {
-    if (_isSubmitting) return;
-
-    await markAttendance(child.id, session.id);
   }
 
   Future<bool> markAttendance(String childId, String sessionId) async {

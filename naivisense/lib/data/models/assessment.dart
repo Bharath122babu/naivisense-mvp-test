@@ -172,8 +172,6 @@ class AssessmentModel {
     );
   }
 
-  bool get hasInitial => initial != null;
-
   bool get hasLatest => latest != null;
 
   bool get hasPrevious => previous != null;
@@ -185,7 +183,6 @@ class AssessmentModel {
   double get displayOverallScore => display.overallScorePct;
   double get displayDevelopmentalQuotient => display.developmentalQuotient;
   DomainScores get displayDomainScores => display.domainScores;
-  String get displayGeneralNotes => display.generalNotes;
   Map<String, dynamic>? get prefillData =>
       latest?.domainData ?? initial?.domainData;
 

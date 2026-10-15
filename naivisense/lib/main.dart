@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'core/routing/app_router.dart';
@@ -26,8 +25,6 @@ void main() async {
   );
   try {
     AppConstants.validateConfiguration();
-    await Hive.initFlutter();
-    await Hive.openBox<Map>(AppConstants.boxPendingProofs);
     runApp(const ProviderScope(child: NaiviSenseApp()));
     CloudDemoService.instance.start();
   } catch (error, stack) {

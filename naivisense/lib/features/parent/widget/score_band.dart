@@ -15,16 +15,9 @@ import 'package:naivisense/core/theme/app_colors.dart';
 const moderateAmber = Color(0xFFE07C3A);
 
 Color scoreBandColor(int? score) {
-  if(score==null)return AppColors.textSecondary;
+  if (score == null) return AppColors.textSecondary;
   if (score >= 8) return AppColors.mintGreen;
   if (score >= 6) return AppColors.warmYellow;
   if (score >= 4) return moderateAmber;
   return AppColors.softCoral;
-}
-
-String scoreBandLabel(int score) {
-  if (score >= 8) return 'Typical';
-  if (score >= 6) return 'Mild';
-  if (score >= 4) return 'Moderate';
-  return 'Severe';
 }

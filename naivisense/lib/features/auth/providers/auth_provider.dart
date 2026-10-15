@@ -103,7 +103,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       final user = await ref.read(authRepositoryProvider).getMe();
       if (kIsWeb) {
         await StorageService.instance.saveTokens(access: '', refresh: '');
-        await StorageService.instance.saveRole(user.role);
+
         await StorageService.instance.saveUserId(user.id);
       }
       final currentToken = await StorageService.instance.getAccessToken();

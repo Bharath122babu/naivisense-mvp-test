@@ -111,17 +111,4 @@ class VideosRepository {
       throw ErrorHandlerService.handle(e);
     }
   }
-
-  Future<VideoItemModel> updateVideo(
-    String id,
-    Map<String, dynamic> data,
-  ) async {
-    try {
-      final res = await _api.patch('/videos/$id', data: data);
-
-      return VideoItemModel.fromJson(res.data as Map<String, dynamic>);
-    } catch (e) {
-      throw ErrorHandlerService.handle(e);
-    }
-  }
 }

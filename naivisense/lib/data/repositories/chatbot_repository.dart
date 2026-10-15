@@ -83,18 +83,6 @@ class ChatbotRepository {
     }
   }
 
-  Future<List<ChatThreadModel>> listThreads() async {
-    try {
-      final res = await _api.get('/chatbot');
-      final list = res.data as List<dynamic>;
-      return list
-          .map((e) => ChatThreadModel.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      throw ErrorHandlerService.handle(e);
-    }
-  }
-
   Future<List<ChatMessageModel>> getMessages(String threadId) async {
     try {
       final res = await _api.get('/chatbot/thread/$threadId/messages');
@@ -118,14 +106,6 @@ class ChatbotRepository {
         data: {'message': message, 'input_mode': inputMode},
       );
       return ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
-    } catch (e) {
-      throw ErrorHandlerService.handle(e);
-    }
-  }
-
-  Future<void> closeThread(String threadId) async {
-    try {
-      await _api.patch('/chatbot/thread/$threadId/close', data: {});
     } catch (e) {
       throw ErrorHandlerService.handle(e);
     }

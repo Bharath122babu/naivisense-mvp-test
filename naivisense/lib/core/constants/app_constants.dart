@@ -80,8 +80,6 @@ class AppConstants {
   static const String keyUserRole = 'ns_user_role';
   static const String keyUserId = 'ns_user_id';
 
-  static const String boxPendingProofs = 'pending_proofs';
-
   static const int ratingMin = 1;
   static const int ratingMax = 10;
   static const int pageSize = 20;

@@ -24,7 +24,6 @@ class ChatMessageModel {
   });
 
   bool get isUser => role == 'user';
-  bool get isAssistant => role == 'assistant';
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> j) => ChatMessageModel(
     id: j['_id'] as String? ?? '',

@@ -80,9 +80,6 @@ class StorageService {
     return _secure.read(key: AppConstants.keyRefreshToken);
   }
 
-  Future<void> saveRole(String role) => _write(AppConstants.keyUserRole, role);
-  Future<String?> getRole() => _read(AppConstants.keyUserRole);
-
   Future<void> saveUserId(String id) => _write(AppConstants.keyUserId, id);
   Future<String?> getUserId() => _read(AppConstants.keyUserId);
 

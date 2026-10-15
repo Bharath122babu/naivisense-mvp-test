@@ -194,9 +194,6 @@ class SessionModel {
     );
   }
 
-  bool get hasMeetingLink =>
-      meetingLink != null && meetingLink!.trim().isNotEmpty;
-
   String? get calendarSyncMessage => mode != 'online' || status == 'cancelled'
       ? null
       : switch (calendarSyncStatus) {

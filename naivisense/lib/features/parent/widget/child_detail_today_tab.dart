@@ -176,7 +176,7 @@ class _SessionsSection extends StatelessWidget {
 
 /// Right column (tablet/desktop) — open alerts + the task checklist. A
 /// [ConsumerWidget] (unlike [_SessionsSection]) because the task list needs
-/// `taskLogSessionProvider` for each card's "done today" state.
+/// persisted task logs for each card's "done today" state.
 class _TasksSection extends ConsumerWidget {
   final AsyncValue<List<AlertModel>> alerts;
   final AsyncValue<HomePlanModel?> plan;

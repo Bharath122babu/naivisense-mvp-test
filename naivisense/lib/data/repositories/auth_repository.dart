@@ -24,7 +24,7 @@ class AuthRepository {
         access: access,
         refresh: refresh,
       );
-      await StorageService.instance.saveRole(auth.user.role);
+
       await StorageService.instance.saveUserId(auth.user.id);
       return auth;
     } catch (e) {
@@ -41,7 +41,7 @@ class AuthRepository {
         access: auth.accessToken,
         refresh: auth.refreshToken,
       );
-      await StorageService.instance.saveRole(auth.user.role);
+
       await StorageService.instance.saveUserId(auth.user.id);
       return auth;
     } catch (e) {
@@ -137,7 +137,7 @@ class AuthRepository {
       access: auth.accessToken,
       refresh: auth.refreshToken,
     );
-    await StorageService.instance.saveRole(auth.user.role);
+
     await StorageService.instance.saveUserId(auth.user.id);
     return auth;
   }

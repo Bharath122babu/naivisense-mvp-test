@@ -54,8 +54,7 @@ final parentAssessmentProvider =
     });
 
 /// Previously-logged home-plan tasks for a child — used to restore
-/// "Done" state on the Today tab after the app is reopened. See
-/// [TaskLogSessionNotifier.hydrate].
+/// "Done" state on the Today tab after the app is reopened.
 final parentTaskLogsProvider =
     FutureProvider.family<List<HomeTaskLogEntry>, String>(
       (ref, childId) =>

@@ -2,7 +2,7 @@
   "date": "2026-10-16",
   "release": "1.0.3-test",
   "build": 10,
-  "purpose": "Source snapshot after reviewed unused-import cleanup",
+  "purpose": "Source snapshot after frontend-first dead-code cleanup",
   "files": [
     {
       "source": ".dockerignore",
@@ -989,6 +989,12 @@
       "sha256": "25ec1b8f47eeedb11c45df7f90c30299f5acea8ea5318caa6b17e7640c10b714"
     },
     {
+      "source": "docs/FRONTEND_CLEANUP_2026-10-16.md",
+      "stored": "docs/FRONTEND_CLEANUP_2026-10-16.md",
+      "bytes": 5331,
+      "sha256": "e194855cbdff37db5111eb742d4effb8769985e662c5aadb317246301e452934"
+    },
+    {
       "source": "docs/FRONTEND_FIX_REPORT_2026-09-30.md",
       "stored": "docs/FRONTEND_FIX_REPORT_2026-09-30.md",
       "bytes": 3033,
@@ -1309,8 +1315,8 @@
     {
       "source": "naivisense/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java",
       "stored": "naivisense/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java",
-      "bytes": 3424,
-      "sha256": "5821d4a5062f2ffbbe478c508b74b1900b666304e92c974a862727977e50baa1"
+      "bytes": 3670,
+      "sha256": "362f4df55dabe7b408f9aa0d1bf5dba031aa0428de4d97f8b29930699102f2c7"
     },
     {
       "source": "naivisense/android/app/src/main/kotlin/com/naivisense/naivisense/MainActivity.kt",
@@ -1466,7 +1472,7 @@
       "source": "naivisense/build/web/.build-receipt.json",
       "stored": "naivisense/build/web/.build-receipt.json",
       "bytes": 224,
-      "sha256": "20ae84a8a75a3d1bda4e1bb4dd654c4d30372484170da7a2ef06b9b7f8850973"
+      "sha256": "0a7c4e8837e36ddad707224b967a1862572154b3952fbf1f878f25164e49db95"
     },
     {
       "source": "naivisense/build/web/.last_build_id",
@@ -1525,8 +1531,8 @@
     {
       "source": "naivisense/build/web/assets/NOTICES",
       "stored": "naivisense/build/web/assets/NOTICES",
-      "bytes": 1387961,
-      "sha256": "8f098f512844cae170532d1f21333d6c0d865d5c49b48061b1a030ad50b999c4"
+      "bytes": 1376469,
+      "sha256": "2db7edcf8189936b5d09146d1d168cd2b649a50d13bb2cd1077cc96f7652b5be"
     },
     {
       "source": "naivisense/build/web/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf",
@@ -3277,8 +3283,8 @@
     {
       "source": "naivisense/build/web/main.dart.js",
       "stored": "naivisense/build/web/main.dart.js",
-      "bytes": 4980388,
-      "sha256": "ecc9376aee0dde6431550f95763f47764acab781a76dbbe44d60dbd91162724a"
+      "bytes": 4924962,
+      "sha256": "4188c95c6b23344322f0b551471795b9648de8a48435f453cffd926c1f17a792"
     },
     {
       "source": "naivisense/build/web/manifest.json",
@@ -3487,8 +3493,8 @@
     {
       "source": "naivisense/ios/Runner/GeneratedPluginRegistrant.m",
       "stored": "naivisense/ios/Runner/GeneratedPluginRegistrant.m",
-      "bytes": 2317,
-      "sha256": "543be55cdc79a2d11f7f69d2b8187dcc650ee7098a59e04572db2b512b4b5dbd"
+      "bytes": 2556,
+      "sha256": "30ebe1cdf0fa8af727a361d719d51b79605a8ef6d45c107d2c2a85aa20893b65"
     },
     {
       "source": "naivisense/ios/Runner/Info.plist",
@@ -3565,8 +3571,8 @@
     {
       "source": "naivisense/lib/core/constants/app_constants.dart",
       "stored": "naivisense/lib/core/constants/app_constants.dart",
-      "bytes": 2807,
-      "sha256": "683b37fa6dcbc6a26e729e538a47d68a83714eeb900210dbbdcffd1aa3e1e6d8"
+      "bytes": 2747,
+      "sha256": "f0b64d530cf83b82cfad01b5ee9ff118efb44d8847c3b5861ad56aac420aa1e2"
     },
     {
       "source": "naivisense/lib/core/routing/account_access.dart",
@@ -3601,8 +3607,8 @@
     {
       "source": "naivisense/lib/core/utils/date_utils.dart",
       "stored": "naivisense/lib/core/utils/date_utils.dart",
-      "bytes": 1523,
-      "sha256": "445e0caa384a78f1c151aff09786293492495718c1e69aea9712269b228de4e6"
+      "bytes": 1228,
+      "sha256": "c62d12d7b9cc3750c6bad11aef559e578114faa7c03dfdca6e22ea8b41bffd7e"
     },
     {
       "source": "naivisense/lib/core/utils/money.dart",
@@ -3673,8 +3679,8 @@
     {
       "source": "naivisense/lib/data/models/alert.dart",
       "stored": "naivisense/lib/data/models/alert.dart",
-      "bytes": 2530,
-      "sha256": "1bcb7e0ae5c16f171ab95fbb9f7801fdbc49c670d91a63d24fe25b99a2a10af0"
+      "bytes": 2240,
+      "sha256": "02325ebacd0e1a57b0ba3d3651682d64f8f667202b211b3993690625e70c745c"
     },
     {
       "source": "naivisense/lib/data/models/api/auth_requests.dart",
@@ -3691,8 +3697,8 @@
     {
       "source": "naivisense/lib/data/models/assessment.dart",
       "stored": "naivisense/lib/data/models/assessment.dart",
-      "bytes": 6669,
-      "sha256": "6f15232fbbba56584e1e445242dc633c34fdf94c8cdcd00cb7087c5e13919ca5"
+      "bytes": 6769,
+      "sha256": "df410172aad02d753ad659d1d03c98a71ddaa381f0d15315bee1a2d56954b5ea"
     },
     {
       "source": "naivisense/lib/data/models/attendance_record.dart",
@@ -3703,8 +3709,8 @@
     {
       "source": "naivisense/lib/data/models/chat_message.dart",
       "stored": "naivisense/lib/data/models/chat_message.dart",
-      "bytes": 2203,
-      "sha256": "ead142f0ccef60a0b5b82d29d30f55f017ee00c7042bc93de32cc96682c70b02"
+      "bytes": 2155,
+      "sha256": "fca0451e781c5904ba2967a70671efcfc0b37456994b712340f10351db18a846"
     },
     {
       "source": "naivisense/lib/data/models/child.dart",
@@ -3715,8 +3721,8 @@
     {
       "source": "naivisense/lib/data/models/concern.dart",
       "stored": "naivisense/lib/data/models/concern.dart",
-      "bytes": 1619,
-      "sha256": "a59c1390a3d96945e1218987b1362d8e5c0c9793d088a3d03c125e5b3eea9315"
+      "bytes": 1470,
+      "sha256": "f34a7e827fb58bc6d3023052a046d487cbfe1e089797ccdcb457402ca4c79a55"
     },
     {
       "source": "naivisense/lib/data/models/diet_plan.dart",
@@ -3727,8 +3733,8 @@
     {
       "source": "naivisense/lib/data/models/diet_request.dart",
       "stored": "naivisense/lib/data/models/diet_request.dart",
-      "bytes": 2073,
-      "sha256": "645a56069023f814fdcabfa9f3acbe18f4fab4d5379d339e958fccaea0304924"
+      "bytes": 1906,
+      "sha256": "c3c0d77a03d66885d14d76a69ccf4d2fa346418048132035c59f35768c8a4d3f"
     },
     {
       "source": "naivisense/lib/data/models/editable_diet_plan.dart",
@@ -3787,8 +3793,8 @@
     {
       "source": "naivisense/lib/data/models/session.dart",
       "stored": "naivisense/lib/data/models/session.dart",
-      "bytes": 7272,
-      "sha256": "a52ccc9f61a445942febc8f8f90de278dddcf37f1e6b29b99b7cb93d8b061a19"
+      "bytes": 7178,
+      "sha256": "a7a76ceb4a6bb1768ba2329186b60979d837004fbcc595fdce9f3f759f66d314"
     },
     {
       "source": "naivisense/lib/data/models/therapist_overview.dart",
@@ -3811,8 +3817,8 @@
     {
       "source": "naivisense/lib/data/repositories/ai_repository.dart",
       "stored": "naivisense/lib/data/repositories/ai_repository.dart",
-      "bytes": 2623,
-      "sha256": "9a31eafc7758d3468958a26bd3d86882d46f741929739c61cd746850ab692724"
+      "bytes": 2418,
+      "sha256": "be0c2f5744ad2e2465c2d014e9832dfb085e607024f644d13bf90ccc1154fbf9"
     },
     {
       "source": "naivisense/lib/data/repositories/alerts_repository.dart",
@@ -3835,14 +3841,14 @@
     {
       "source": "naivisense/lib/data/repositories/auth_repository.dart",
       "stored": "naivisense/lib/data/repositories/auth_repository.dart",
-      "bytes": 4993,
-      "sha256": "e56ee8d9cddfd26fa9587ed871e7f1600176862b813d1996b807b75b8249dfc8"
+      "bytes": 4812,
+      "sha256": "8dfd722f5f213d31cf1215ddce74d6e3f4175143bb4e2220b4d2871dcf5c3caf"
     },
     {
       "source": "naivisense/lib/data/repositories/chatbot_repository.dart",
       "stored": "naivisense/lib/data/repositories/chatbot_repository.dart",
-      "bytes": 3823,
-      "sha256": "034c78659ea13b1480be3998fc6f788314c3f803fa7e251cf50497612de7ab3e"
+      "bytes": 3258,
+      "sha256": "dac6c521a0e8a9854b8028072816bd6715c1c4e660594b49911cf119353ea075"
     },
     {
       "source": "naivisense/lib/data/repositories/children_repository.dart",
@@ -3871,8 +3877,8 @@
     {
       "source": "naivisense/lib/data/repositories/goals_repository.dart",
       "stored": "naivisense/lib/data/repositories/goals_repository.dart",
-      "bytes": 1338,
-      "sha256": "ae9f37b3f08bc5d457589d952f0a0e1f9031eac119c8ab12836be3821956a2ae"
+      "bytes": 783,
+      "sha256": "f875658bcd4ab78bf76e0cd502e64a6f7007af82abb41b23f302f545e338e21e"
     },
     {
       "source": "naivisense/lib/data/repositories/google_calendar_repository.dart",
@@ -3907,8 +3913,8 @@
     {
       "source": "naivisense/lib/data/repositories/reviews_repository.dart",
       "stored": "naivisense/lib/data/repositories/reviews_repository.dart",
-      "bytes": 1374,
-      "sha256": "0bbb4998fee77ebbe60d9988d56d4b8d0462d7b46462dabc283971cbd2061674"
+      "bytes": 803,
+      "sha256": "e285381ae90c5b2c004e29b81b6175d4ce019f538170014b58c4fcbf17c2490c"
     },
     {
       "source": "naivisense/lib/data/repositories/sessions_repository.dart",
@@ -3931,8 +3937,8 @@
     {
       "source": "naivisense/lib/data/repositories/videos_repository.dart",
       "stored": "naivisense/lib/data/repositories/videos_repository.dart",
-      "bytes": 3538,
-      "sha256": "18f9572c8b9506492e2f3208ea6e20cbba6ddedc22b1c425bbe058da8c452c62"
+      "bytes": 3211,
+      "sha256": "4dc3c88a494568d3e2a416e7ce6e7f0057c68fe8e87f459b9783f5b8fd14821e"
     },
     {
       "source": "naivisense/lib/data/services/account_cache.dart",
@@ -3991,8 +3997,8 @@
     {
       "source": "naivisense/lib/data/services/storage_service.dart",
       "stored": "naivisense/lib/data/services/storage_service.dart",
-      "bytes": 2744,
-      "sha256": "904b9bd8a51719269e09fb7de9dd9d0936aac832e1219865d75d49965be6810c"
+      "bytes": 2596,
+      "sha256": "8dc93057895dead27ba550202aaab631c585257c08393347ee93be28c78461d7"
     },
     {
       "source": "naivisense/lib/data/services/voice_input_service.dart",
@@ -4081,8 +4087,8 @@
     {
       "source": "naivisense/lib/features/auth/providers/auth_provider.dart",
       "stored": "naivisense/lib/features/auth/providers/auth_provider.dart",
-      "bytes": 11521,
-      "sha256": "237fb0891aa0f93fb91c650f2146cbb4dc0b507e25b51720eb0eca83027c3d1b"
+      "bytes": 11463,
+      "sha256": "22a16a5b3d49eb5ab0756eb274bbafcb79989f88c075fb6c3bb59c6a28cca583"
     },
     {
       "source": "naivisense/lib/features/auth/screens/account_password_screen.dart",
@@ -4723,8 +4729,8 @@
     {
       "source": "naivisense/lib/features/clinical_psychologist/screens/clinical_psychologist_home_screen.dart",
       "stored": "naivisense/lib/features/clinical_psychologist/screens/clinical_psychologist_home_screen.dart",
-      "bytes": 21175,
-      "sha256": "4f2b094352138092d887dbdd952990ad8507efab549bb854eea8e2c294f858bf"
+      "bytes": 21149,
+      "sha256": "c8c6bf49365efccf0e8105d2dacf8d44631e0e88ac99e981fa947b1fbd00828e"
     },
     {
       "source": "naivisense/lib/features/dietician/providers/dietician_provider.dart",
@@ -4765,20 +4771,20 @@
     {
       "source": "naivisense/lib/features/parent/providers/attendance_provider.dart",
       "stored": "naivisense/lib/features/parent/providers/attendance_provider.dart",
-      "bytes": 2671,
-      "sha256": "9d8b680008bfba508597e8a206a99aef451da57b8e1d6e1d218eb803c701e49d"
+      "bytes": 2495,
+      "sha256": "c0b60703f981e15b0106eef2b7bb460495b11d939a9fd31915a9cd4214c40c62"
     },
     {
       "source": "naivisense/lib/features/parent/providers/parent_provider.dart",
       "stored": "naivisense/lib/features/parent/providers/parent_provider.dart",
-      "bytes": 10685,
-      "sha256": "bdb542968c3568ec28009f1e1899cac2aa468f7053b4ca533a92389cf164221d"
+      "bytes": 10642,
+      "sha256": "1052c79b963e10b24f507ddf3a2af83d2e805a1e72c32cd593321cebb1fbfb34"
     },
     {
       "source": "naivisense/lib/features/parent/providers/task_log_session_provider.dart",
       "stored": "naivisense/lib/features/parent/providers/task_log_session_provider.dart",
-      "bytes": 2409,
-      "sha256": "fd2d4800d69bc71effa658133586ffaecb2a7a4e5806f07e5216541fb86831d6"
+      "bytes": 1226,
+      "sha256": "9be08e22376b09f5531e50d50da1c63834983433858f2735cfd2ecd73ae1337f"
     },
     {
       "source": "naivisense/lib/features/parent/screens/assessment_report_screen.dart",
@@ -4867,8 +4873,8 @@
     {
       "source": "naivisense/lib/features/parent/widget/child_detail_today_tab.dart",
       "stored": "naivisense/lib/features/parent/widget/child_detail_today_tab.dart",
-      "bytes": 13994,
-      "sha256": "b5d2bff9ca8aa63b426a30ef199c2ad40243040b1d5e825559cdd93580688fcc"
+      "bytes": 13989,
+      "sha256": "7cc169f5ac56eb9c492627c02cad95bc45037b8338386dcf017adfb4b09c9acd"
     },
     {
       "source": "naivisense/lib/features/parent/widget/diet_plan_section.dart",
@@ -4969,8 +4975,8 @@
     {
       "source": "naivisense/lib/features/parent/widget/score_band.dart",
       "stored": "naivisense/lib/features/parent/widget/score_band.dart",
-      "bytes": 1277,
-      "sha256": "d5e908671fae3b4b921c585e0db7c31ac4103b5eaaf903b8ba381e0fd5d67835"
+      "bytes": 1111,
+      "sha256": "40572c1b411bce3f5561311aaf267004dd4c5f88e45aa0461f811871fe5ea985"
     },
     {
       "source": "naivisense/lib/features/parent/widget/score_tile.dart",
@@ -5605,8 +5611,8 @@
     {
       "source": "naivisense/lib/main.dart",
       "stored": "naivisense/lib/main.dart",
-      "bytes": 2563,
-      "sha256": "ca7b84d45e168b8f71a02b61aef4365630a205d1581d5b5e48361e36f571e8fc"
+      "bytes": 2425,
+      "sha256": "19892fd352c99318f14ad1163b79512fba7a15564622233bcd265bb2e9fcb9c6"
     },
     {
       "source": "naivisense/lib/providers/socket_event_provider.dart",
@@ -5767,8 +5773,8 @@
     {
       "source": "naivisense/macos/Flutter/GeneratedPluginRegistrant.swift",
       "stored": "naivisense/macos/Flutter/GeneratedPluginRegistrant.swift",
-      "bytes": 1112,
-      "sha256": "7b351800654de1cce0ae314bf8ab2e0fe1566300c53e995e8e290dc658f6f63c"
+      "bytes": 1223,
+      "sha256": "8466af04f7c5c4acbb709baec74229a592402501aa9a8009285420eb637c65c3"
     },
     {
       "source": "naivisense/macos/Runner/AppDelegate.swift",
@@ -5917,14 +5923,14 @@
     {
       "source": "naivisense/pubspec.lock",
       "stored": "naivisense/pubspec.lock",
-      "bytes": 33369,
-      "sha256": "334df83a596640a8c23811a0e5787ff455974261fc520bb6c8e7694cbcec35d3"
+      "bytes": 32914,
+      "sha256": "9f1a50b1147fdc9601013c6a540b06ec0ec05c8f33164c7109a45bf4539f8f81"
     },
     {
       "source": "naivisense/pubspec.yaml",
       "stored": "naivisense/pubspec.yaml",
-      "bytes": 1204,
-      "sha256": "ad0d0c417813b445dd27e6f6e89efd79a848bac04720be29949d243e05c86d58"
+      "bytes": 1180,
+      "sha256": "a3f40e393b5575691eca5bf5d891a35e2b58f645749e83988f75ffbbb1ce46da"
     },
     {
       "source": "naivisense/README.md",
@@ -6451,8 +6457,8 @@
     {
       "source": "naivisense/windows/flutter/generated_plugin_registrant.cc",
       "stored": "naivisense/windows/flutter/generated_plugin_registrant.cc",
-      "bytes": 859,
-      "sha256": "9bd4d928212da2023c397c790733bb881463457df3692fcd2a10516c6f2e1428"
+      "bytes": 1025,
+      "sha256": "0567dc7fe70ca6ef7e346e22d3b01fa6498656930f14aa892793d07f49c3ab89"
     },
     {
       "source": "naivisense/windows/flutter/generated_plugin_registrant.h",
@@ -6463,8 +6469,8 @@
     {
       "source": "naivisense/windows/flutter/generated_plugins.cmake",
       "stored": "naivisense/windows/flutter/generated_plugins.cmake",
-      "bytes": 850,
-      "sha256": "97f3629b53f24304551cfbcf0f9da0432cc2632a9494b662e39eea76fa285dfd"
+      "bytes": 875,
+      "sha256": "6165c254fc02d9fa32d37184a8ee500e9f269919e501ab435d481760ff1d36dd"
     },
     {
       "source": "naivisense/windows/runner/CMakeLists.txt",
@@ -6787,5 +6793,34 @@
     "existing_backend_tests_passed": 105,
     "postgres_specific_tests_skipped_locally": 2,
     "application_behavior": "No functional or database changes; five unused imports removed; event hooks preserved."
-  }
+  },
+  "frontend_cleanup": {
+    "removed_members": 23,
+    "removed_dependencies": [
+      "hive",
+      "hive_flutter"
+    ],
+    "other_dependency_versions_changed": false,
+    "baseline_commit": "f3eb98aad2028bbf2de4d37314b0e63638c51d6c",
+    "flutter_tests": 769,
+    "analyzer_errors": 0,
+    "analyzer_warnings": 0,
+    "analyzer_infos": 131,
+    "published_deployment_changed": false,
+    "validation": {
+      "android_release_build": "passed",
+      "web_release_build": "passed",
+      "flutter_tests": 769,
+      "analyzer_errors": 0,
+      "analyzer_warnings": 0,
+      "analyzer_infos": 131,
+      "api_contract_test": "passed",
+      "signature": "existing test certificate verified",
+      "validation_apk_bytes": 48323852,
+      "validation_apk_sha256": "3af686f1612a6092c0c9608c4842290ae85c0729f3b50cf1c38211662e23f1fb",
+      "previous_shared_apk_unchanged": true,
+      "public_deployment_changed": false
+    }
+  },
+  "cleanup_report": "docs/FRONTEND_CLEANUP_2026-10-16.md"
 }
