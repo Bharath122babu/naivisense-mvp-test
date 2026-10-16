@@ -943,8 +943,8 @@
     {
       "source": "docs/CI_CD.md",
       "stored": "docs/CI_CD.md",
-      "bytes": 4540,
-      "sha256": "ad9a1fd787e7bc934787a809481f5bbb595f714545bd32966281c1a1ac641c71"
+      "bytes": 5016,
+      "sha256": "f06098e0f751d25dd733d336f76d2e314cd79cc86be1f48bdbb2d09364b9405c"
     },
     {
       "source": "docs/CLAUDE_SPEC_REVIEW_2026-10-05.md",
@@ -1171,14 +1171,14 @@
     {
       "source": "docs/PRODUCTION_DEPLOYMENT.md",
       "stored": "docs/PRODUCTION_DEPLOYMENT.md",
-      "bytes": 6478,
-      "sha256": "5aec63ce02ff537cfcb3c0f271b34d91d26f4d81c9cae0079b2aaa38efdce82e"
+      "bytes": 6562,
+      "sha256": "bc4c9c5a4aaf864771fedbff33799249ae0acdbb65e03d1fbbc88e8187e64cec"
     },
     {
       "source": "docs/PRODUCTION_GATES_2026-10-16.md",
       "stored": "docs/PRODUCTION_GATES_2026-10-16.md",
-      "bytes": 2486,
-      "sha256": "bd6f63c4096364879dbb3a0c088fb764e5cf320df5647acbc415e4b152bf1016"
+      "bytes": 3028,
+      "sha256": "0a2142e600a821e5047e188e94645ec6e688cecd22906641fa2c562f93505071"
     },
     {
       "source": "docs/PRODUCTION_READINESS_AUDIT_2026-09-30.md",
@@ -6843,6 +6843,18 @@
       "stored": "backend/tests/test_rollback_operations.py",
       "bytes": 2645,
       "sha256": "5a48eb70e228b08a4e8ce5cabc77c5139625277bb0d4555d1396bf8162299510"
+    },
+    {
+      "source": "docs/PHONE_ACCEPTANCE.md",
+      "stored": "docs/PHONE_ACCEPTANCE.md",
+      "bytes": 2528,
+      "sha256": "999ebeb6e391a12d81285722f2bdcc81d498cc91db2604698792d9a253d2acb4"
+    },
+    {
+      "source": "docs/PRODUCTION_OPERATIONS.md",
+      "stored": "docs/PRODUCTION_OPERATIONS.md",
+      "bytes": 4920,
+      "sha256": "002831d1dd0a70a1b86f49f631baf80a6e21f9201f4ce9c1bfd28c22ff35216b"
     }
   ]
 }

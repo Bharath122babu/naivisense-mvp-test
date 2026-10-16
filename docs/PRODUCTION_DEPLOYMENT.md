@@ -33,7 +33,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml exec 
 curl --fail https://YOUR_DOMAIN/ready
 ```
 
-Replace `YOUR_DOMAIN` with the configured domain. Readiness must report revision `0004_reliability`. Verify certificates in a normal browser, production cookie flags and no tokens in JavaScript storage. Confirm public signup, delivery/resend/verification, login, recovery, logout, expiry, refresh and role isolation with synthetic accounts. Check the browser console and API logs without copying passwords/tokens.
+Replace `YOUR_DOMAIN` with the configured domain. Readiness must report the revision in `backend/app/schema_version.py` (`CURRENT_REVISION`), rather than a historical hard-coded value. Verify certificates in a normal browser, production cookie flags and no tokens in JavaScript storage. Confirm public signup, delivery/resend/verification, login, recovery, logout, expiry, refresh and role isolation with synthetic accounts. Check the browser console and API logs without copying passwords/tokens.
 
 Run the backend suite, route/schema audit and valid API journeys against a separate staging data set. Existing `tools/verify_v1_live.py` is localhost-only and intentionally uses synthetic local demo accounts. It is not a production data migration or an external integration test.
 

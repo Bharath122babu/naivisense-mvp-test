@@ -53,6 +53,13 @@ disposable Docker rehearsal. It never packages or delivers a release. Failure
 diagnostics identify the stage and redact generated credentials before logging.
 Ordinary releases still require every test and build gate.
 
+An additional manual `production-verification.yml` workflow measures a bounded
+250-user synthetic workload on two workers with PostgreSQL/Redis, uploads and
+authenticated Socket.IO. Its AI provider is explicitly simulated to test shared
+leases without charges. Keep the resulting report and its limitations; this is
+not an automatic approval of the live host. See `PRODUCTION_OPERATIONS.md` and
+`PRODUCTION_GATES_2026-10-16.md` for deployment and remaining acceptance gates.
+
 The MVP APK uses the existing public test backend and its wake endpoint. That
 host sleeps and is subject to free hosting quotas; CI artifacts do not change
 that availability limit. This is a test build signed with the existing MVP
