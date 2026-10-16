@@ -11,3 +11,4 @@ python-multipart>=0.0.20,<1
 python-socketio>=5.13,<6
 redis>=6.4,<7
 tzdata>=2026.4,<2027
+vercel-blob>=0.5,<0.6

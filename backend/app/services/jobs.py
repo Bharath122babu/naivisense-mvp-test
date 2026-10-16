@@ -136,16 +136,20 @@ def _sync_dispatch(kind,payload):
                 raise AppError(503,'EMAIL_DELIVERY_FAILED','Email delivery is unavailable',retryable=True)
         return
     if kind in {'file_delete','file_orphan'}:
-        path=Path(payload['path']).resolve();root=Path(get_settings().upload_dir).resolve()
+        from .storage import media_path,delete_media_file
+        url=payload.get('url') or ''
+        parts=url.split('/')
+        path=media_path(parts[-2],parts[-1]) if url.startswith('/api/v1/media/') and len(parts)==6 else Path(payload['path']).resolve()
+        root=Path(get_settings().upload_dir).resolve()
         if root not in path.parents:raise AppError(400,'INVALID_STORAGE_PATH','File cleanup target is invalid')
         if kind=='file_orphan':
             with SessionLocal() as db:
-                if db.query(models.Video.id).filter_by(storage_key=str(path)).first():return
+                if db.query(models.Video.id).filter((models.Video.storage_key==str(path))|(models.Video.url==payload['url'])).first():return
                 if db.query(models.User.id).filter_by(photo_url=payload['url']).first():return
                 if db.query(models.Child.id).filter_by(photo_url=payload['url']).first():return
                 if db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=payload['url']).first():return
                 if db.query(models.TherapistProfile.user_id).filter(or_(models.TherapistProfile.degree_certificate_url==payload['url'],models.TherapistProfile.identity_proof_url==payload['url'])).first():return
-        path.unlink(missing_ok=True)
+        delete_media_file(path)
         return
     raise AppError(500,'UNKNOWN_JOB','Unsupported job type')
 

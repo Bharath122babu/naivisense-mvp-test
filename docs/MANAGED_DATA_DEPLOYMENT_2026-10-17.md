@@ -25,6 +25,57 @@ Calendar provider credentials and actual phone acceptance remain with the owner.
   audit events. The migration script now supports managed owners without issuing
   an administrative `ALTER BYPASSRLS` command.
 
+## Live PostgreSQL activation
+
+The public app was switched to managed PostgreSQL after the rehearsal and CI
+backend/PostgreSQL gates passed. SQLite fallback is disabled with
+`REQUIRE_POSTGRES=true`; the former SQLite file is retained only as a frozen
+rollback backup. Before public exposure, the candidate API verified 17 logins,
+nine parent scopes and 18 cross-child denials. Business counts matched before
+and after: 17 users, 10 children, 301 sessions and 30 assessments.
+
+The VM was snapshotted and resumed with the PostgreSQL configuration. Public
+readiness reports `0008_centre_membership`, and all 17 public account checks
+passed after resume. Access/refresh-token signing keys and the OAuth state key
+were rotated; phone numbers and passwords were preserved. The field-encryption
+key was preserved. Temporary migration-owner credentials were removed before
+the API started; it uses the restricted database role.
+
+CI application commit `ed2156c96bac4a424250b434de9794a13901f33d` passed
+[the complete pipeline](https://github.com/Bharath122babu/naivisense-mvp-test/actions/runs/38967418727),
+including PostgreSQL 16, 17 and 18 with Redis, backend audits, Flutter, Android,
+container recovery and packaging. Each PostgreSQL suite passed 333 tests with
+zero failures/errors/skips. The earlier added transfer test had a schema
+isolation mistake; explicit schema translation fixed it, and five targeted
+transfer tests also passed against the actual managed PostgreSQL 18 service.
+
+## Private media integration
+
+An owned private Vercel Blob store, `naivisense-team-media`, was provisioned in
+Singapore after verifying the account remains on Hobby. A real provider probe
+confirmed authenticated write/read, metadata and readiness; anonymous access
+returned HTTP 403. No referenced uploaded media existed at the initial inventory.
+
+The conditional `vercel_blob` backend writes validated upload bytes privately
+before committing their database record. It reserves durable orphan cleanup
+first. A failed cloud write cannot become a successful video record. Playback
+authorizes the database relationship before fetching missing cache bytes;
+downloads use bounded temporary files and atomic cache replacement. Existing
+FileResponse range behaviour is retained, and cleanup removes both cloud and
+cache copies after reference checks. Video URLs remain stable if the cache
+directory changes. No cloud read-write token is returned to the app client.
+
+The optional SDK is pinned in the backend lock. A private `_health` object must
+be provisioned before enabling the backend. Readiness probes are cached for
+15 minutes to bound provider requests. A provider outage produces a retryable
+storage error; it never silently changes to local-only uploads. Rollback tooling
+refuses an image that cannot read the active private media backend.
+
+Media activation and actual live upload/cache-loss/access/delete checks must
+complete before recording the media gate as deployed. Hobby quotas remain
+finite; the provider pauses storage at its free limits rather than billing
+overages. See [Vercel Blob limits](https://vercel.com/docs/vercel-blob/usage-and-pricing).
+
 ## Copy and cutover safeguards
 
 `tools/migrate_sqlite_to_postgres.py` requires an explicitly named target host and
@@ -74,10 +125,10 @@ replacement upload flow.
 
 | Ticket | Required result | Dependency/status |
 | --- | --- | --- |
-| DATA-1 | Live app uses restricted managed PostgreSQL; data and accounts verified after restart | Rehearsal passed; final cutover pending |
+| DATA-1 | Live app uses restricted managed PostgreSQL; data and accounts verified after restart | Deployed; public 17-account checks passed after snapshot/resume |
 | DATA-2 | Free Redis TLS + pub/sub + scoped socket delivery verified | Actual provider consent pending |
 | MAIL-1 | Received real recovery email and one-use reset succeeds | Verified SMTP sender unavailable; Resend requires an owned domain |
-| MEDIA-1 | Media survives app-host replacement; authenticated access and range playback preserved | Independent object store and transfer still required |
+| MEDIA-1 | Media survives app-host replacement; authenticated access and range playback preserved | Private store and provider probe passed; application activation pending |
 | OPS-1 | Encrypted off-host backup, fresh restore, delivered outage/recovery alerts and rehearsed rollback | Tooling exists; live destination/receiver deployment pending |
 | CAL-1 | Final callback and real consent/create/update/delete verified | Owner will supply provider access separately |
 | PHONE-1 | Actual APK walkthrough, including Wi-Fi loss/reconnection | Owner will perform physical acceptance |

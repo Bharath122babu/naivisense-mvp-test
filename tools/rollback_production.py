@@ -35,6 +35,15 @@ def rollback(env_file,project,image,revision,execute=run):
     required=execute(['docker','run','--rm','--network','none','--entrypoint','python',image,'-c',
                       'from app.schema_version import CURRENT_REVISION; print(CURRENT_REVISION)'])
     if required!=revision:raise ValueError('Previous image requires a different database schema; restore planning is required')
+    media_backend=execute(base+['exec','-T','api','python','-c',
+        'from app.config import get_settings; print(getattr(get_settings(),"media_storage_backend","local"))'])
+    if media_backend not in {'local','vercel_blob'}:
+        raise ValueError('Current media storage backend is not recognized; review rollback compatibility')
+    if media_backend=='vercel_blob':
+        supported=execute(['docker','run','--rm','--network','none','--entrypoint','python',image,'-c',
+            'import app.config as config; print("supported" if "vercel_blob" in getattr(config,"SUPPORTED_MEDIA_BACKENDS",{"local"}) else "unsupported")'])
+        if supported!='supported':
+            raise ValueError('Previous image cannot read the active private media store; rollback refused')
     actual=execute(base+['exec','-T','api','python','-c',
                         'from app.db import engine; from sqlalchemy import text; '
                         'c=engine.connect(); print(c.execute(text("SELECT version_num FROM alembic_version")).scalar_one()); c.close()'])
@@ -54,7 +63,7 @@ def rollback(env_file,project,image,revision,execute=run):
             try:apply(current)
             except Exception:raise RuntimeError('Rollback and automatic image recovery failed; operator intervention required') from None
             raise RuntimeError('Requested image failed readiness; the original serving image was restored') from None
-    return {'status':'ready','image':image,'previous_image':current,'revision':revision,'database_changed':False}
+    return {'status':'ready','image':image,'previous_image':current,'revision':revision,'database_changed':False,'media_storage_backend':media_backend}
 
 
 def main():

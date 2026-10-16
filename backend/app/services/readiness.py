@@ -41,4 +41,7 @@ def check_storage(settings):
             probe.write(b'check');probe.flush()
     except OSError:
         raise AppError(503,'STORAGE_UNAVAILABLE','Upload storage is not ready',retryable=True)
+    from . import blob_storage
+    if getattr(settings,'media_storage_backend','local') == 'vercel_blob':
+        blob_storage.check_ready()
     return 'ok'

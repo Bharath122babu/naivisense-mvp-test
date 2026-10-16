@@ -65,6 +65,9 @@ def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], ma
                 out.write(chunk)
         if size==0 or not _signature_matches(file.content_type or "",head):
             raise AppError(415,"INVALID_FILE_SIGNATURE","Uploaded file content does not match its declared type")
+        from . import blob_storage
+        if blob_storage.enabled():
+            blob_storage.upload(path, category, file.content_type)
     except Exception:
         path.unlink(missing_ok=True)
         raise
@@ -79,8 +82,8 @@ def commit_upload(db,path,payload):
     except Exception:
         db.rollback()
         # The durable orphan job remains if immediate cleanup itself fails.
-        try:Path(path).unlink(missing_ok=True)
-        except OSError:pass
+        try:delete_media_file(Path(path))
+        except (OSError,AppError):pass
         raise
 
 
@@ -89,17 +92,40 @@ def enqueue_replaced_media(db,url):
     from .jobs import enqueue
     parts=url.split('/')
     if len(parts)!=6:return
-    try:path=resolve_media(parts[-2],parts[-1])
+    try:path=media_path(parts[-2],parts[-1])
     except AppError:return
     # Recheck references before deletion, even for replaced legacy media.
     enqueue(db,'file_orphan',{'path':str(path),'url':url},'replaced:'+parts[-1])
 
 
-def resolve_media(category:str,key:str)->Path:
-    if category not in {"videos","documents","photos","evidence"} or "/" in key or ".." in key:
+def media_path(category:str,key:str)->Path:
+    """Validate the cache path without fetching bytes before authorization."""
+    if category not in {"videos","documents","photos","evidence"} or not 1<=len(key)<=255 or any(ord(c)<32 or ord(c)==127 for c in key) or key=='.' or "/" in key or '\\' in key or ".." in key:
         raise AppError(404,"NOT_FOUND","Media not found")
     p=(Path(settings.upload_dir)/category/key).resolve()
     root=Path(settings.upload_dir).resolve()
-    if root not in p.parents or not p.exists() or not p.is_file():
+    if root not in p.parents:
         raise AppError(404,"NOT_FOUND","Media not found")
     return p
+
+
+def resolve_media(category:str,key:str)->Path:
+    p=media_path(category,key)
+    from . import blob_storage
+    if not p.is_file() and blob_storage.enabled():
+        blob_storage.fetch(category,key,p)
+    if not p.is_file():
+        raise AppError(404,'NOT_FOUND','Media not found')
+    return p
+
+
+def delete_media_file(path:Path):
+    root=Path(settings.upload_dir).resolve()
+    path=path.resolve()
+    if root not in path.parents or len(path.relative_to(root).parts)!=2:
+        raise AppError(400,'INVALID_STORAGE_PATH','File cleanup target is invalid')
+    category,key=path.relative_to(root).parts
+    from . import blob_storage
+    if blob_storage.enabled():
+        blob_storage.delete(category,key)
+    path.unlink(missing_ok=True)

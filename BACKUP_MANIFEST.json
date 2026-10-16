@@ -169,8 +169,8 @@
     {
       "source": "backend/app/config.py",
       "stored": "backend/app/config.py",
-      "bytes": 11837,
-      "sha256": "c3c2e08cee6b3c402e067b46d257ecc75b73045572411cc36affab903f24b1a5"
+      "bytes": 12777,
+      "sha256": "fbe8d072f2376699b55fdf5ef1b42e854b5bca155800e3f97cd690a3434ab50c"
     },
     {
       "source": "backend/app/contracts.py",
@@ -271,8 +271,8 @@
     {
       "source": "backend/app/routers/clinical.py",
       "stored": "backend/app/routers/clinical.py",
-      "bytes": 47049,
-      "sha256": "6b259d93e1226cf05df56c7b2ec2f6e66523c9c0fde6717ef6faccfe04a1e586"
+      "bytes": 47397,
+      "sha256": "3966a3080298fb55f46364e5e4c74118caf48133cf9342b23cb9f7ec512ab839"
     },
     {
       "source": "backend/app/routers/google.py",
@@ -409,8 +409,8 @@
     {
       "source": "backend/app/services/jobs.py",
       "stored": "backend/app/services/jobs.py",
-      "bytes": 12678,
-      "sha256": "16a628d92c68d9163f788b2c523e7e7eff478f1c796c6c2dfe595af6bbf862da"
+      "bytes": 12948,
+      "sha256": "61d501202cda50c326a62c6cd24d157e6200ceebc78663ca90e12b50bcd1b7cb"
     },
     {
       "source": "backend/app/services/mail.py",
@@ -445,8 +445,8 @@
     {
       "source": "backend/app/services/readiness.py",
       "stored": "backend/app/services/readiness.py",
-      "bytes": 1908,
-      "sha256": "56e473c140f066170872b6f4ae56e132e788d2989299f2919b222acaef5a79fe"
+      "bytes": 2052,
+      "sha256": "c20424c23d19583837e6cfb19ed8c1636a3ac9d1e85590b4cc063ed6466ab0f3"
     },
     {
       "source": "backend/app/services/sdg_seed.py",
@@ -463,8 +463,8 @@
     {
       "source": "backend/app/services/storage.py",
       "stored": "backend/app/services/storage.py",
-      "bytes": 4430,
-      "sha256": "a51d14ef214ccc598c96a863627f8d30e8448ed9e835d65bf96a187a22787687"
+      "bytes": 5451,
+      "sha256": "d89c0093930efecb29e94d120de18b1fe12b7b8044905a354427e02491fe4024"
     },
     {
       "source": "backend/app/tenancy.py",
@@ -493,14 +493,14 @@
     {
       "source": "backend/requirements.lock",
       "stored": "backend/requirements.lock",
-      "bytes": 852,
-      "sha256": "445fc124a9a4a57f173c3e1c652e27c1979bbce612b06558ce99143d5c3a68bf"
+      "bytes": 1051,
+      "sha256": "9be6da45e675e78d8fffb566de7e9e3b9a04c07a96c2ac2430da3e82426ee87e"
     },
     {
       "source": "backend/requirements.txt",
       "stored": "backend/requirements.txt",
-      "bytes": 275,
-      "sha256": "24929bba92753b493ea8dbf48a11a4e566a6f1d6eb33cc04210b4f600f2fad8d"
+      "bytes": 298,
+      "sha256": "10eed2e12aaec79ae2a45a688bafc2987bd0b9c7b63ca8c6a8f9a9ae122b9634"
     },
     {
       "source": "backend/scripts/audit_routes.py",
@@ -775,8 +775,8 @@
     {
       "source": "deploy/.env.production.example",
       "stored": "deploy/.env.production.example",
-      "bytes": 1587,
-      "sha256": "f3f2dd67c386d00b663007500e8d670f96d07c04219271ec41b9931e63928fcf"
+      "bytes": 1855,
+      "sha256": "6029f79b0d47de98e65fbed386699cbac21277ea48806123cf80e2714db8688b"
     },
     {
       "source": "deploy/Caddyfile",
@@ -859,8 +859,8 @@
     {
       "source": "docker-compose.production.yml",
       "stored": "docker-compose.production.yml",
-      "bytes": 5429,
-      "sha256": "a34ab21b62f5963ce610cb4eb65de5dfd6076f819a3d37c4543920c0761b957e"
+      "bytes": 5654,
+      "sha256": "423f4f673cdf10db3724a1ad99054d377461b220c912c81b10112fb146fac12a"
     },
     {
       "source": "docker-compose.yml",
@@ -6835,14 +6835,14 @@
     {
       "source": "tools/rollback_production.py",
       "stored": "tools/rollback_production.py",
-      "bytes": 4464,
-      "sha256": "5d6aa48833511b1492f84598723351f8d762dd3d3675155d28753c4f1f824cd9"
+      "bytes": 5279,
+      "sha256": "3d004377f74ee4fea4bd4c7f955b90a66c98c9aa8bec8890e7397f45651e9fb0"
     },
     {
       "source": "backend/tests/test_rollback_operations.py",
       "stored": "backend/tests/test_rollback_operations.py",
-      "bytes": 2645,
-      "sha256": "5a48eb70e228b08a4e8ce5cabc77c5139625277bb0d4555d1396bf8162299510"
+      "bytes": 3649,
+      "sha256": "b2b3748a06ff3d483048f233dd2d295ca8853a5936c30d91c0ef930aa900155e"
     },
     {
       "source": "docs/PHONE_ACCEPTANCE.md",
@@ -6901,14 +6901,26 @@
     {
       "source": "deploy/managed-test.env.example",
       "stored": "deploy/managed-test.env.example",
-      "bytes": 1304,
-      "sha256": "6c6755cd28cbfcf50ec3f0b95179b22864746010209dfe9bff408f2205bc68ad"
+      "bytes": 1490,
+      "sha256": "6b99e087a1bbc515d666d42f10c7ede530939037d67d070609a043a0519bab6b"
     },
     {
       "source": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
       "stored": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
-      "bytes": 6233,
-      "sha256": "3d8e28c5f103c37b2da3c6f19bc080b4db330b3eb37c1bcd3afde1cf2e3a4ca8"
+      "bytes": 9421,
+      "sha256": "37894a035f12dc4f3181b9cd8c97d03fc2011c4f7dea6236c7066fe6fd501f6e"
+    },
+    {
+      "source": "backend/app/services/blob_storage.py",
+      "stored": "backend/app/services/blob_storage.py",
+      "bytes": 5181,
+      "sha256": "a559dadf912ea1d3bb0401411512ed6cd9dbba5e870d8684c742eb9c0bacf50d"
+    },
+    {
+      "source": "backend/tests/test_private_blob_media.py",
+      "stored": "backend/tests/test_private_blob_media.py",
+      "bytes": 5587,
+      "sha256": "7332ed56b07cbac59f1f7a6f2a3a961c29bca83853cbf12041de5c96a50f80a8"
     }
   ]
 }

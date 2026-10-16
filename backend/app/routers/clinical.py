@@ -1,4 +1,5 @@
 from __future__ import annotations
+from pathlib import Path
 import math,json,re
 from datetime import date, datetime, time, timezone, timedelta
 from fastapi import APIRouter, Body, Depends, Query, UploadFile, File, Form,Request
@@ -19,7 +20,7 @@ from ..contracts import PaymentCreate
 from ..operations import OperationRoute, commit_result
 from ..services.jobs import enqueue
 from ..services.storage import commit_upload
-from ..services.storage import save_upload_sync, resolve_media, SAFE_VIDEO
+from ..services.storage import save_upload_sync, resolve_media, media_path, SAFE_VIDEO
 
 alerts_router=APIRouter(prefix="/alerts",tags=["alerts"],route_class=OperationRoute)
 concerns_router=APIRouter(prefix="/concerns",tags=["concerns"],route_class=OperationRoute)
@@ -500,7 +501,9 @@ def video_update(i:str,data:dict=Body(...),user=Depends(require_roles("parent","
 def video_delete(i:str,user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
     v=_item(db,models.Video,user,i)
     if user.role!="center_head" and v.uploaded_by!=user.id:raise AppError(403,"FORBIDDEN","Cannot delete another user's video")
-    enqueue(db,"file_delete",{"path":v.storage_key},"video-delete:"+v.id)
+    url=v.url or ''
+    key=url.removeprefix('/api/v1/media/videos/') if url.startswith('/api/v1/media/videos/') else Path(v.storage_key).name
+    enqueue(db,"file_delete",{"path":str(media_path('videos',key)),"url":f'/api/v1/media/videos/{key}'},"video-delete:"+v.id)
     db.query(models.Alert).filter_by(center_id=v.center_id,linked_video_id=v.id).update({'linked_video_id':None})
     for review in db.query(models.Review).filter_by(center_id=v.center_id):
         if v.id in (review.video_ids or []):review.video_ids=[vid for vid in review.video_ids if vid!=v.id]
@@ -522,16 +525,16 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
     path=f'/api/v1/media/{category}/{key}'
     signed=category!='videos' and valid_link(path,expires,signature)
     user=None if signed else get_current_user(request,request.headers.get('authorization'),db)
-    p=resolve_media(category,key)
+    p=media_path(category,key)
     if signed:
         if category=='videos':exists=db.query(models.Video.id).filter_by(storage_key=str(p)).first()
         elif category=='photos':exists=db.query(models.User.id).filter_by(photo_url=path,deleted_at=None).first() or db.query(models.Child.id).filter_by(photo_url=path,deleted_at=None).first()
         else:exists=db.query(models.TherapistProfile.user_id).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first() or db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first()
         if not exists:raise AppError(404,'NOT_FOUND','Media not found')
-        return FileResponse(p)
+        return FileResponse(resolve_media(category,key))
     cid=center_id_for(user)
     if category=="videos":
-        v=db.query(models.Video).filter_by(storage_key=str(p)).first()
+        v=db.query(models.Video).filter((models.Video.storage_key==str(p))|(models.Video.url==path)).first()
         if not v or v.center_id!=cid:raise AppError(404,"NOT_FOUND","Media not found")
         video_get(v.id,user,db)
     elif category=="photos":
@@ -540,7 +543,7 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         child=db.query(models.Child).filter_by(photo_url=url,deleted_at=None).first()
         if child:
             get_child(db,user,child.id)
-            return FileResponse(p)
+            return FileResponse(resolve_media(category,key))
         if not owner or center_id_for(owner)!=cid: raise AppError(404,"NOT_FOUND","Media not found")
         if user.role=="parent" and owner.id!=user.id:
             assigned=db.query(models.ChildTherapist).join(models.Child,models.Child.id==models.ChildTherapist.child_id).filter(models.ChildTherapist.therapist_id==owner.id,models.Child.parent_id==user.id,models.Child.deleted_at.is_(None)).first()
@@ -552,4 +555,4 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         if user.role!="center_head" and prof.user_id!=user.id: raise AppError(403,"FORBIDDEN","Media is not visible to this user")
     else:
         raise AppError(404,"NOT_FOUND","Media not found")
-    return FileResponse(p)
+    return FileResponse(resolve_media(category,key))

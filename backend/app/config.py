@@ -3,6 +3,7 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 
+SUPPORTED_MEDIA_BACKENDS = frozenset({'local', 'vercel_blob'})
 
 def _bool(name: str, default: bool=False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1","true","yes","on"}
@@ -41,6 +42,10 @@ class Settings:
     upload_concurrency: int = int(os.getenv("UPLOAD_CONCURRENCY", "16"))
     auth_rate_limit_per_minute: int = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "60"))
     upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads")
+    media_storage_backend: str = os.getenv('MEDIA_STORAGE_BACKEND', 'local')
+    blob_store_id: str = os.getenv('BLOB_STORE_ID', '')
+    blob_read_write_token: str = os.getenv('BLOB_READ_WRITE_TOKEN', '')
+    blob_media_prefix: str = os.getenv('BLOB_MEDIA_PREFIX', 'naivisense/media')
     upload_max_bytes: int = int(os.getenv("UPLOAD_MAX_BYTES", str(25*1024*1024)))
     video_upload_max_bytes: int = int(os.getenv("VIDEO_UPLOAD_MAX_BYTES", str(150*1024*1024)))
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
@@ -159,6 +164,14 @@ class Settings:
 @lru_cache
 def get_settings() -> Settings:
     s=Settings()
+    if s.media_storage_backend not in SUPPORTED_MEDIA_BACKENDS:
+        raise RuntimeError('MEDIA_STORAGE_BACKEND must be local or vercel_blob')
+    if s.media_storage_backend == 'vercel_blob':
+        if not s.blob_store_id or not s.blob_read_write_token:
+            raise RuntimeError('Private Blob media requires its store ID and private credential')
+        import re
+        if len(s.blob_media_prefix)>128 or not re.fullmatch(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*',s.blob_media_prefix):
+            raise RuntimeError('BLOB_MEDIA_PREFIX must be a safe relative namespace')
     if s.environment.strip().lower() not in {'development','test','testing','staging','production'}:raise RuntimeError('ENVIRONMENT must be development, test, staging or production')
     if s.max_request_bytes <= 0 or s.upload_max_bytes <= 0 or s.video_upload_max_bytes <= 0:
         raise RuntimeError("Request/upload size limits must be positive")
