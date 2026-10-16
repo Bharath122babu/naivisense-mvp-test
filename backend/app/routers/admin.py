@@ -28,7 +28,7 @@ def _dict(profile,head):
 
 @router.get('/centres')
 def list_centres(status:Literal['pending','active','suspended','rejected']|None=None,
-        actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db),page:Page=Depends()):
+        actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     query=db.query(models.CenterProfile).join(models.User,models.User.id==models.CenterProfile.user_id).filter(models.User.deleted_at.is_(None))
     if status:query=query.filter(models.CenterProfile.status==status)
     rows=page.rows(query.order_by(models.CenterProfile.created_at,models.CenterProfile.user_id))
@@ -53,17 +53,17 @@ def _transition(db,actor,centre_id,expected,target,reason=None):
     db.commit();return _dict(profile,head)
 
 @router.post('/centres/{centre_id}/approve')
-def approve(centre_id:str,actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db)):
+def approve(centre_id:str,actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope="function")):
     return _transition(db,actor,centre_id,'pending','active')
 
 @router.post('/centres/{centre_id}/reject')
-def reject(centre_id:str,data:Reason=Body(...),actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db)):
+def reject(centre_id:str,data:Reason=Body(...),actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope="function")):
     return _transition(db,actor,centre_id,'pending','rejected',data.reason)
 
 @router.post('/centres/{centre_id}/suspend')
-def suspend(centre_id:str,data:Reason=Body(...),actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db)):
+def suspend(centre_id:str,data:Reason=Body(...),actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope="function")):
     return _transition(db,actor,centre_id,'active','suspended',data.reason)
 
 @router.post('/centres/{centre_id}/reactivate')
-def reactivate(centre_id:str,actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db)):
+def reactivate(centre_id:str,actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope="function")):
     return _transition(db,actor,centre_id,'suspended','active')

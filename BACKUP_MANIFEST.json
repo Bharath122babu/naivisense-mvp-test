@@ -19,8 +19,8 @@
     {
       "source": ".github/workflows/production-verification.yml",
       "stored": ".github/workflows/production-verification.yml",
-      "bytes": 2818,
-      "sha256": "413b75cf457e2bdfff8c0f107faee07f344b199f15534647f5e37bbdf3ad06cd"
+      "bytes": 2872,
+      "sha256": "11045172917630280b734eb8ca94c040af665f0aa45f3f81d6043ddac5089c59"
     },
     {
       "source": ".github/workflows/release-checks.yml",
@@ -235,86 +235,86 @@
     {
       "source": "backend/app/routers/admin.py",
       "stored": "backend/app/routers/admin.py",
-      "bytes": 4412,
-      "sha256": "bd2b9dc6520dbc98396c6f51a578adf1b185aeb4b6df1e6bf6048f825cf98127"
+      "bytes": 4497,
+      "sha256": "2ed38f31f684a758e37cdaaa812b1c0cf50725a36566487f8cc4fe3e8c2f49fd"
     },
     {
       "source": "backend/app/routers/ai_rag.py",
       "stored": "backend/app/routers/ai_rag.py",
-      "bytes": 20176,
-      "sha256": "61564be3a1df18e1cb8dc3652697819e3685b04f5d734fb2f03d908b5f51e9d7"
+      "bytes": 20448,
+      "sha256": "b080af0668c325e78776adda78e6442a91ad86f30c16bd3fd760a60697152973"
     },
     {
       "source": "backend/app/routers/assessments.py",
       "stored": "backend/app/routers/assessments.py",
-      "bytes": 6337,
-      "sha256": "5f849f9ac2d1a345f5c406bef5d7208b439fdec66529e294e291e3ddd778a900"
+      "bytes": 6405,
+      "sha256": "8faf90b1e2c65328f726d737741de83bd10c966fa221cf3e137eb7a20a307926"
     },
     {
       "source": "backend/app/routers/auth.py",
       "stored": "backend/app/routers/auth.py",
-      "bytes": 17802,
-      "sha256": "816b6a7156a8c71fc854bc2267a695100295a9eed0e1a2ab0dcec85965f4333e"
+      "bytes": 17989,
+      "sha256": "dcbc5b3bf04583ad97c0d8c9f976dc3d7c665bb5ce800f733a2e646bd32cf16f"
     },
     {
       "source": "backend/app/routers/centre.py",
       "stored": "backend/app/routers/centre.py",
-      "bytes": 3615,
-      "sha256": "2cab78bfeb16a52bdc5bce1dd548b5fdff648cf26bedc0baf22139f0e4945d16"
+      "bytes": 3664,
+      "sha256": "0254b6d04ab6226e562b37c8ddb6331e8192352de35ebe8e63ea424572d3e1d9"
     },
     {
       "source": "backend/app/routers/children.py",
       "stored": "backend/app/routers/children.py",
-      "bytes": 12333,
-      "sha256": "e2dff184282ab1c1708cff2e63e1403802a2ceea82449fc7a99867022d6273dc"
+      "bytes": 12484,
+      "sha256": "68b9e006af2c69d9bc7b6ea408842f71fc80a9a57cedfc181293bc46298c3662"
     },
     {
       "source": "backend/app/routers/clinical.py",
       "stored": "backend/app/routers/clinical.py",
-      "bytes": 46235,
-      "sha256": "d9434c62e024a781f079540f64d204844d06692e683513ed45d7ac3f682695e7"
+      "bytes": 47049,
+      "sha256": "6b259d93e1226cf05df56c7b2ec2f6e66523c9c0fde6717ef6faccfe04a1e586"
     },
     {
       "source": "backend/app/routers/google.py",
       "stored": "backend/app/routers/google.py",
-      "bytes": 6798,
-      "sha256": "66a49aa242c70006d0d9a8935dfc4ac9ce984719468cb68999d8ecbbf2fe7c3d"
+      "bytes": 6951,
+      "sha256": "d7888b42b7c98f01f81aeba7bbb594932498f48409a3cc11c3b1d8088bbc3e5b"
     },
     {
       "source": "backend/app/routers/knowledge_jobs.py",
       "stored": "backend/app/routers/knowledge_jobs.py",
-      "bytes": 5260,
-      "sha256": "8d3b6a313211964e75677eec119366c8fcbd969ea71958e7e12ffd9976afe25c"
+      "bytes": 5328,
+      "sha256": "9e4795ec3e60072895ce9f643a69421b087f935ad91df0bf17a2c84e31e074f5"
     },
     {
       "source": "backend/app/routers/membership.py",
       "stored": "backend/app/routers/membership.py",
-      "bytes": 7381,
-      "sha256": "e1473e708eb20e92cff9e54df338c1b0096870db13baf8f03a57bd6b1502dd2a"
+      "bytes": 7449,
+      "sha256": "90957912e7ef03003ee4477f642083e02cc78b36db3051a33ccc3cdb8a09d440"
     },
     {
       "source": "backend/app/routers/plans.py",
       "stored": "backend/app/routers/plans.py",
-      "bytes": 24951,
-      "sha256": "7492edae3e219d1b3fc7d67151a083a026908284aba2fff0be8b2a33cfc9b55b"
+      "bytes": 25257,
+      "sha256": "46b635f0daea5b8f5b27a9541d6d759e0212db98f622afa035767cfe92f107f7"
     },
     {
       "source": "backend/app/routers/session_workflows.py",
       "stored": "backend/app/routers/session_workflows.py",
-      "bytes": 17433,
-      "sha256": "4dc088d2e1c63922cc84d29efc1e636ed9405cef23b9e7629ecd6b39690f3e1c"
+      "bytes": 17739,
+      "sha256": "cbb78a6185e5364d4c0a728a974965c463804d134b59cd55ef8aee8e80bcd516"
     },
     {
       "source": "backend/app/routers/sessions.py",
       "stored": "backend/app/routers/sessions.py",
-      "bytes": 18723,
-      "sha256": "d99293671da3ad4db495dde5631cc1540a45fb91fad4c3416cfc9b3850cf3a15"
+      "bytes": 18995,
+      "sha256": "fb6506ebcf9b9bb6a5929e1a107aa4c6c2de4182ad62079c095ef35b641fefd4"
     },
     {
       "source": "backend/app/routers/users.py",
       "stored": "backend/app/routers/users.py",
-      "bytes": 16745,
-      "sha256": "109f8444d79b252c599cdad8a09bd24bf6d6586536bcf61920c1d83fbee7ddb2"
+      "bytes": 17008,
+      "sha256": "0757a21bbfffe4b0e67c6c2fd6d7952924b17c3d55d93cba4063cd00b60da7cc"
     },
     {
       "source": "backend/app/schema_compat.py",
@@ -331,14 +331,14 @@
     {
       "source": "backend/app/security.py",
       "stored": "backend/app/security.py",
-      "bytes": 5353,
-      "sha256": "e24903c5831ec5431d9030a53417e019ab0a4a40abe16de39987a6ad01222cdb"
+      "bytes": 5370,
+      "sha256": "58d9163196f686600a2a76c3b94b0e90fc93815083778ace3142b3435deafdc8"
     },
     {
       "source": "backend/app/serializers.py",
       "stored": "backend/app/serializers.py",
-      "bytes": 6432,
-      "sha256": "64bd2f75bb91a6b10236be09bef918ba479a528384c85fad4aebc806721d672c"
+      "bytes": 7075,
+      "sha256": "d79f36fad6b8c7df6acc2d90ef9e109191a53fd515817f99bda1e09af4e082ae"
     },
     {
       "source": "backend/app/services/__init__.py",
@@ -463,8 +463,8 @@
     {
       "source": "backend/app/services/storage.py",
       "stored": "backend/app/services/storage.py",
-      "bytes": 3987,
-      "sha256": "90010ff03266d36306dc04d7ccd96d374aaf25b1a3022146328f9b57afb18c54"
+      "bytes": 4430,
+      "sha256": "a51d14ef214ccc598c96a863627f8d30e8448ed9e835d65bf96a187a22787687"
     },
     {
       "source": "backend/app/tenancy.py",
@@ -6817,8 +6817,8 @@
     {
       "source": "tools/verify_staging_capacity.py",
       "stored": "tools/verify_staging_capacity.py",
-      "bytes": 17750,
-      "sha256": "1a60a2aa81d2bce99d8a57d01046bbdc77940ca01e10bd2cef737fe4c25814e8"
+      "bytes": 18232,
+      "sha256": "68bb7f9dd5ef74a6d68f1d14d117911a4bd263c7b59075aa3290284187593e42"
     },
     {
       "source": "tools/verify_v1_live.py",
@@ -6853,8 +6853,14 @@
     {
       "source": "docs/PRODUCTION_OPERATIONS.md",
       "stored": "docs/PRODUCTION_OPERATIONS.md",
-      "bytes": 4920,
-      "sha256": "002831d1dd0a70a1b86f49f631baf80a6e21f9201f4ce9c1bfd28c22ff35216b"
+      "bytes": 5531,
+      "sha256": "41876f02a1b0cd1980fced2f837b643266dace4762e423516f59f9da19e38310"
+    },
+    {
+      "source": "backend/tests/test_connection_lifetime.py",
+      "stored": "backend/tests/test_connection_lifetime.py",
+      "bytes": 3359,
+      "sha256": "35be3246320d8b98f54bd87b5704d7f89b5f4da6cf47ab21d5278ffc072bd81c"
     }
   ]
 }

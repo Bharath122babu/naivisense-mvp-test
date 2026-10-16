@@ -49,7 +49,7 @@ def _locked_centre(db,ident):
     return profile
 
 @router.post('/auth/join-requests',status_code=202)
-def submit(data:JoinWrite,request:Request,db:Session=Depends(get_db)):
+def submit(data:JoinWrite,request:Request,db:Session=Depends(get_db,scope="function")):
     phone=ensure_phone(data.phone);email=ensure_email(data.email)
     name=req_str({'name':data.name},'name',2,100)
     code=data.centre_code.strip().upper()
@@ -75,7 +75,7 @@ def submit(data:JoinWrite,request:Request,db:Session=Depends(get_db)):
         'message':'Your centre must verify your identity and approve. No account has been created. Keep your private receipt to check the result.'}
 
 @router.post('/auth/join-status')
-def status(data:ReceiptWrite,request:Request,db:Session=Depends(get_db)):
+def status(data:ReceiptWrite,request:Request,db:Session=Depends(get_db,scope="function")):
     consume(db,'join-status:ip:'+_ip(request),30)
     row=db.query(models.CentreJoinRequest).filter_by(receipt_hash=_digest(data.receipt)).first()
     now=datetime.now(timezone.utc)
@@ -86,14 +86,14 @@ def status(data:ReceiptWrite,request:Request,db:Session=Depends(get_db)):
 def _aware(value):return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 @router.get('/centre/join-requests')
-def queue(actor=Depends(require_roles('center_head')),db:Session=Depends(get_db),page:Page=Depends()):
+def queue(actor=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     rows=page.rows(db.query(models.CentreJoinRequest).filter_by(center_id=actor.id,status='pending')
         .filter(models.CentreJoinRequest.expires_at>datetime.now(timezone.utc)).order_by(models.CentreJoinRequest.created_at))
     return [{'_id':r.id,'name':r.name,'phone':r.phone,'email':r.email,'requested_role':r.requested_role,
         'created_at':r.created_at.isoformat(),'expires_at':r.expires_at.isoformat()} for r in rows]
 
 @router.post('/centre/join-requests/{ident}/decision')
-def decide(ident:str,data:DecisionWrite,request:Request,actor=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
+def decide(ident:str,data:DecisionWrite,request:Request,actor=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     consume(db,'join-decision:'+actor.id,30)
     if data.decision=='approve':
         from .users import _enrollment_limit

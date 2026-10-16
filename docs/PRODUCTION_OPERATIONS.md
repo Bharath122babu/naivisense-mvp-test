@@ -84,3 +84,12 @@ networking, phone playback, worker delivery and hosting failover remain
 separate acceptance checks. Thresholds require no unexpected failures, every
 socket connected and correctly scoped, readiness after the run, bounded AI
 leases and read/write p95 at most two seconds. Keep failed probe reports too.
+
+The first 600-second run (`38916471564`) failed with 916 timeouts and lost
+connections despite healthy final readiness. A focused regression reproduced
+a completed request retaining its database connection during a separate audit
+write. Database dependencies now use FastAPI function scope so the route returns
+its connection before middleware audit work. Upload handlers run synchronous
+database/file work in the worker pool, and session pages batch display-name
+queries. The focused regressions pass; sustained-run artifacts, rather than
+this implementation note, determine whether the workload gate passes.

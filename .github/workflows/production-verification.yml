@@ -67,6 +67,8 @@ jobs:
         if: always()
         with:
           name: isolated-capacity-evidence
-          path: capacity-results.json
+          path: |
+            capacity-results.json
+            capacity-results.server.log
           if-no-files-found: warn
           retention-days: 7

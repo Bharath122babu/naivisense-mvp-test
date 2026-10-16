@@ -153,7 +153,7 @@ async def workload(origin, actors, duration, interval):
         finally:
             elapsed=(time.monotonic()-before)*1000
             latencies[kind].append(elapsed)
-            route=re.sub(r'/[0-9a-f]{24}(?=/|$)','/:id',path.split('?',1)[0])
+            route=re.sub(r'/(?:[0-9a-f]{24}|[0-9a-f]{32}\.mp4)(?=/|$)','/:id',path.split('?',1)[0])
             route_latencies[method+' '+route].append(elapsed)
 
     async with httpx.AsyncClient(base_url=origin, timeout=20, limits=httpx.Limits(max_connections=350, max_keepalive_connections=250)) as client:
@@ -291,6 +291,11 @@ def main(argv=None):
                 server.terminate()
                 try:server.wait(timeout=20)
                 except subprocess.TimeoutExpired:server.kill();server.wait()
+                args.output.parent.mkdir(parents=True,exist_ok=True)
+                diagnostic=(Path(folder)/'server.log').read_text(errors='replace')[-65536:]
+                diagnostic=re.sub(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+','[REDACTED-TOKEN]',diagnostic)
+                diagnostic=re.sub(r'postgresql(?:\+psycopg)?://[^\s]+','[REDACTED-DB-URL]',diagnostic)
+                args.output.with_suffix('.server.log').write_text(diagnostic)
         result.update(commit=os.environ.get('GITHUB_SHA'),recorded_at=datetime.now(timezone.utc).isoformat())
         result['passed']=(result['unexpected_failures']==0 and result['socket_connected']==args.users and result['socket_remaining']==args.users
                           and result['socket_events'].get('dataChanged',0)>=args.users and result['socket_events'].get('wrong_actor',0)==0

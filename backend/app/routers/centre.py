@@ -21,13 +21,13 @@ def profile_dict(profile,user):
     return out
 
 @router.get('')
-def get(user=Depends(get_current_user),db:Session=Depends(get_db)):
+def get(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     profile=db.get(models.CenterProfile,center_id_for(user))
     if not profile:raise AppError(404,'NOT_FOUND','Centre profile not found')
     return profile_dict(profile,user)
 
 @router.patch('')
-def update(data:CentreUpdate=Body(...),user=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
+def update(data:CentreUpdate=Body(...),user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     profile=db.get(models.CenterProfile,user.id)
     if not profile:raise AppError(404,'NOT_FOUND','Centre profile not found')
     changes=data.model_dump(exclude_unset=True)
@@ -45,11 +45,11 @@ def update(data:CentreUpdate=Body(...),user=Depends(require_roles('center_head')
     db.commit();return profile_dict(profile,user)
 
 @router.post('/registration-doc')
-async def registration_document(document:UploadFile=File(...),user=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
-    from ..services.storage import save_upload,SAFE_DOC,commit_upload,enqueue_replaced_media
+def registration_document(document:UploadFile=File(...),user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
+    from ..services.storage import save_upload_sync,SAFE_DOC,commit_upload,enqueue_replaced_media
     profile=db.get(models.CenterProfile,user.id)
     if not profile:raise AppError(404,'NOT_FOUND','Centre profile not found')
-    path,url=await save_upload(document,category='documents',allowed=SAFE_DOC)
+    path,url=save_upload_sync(document,category='documents',allowed=SAFE_DOC)
     old=profile.registration_doc_url;profile.registration_doc_url=url
     db.add(models.AuditEvent(actor_id=user.id,center_id=user.id,action='centre.registration_document_updated',target_id=user.id,details={}))
     enqueue_replaced_media(db,old)

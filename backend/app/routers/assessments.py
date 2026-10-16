@@ -66,24 +66,24 @@ def _payload(data,actor,child_id):
 def _snapshot(assessment):return {key:value for key,value in assessment_dict(assessment).items() if key not in {'previous','domain_data'}}
 
 @router.post("",status_code=201)
-def create(data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Session=Depends(get_db)):
+def create(data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
     child_id=data.get("child_id")
     if not isinstance(child_id,str): raise AppError(422,"VALIDATION_ERROR","child_id is required")
     get_child(db,actor,child_id,True); vals=_payload(data,actor,child_id); prev=db.query(models.Assessment).filter_by(child_id=child_id).order_by(models.Assessment.date.desc()).first()
     a=models.Assessment(center_id=center_id_for(actor),child_id=child_id,previous=_snapshot(prev) if prev else None,**vals); db.add(a); db.flush(); return commit_result(db,assessment_dict(a),201)
 
 @router.get("")
-def list_(childId:str=Query(...),actor=Depends(get_current_user),db:Session=Depends(get_db),page:Page=Depends()):
+def list_(childId:str=Query(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     get_child(db,actor,childId); return [assessment_dict(x) for x in page.rows(db.query(models.Assessment).filter_by(child_id=childId).order_by(models.Assessment.date.desc()))]
 
 @router.get("/{assessment_id}")
-def get(assessment_id:str,actor=Depends(get_current_user),db:Session=Depends(get_db)):
+def get(assessment_id:str,actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     a=db.get(models.Assessment,assessment_id)
     if not a: raise AppError(404,"NOT_FOUND","Assessment not found")
     get_child(db,actor,a.child_id); return assessment_dict(a)
 
 @router.patch("/{child_id}/latest")
-def update_latest(child_id:str,data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Session=Depends(get_db)):
+def update_latest(child_id:str,data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
     get_child(db,actor,child_id,True); latest=db.query(models.Assessment).filter_by(child_id=child_id).order_by(models.Assessment.date.desc()).first()
     if not latest: raise AppError(404,"NOT_FOUND","Assessment not found")
     stamp=latest.date if latest.date.tzinfo else latest.date.replace(tzinfo=timezone.utc)

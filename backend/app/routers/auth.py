@@ -48,7 +48,7 @@ def _limit(request,db,action,account=None):
     if account: consume(db,f"auth:{action}:account:{account}",10)
 
 @router.post("/register",status_code=201)
-def register(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db)):
+def register(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     _limit(request,db,"register")
     if settings.secure_http:
         consume(db,'centre-register:ip:'+request.state.client_ip,5,86400)
@@ -77,7 +77,7 @@ def register(request:Request,response:Response,data:dict=Body(...),db:Session=De
     tokens=_tokens(db,u,request); return _auth_response(u,tokens,request,response)
 
 @router.post("/login")
-def login(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db)):
+def login(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     raw_phone=str(data.get('phone') or '')
     try:phone=ensure_phone(raw_phone)
     except AppError:phone=None
@@ -99,7 +99,7 @@ def login(request:Request,response:Response,data:dict=Body(...),db:Session=Depen
     return _auth_response(u,_tokens(db,u,request),request,response)
 
 @router.post("/refresh")
-def refresh(request:Request,response:Response,data:dict=Body(default={}),db:Session=Depends(get_db)):
+def refresh(request:Request,response:Response,data:dict=Body(default={}),db:Session=Depends(get_db,scope="function")):
     token=request.cookies.get("ns_refresh") if request.headers.get("x-naivisense-client")=="web" else data.get("refreshToken") or data.get("refresh_token")
     if not isinstance(token,str): raise AppError(401 if request.headers.get("x-naivisense-client")=="web" else 422,"UNAUTHORIZED","Refresh session is required")
     payload=decode_token(token,refresh=True)
@@ -116,13 +116,13 @@ def refresh(request:Request,response:Response,data:dict=Body(default={}),db:Sess
     t={"accessToken":issue_access(u,new_rid),"refreshToken":new_refresh}; return _auth_response(u,t,request,response)
 
 @router.post("/logout",status_code=204)
-def logout(request:Request,response:Response,user:models.User=Depends(get_current_user),db:Session=Depends(get_db)):
+def logout(request:Request,response:Response,user:models.User=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     now=datetime.now(timezone.utc); db.query(models.RefreshSession).filter(models.RefreshSession.id==request.state.session_id,models.RefreshSession.user_id==user.id,models.RefreshSession.revoked_at.is_(None)).update({"revoked_at":now}); db.commit()
     response.delete_cookie("ns_access",path="/"); response.delete_cookie("ns_refresh",path="/api/v1/auth")
     return None
 
 @router.post('/logout-all',status_code=204)
-def logout_all(response:Response,user=Depends(get_current_user),db:Session=Depends(get_db)):
+def logout_all(response:Response,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     db.query(models.RefreshSession).filter_by(user_id=user.id,revoked_at=None).update({'revoked_at':datetime.now(timezone.utc)})
     db.commit();response.delete_cookie('ns_access',path='/');response.delete_cookie('ns_refresh',path='/api/v1/auth')
 
@@ -130,7 +130,7 @@ def logout_all(response:Response,user=Depends(get_current_user),db:Session=Depen
 def me(user:models.User=Depends(get_current_user)): return user_dict(user)
 
 @router.post("/forgot-password",status_code=202)
-def forgot_password(request:Request,data:dict=Body(...),db:Session=Depends(get_db)):
+def forgot_password(request:Request,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     email=ensure_email(data.get("email"))
     if not email: raise AppError(422,"VALIDATION_ERROR","Email is required")
     _limit(request,db,"recovery",email)
@@ -153,7 +153,7 @@ def forgot_password(request:Request,data:dict=Body(...),db:Session=Depends(get_d
     return {"message":"If this email is registered, a reset link will arrive shortly."}
 
 @router.post("/reset-password")
-def reset_password(request:Request,data:dict=Body(...),db:Session=Depends(get_db)):
+def reset_password(request:Request,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     _limit(request,db,"reset")
     token=req_str(data,"token",20,256)
     password=_password(data)
@@ -181,7 +181,7 @@ def _verification_email(db,u):
     db.commit()
 
 @router.post("/verify-email")
-def verify_email(request:Request,data:dict=Body(...),db:Session=Depends(get_db)):
+def verify_email(request:Request,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     _limit(request,db,"verify")
     token=req_str(data,"token",20,256); now=datetime.now(timezone.utc)
     row=db.query(models.EmailVerification).filter_by(token_hash=_hash_token(token)).with_for_update().first()
@@ -194,7 +194,7 @@ def verify_email(request:Request,data:dict=Body(...),db:Session=Depends(get_db))
     db.commit(); return {"message":"Email verified. You can now sign in."}
 
 @router.post("/resend-verification",status_code=202)
-def resend_verification(request:Request,data:dict=Body(...),db:Session=Depends(get_db)):
+def resend_verification(request:Request,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     email=ensure_email(data.get("email"))
     if not email: raise AppError(422,"VALIDATION_ERROR","Email is required")
     _limit(request,db,"resend",email)
@@ -206,7 +206,7 @@ def resend_verification(request:Request,data:dict=Body(...),db:Session=Depends(g
     return {"message":"If this account needs verification, an email will arrive shortly."}
 
 @router.post('/accept-invite')
-def accept_invite(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db)):
+def accept_invite(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     _limit(request,db,'accept-invite')
     token=req_str(data,'token',20,256);password=_password(data)
     row=db.query(models.Invitation).filter_by(token_hash=_hash_token(token)).first()
@@ -226,7 +226,7 @@ def accept_invite(request:Request,response:Response,data:dict=Body(...),db:Sessi
     return _auth_response(user,_tokens(db,user,request),request,response)
 
 @router.post('/change-password')
-def change_password(request:Request,response:Response,data:dict=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+def change_password(request:Request,response:Response,data:dict=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     _limit(request,db,'change-password',user.id)
     current=req_str(data,'current_password',1,128)
     password=_password({'password':data.get('new_password')})

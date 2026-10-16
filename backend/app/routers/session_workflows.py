@@ -22,11 +22,11 @@ router=APIRouter(tags=['session-workflows'],route_class=OperationRoute)
 STAFF=('therapist','lead_therapist','center_head')
 
 @router.get('/sessions/{sid}')
-def session_get(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db)):
+def session_get(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     return session_dict(_ensure_session(db,user,sid),user)
 
 @router.get('/session-feedback/pending')
-def pending_feedback(user=Depends(require_roles('parent')),db:Session=Depends(get_db),page:Page=Depends()):
+def pending_feedback(user=Depends(require_roles('parent')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     reviewed=db.query(models.SessionFeedback.session_id).filter_by(parent_id=user.id)
     q=db.query(models.Session).filter_by(center_id=center_id_for(user),status='completed').filter(child_scope(db,user,models.Session.child_id),~models.Session.id.in_(reviewed))
     return [session_dict(s,user) for s in page.rows(q.order_by(models.Session.scheduled_at.desc(),models.Session.id))]
@@ -85,7 +85,7 @@ def _feedback_dict(row,user):
     return value
 
 @router.get('/sessions/{sid}/feedback')
-def feedback_get(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db)):
+def feedback_get(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     _feedback_access(db,user,sid)
     q=db.query(models.SessionFeedback).filter_by(session_id=sid)
     if user.role=='parent':q=q.filter_by(parent_id=user.id)
@@ -111,22 +111,22 @@ def _write_feedback(sid,data,user,db,creating):
     return commit_result(db,_feedback_dict(row,user))
 
 @router.post('/sessions/{sid}/feedback')
-def feedback_create(sid:str,data:FeedbackWrite,user=Depends(require_roles('parent')),db:Session=Depends(get_db)):
+def feedback_create(sid:str,data:FeedbackWrite,user=Depends(require_roles('parent')),db:Session=Depends(get_db,scope="function")):
     return _write_feedback(sid,data,user,db,True)
 
 @router.patch('/sessions/{sid}/feedback')
-def feedback_edit(sid:str,data:FeedbackWrite,user=Depends(require_roles('parent')),db:Session=Depends(get_db)):
+def feedback_edit(sid:str,data:FeedbackWrite,user=Depends(require_roles('parent')),db:Session=Depends(get_db,scope="function")):
     return _write_feedback(sid,data,user,db,False)
 
 @router.get('/session-feedback')
-def feedback_inbox(user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db),page:Page=Depends()):
+def feedback_inbox(user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.SessionFeedback).filter_by(center_id=center_id_for(user)).filter(child_scope(db,user,models.SessionFeedback.child_id))
     if user.role!='center_head':q=q.filter_by(therapist_id=user.id)
     return [_feedback_dict(r,user) for r in page.rows(q.order_by(models.SessionFeedback.created_at.desc(),models.SessionFeedback.id))]
 
 
 @router.get('/session-feedback/summary')
-def feedback_summary(days:int=Query(30,ge=1,le=365),user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def feedback_summary(days:int=Query(30,ge=1,le=365),user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     since=datetime.now(timezone.utc)-timedelta(days=days)
     q=db.query(models.SessionFeedback).filter_by(center_id=center_id_for(user)).filter(child_scope(db,user,models.SessionFeedback.child_id),models.SessionFeedback.created_at>=since)
     if user.role!='center_head':q=q.filter_by(therapist_id=user.id)
@@ -135,7 +135,7 @@ def feedback_summary(days:int=Query(30,ge=1,le=365),user=Depends(require_roles(*
     return {'days':days,'since':since.isoformat(),'count':count,'average_rating':round(sum(r*n for r,n in ratings)/count,2) if count else None,'distribution':{str(r):n for r,n in ratings},'measure':'Parent-reported session experience, separate from child progress'}
 
 @router.patch('/session-feedback/{fid}/reply')
-def feedback_reply(fid:str,data:ReplyWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def feedback_reply(fid:str,data:ReplyWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     row=db.get(models.SessionFeedback,fid)
     if not row:raise AppError(404,'NOT_FOUND','Feedback not found')
     s=_feedback_access(db,user,row.session_id)
@@ -145,13 +145,13 @@ def feedback_reply(fid:str,data:ReplyWrite,user=Depends(require_roles(*STAFF)),d
     db.commit();return _feedback_dict(row,user)
 
 @router.get('/sessions/{sid}/note-draft')
-def draft_get(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def draft_get(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     _ensure_session(db,user,sid,True)
     row=db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).first()
     return {'data':json.loads(decrypt_secret(row.content_encrypted)) if row else None}
 
 @router.put('/sessions/{sid}/note-draft')
-def draft_save(sid:str,data:SessionNotes,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def draft_save(sid:str,data:SessionNotes,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     s=_ensure_session(db,user,sid,True)
     if s.status not in {'scheduled','completed'}:raise AppError(409,'INVALID_SESSION_STATE','This session cannot have draft notes')
     row=db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).first()
@@ -160,12 +160,12 @@ def draft_save(sid:str,data:SessionNotes,user=Depends(require_roles(*STAFF)),db:
     return {'saved':True}
 
 @router.delete('/sessions/{sid}/note-draft')
-def draft_delete(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def draft_delete(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     _ensure_session(db,user,sid,True)
     db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).delete();db.commit();return {'deleted':True}
 
 @router.post('/sessions/{sid}/outcome')
-def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     s=_ensure_session(db,user,sid,True)
     if s.status not in {"scheduled","completed","no_show"}:raise AppError(409,"INVALID_SESSION_STATE","Only attended or missed sessions can have an outcome")
     previous=s.status
@@ -189,20 +189,20 @@ def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Ses
     db.flush();_queue_session_event(db,s);db.commit();return session_dict(s,user)
 
 @router.get('/session-follow-ups')
-def follow_ups(user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db),page:Page=Depends()):
+def follow_ups(user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.Session).filter_by(center_id=center_id_for(user),follow_up_status='open').filter(child_scope(db,user,models.Session.child_id))
     if user.role!='center_head':q=q.filter(models.Session.follow_up_owner==user.id)
     return [session_dict(s,user) for s in page.rows(q.order_by(models.Session.follow_up_due,models.Session.id))]
 
 @router.get('/sessions/{sid}/follow-up-options')
-def follow_up_options(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def follow_up_options(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     s=_ensure_session(db,user,sid,True)
     assigned=db.query(models.ChildTherapist.therapist_id).filter_by(child_id=s.child_id)
     rows=db.query(models.User).filter(models.User.deleted_at.is_(None),models.User.id.in_(assigned) | (models.User.id==s.center_id) | ((models.User.center_id==s.center_id)&(models.User.role=='lead_therapist'))).all()
     return [{'_id':r.id,'name':r.name,'role':r.role} for r in rows if r.role in STAFF]
 
 @router.patch('/sessions/{sid}/follow-up')
-def follow_up(sid:str,data:FollowUpWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def follow_up(sid:str,data:FollowUpWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     from ..validation import parse_dt
     s=_ensure_session(db,user,sid)
     if data.status=='resolved' and s.follow_up_owner==user.id:
@@ -218,7 +218,7 @@ def follow_up(sid:str,data:FollowUpWrite,user=Depends(require_roles(*STAFF)),db:
     db.commit();return session_dict(s,user)
 
 @router.post('/sessions/{sid}/change-requests')
-def change_create(sid:str,data:ChangeWrite,user=Depends(require_roles('parent')),db:Session=Depends(get_db)):
+def change_create(sid:str,data:ChangeWrite,user=Depends(require_roles('parent')),db:Session=Depends(get_db,scope="function")):
     from ..validation import parse_dt
     s=_ensure_session(db,user,sid,True);_scheduled(s)
     if datetime.now(timezone.utc)>=aware(s.scheduled_at):raise AppError(409,'SESSION_STARTED','Contact your centre for a session that has already started')
@@ -231,14 +231,14 @@ def change_create(sid:str,data:ChangeWrite,user=Depends(require_roles('parent'))
     return commit_result(db,model_dict(row))
 
 @router.get('/session-change-requests')
-def change_list(user=Depends(require_roles('parent',*STAFF)),db:Session=Depends(get_db),page:Page=Depends()):
+def change_list(user=Depends(require_roles('parent',*STAFF)),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.SessionChangeRequest).filter_by(center_id=center_id_for(user)).filter(child_scope(db,user,models.SessionChangeRequest.child_id))
     if user.role=='parent':q=q.filter_by(parent_id=user.id)
     elif user.role in {'therapist','lead_therapist'}:q=q.join(models.Session,models.Session.id==models.SessionChangeRequest.session_id).filter(models.Session.therapist_id==user.id)
     return [_linked_dict(r,user) for r in page.rows(q.order_by(models.SessionChangeRequest.created_at.desc(),models.SessionChangeRequest.id))]
 
 @router.patch('/session-change-requests/{rid}')
-def change_decide(rid:str,data:DecisionWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db)):
+def change_decide(rid:str,data:DecisionWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     from ..contracts import SessionUpdate
     row=db.query(models.SessionChangeRequest).filter_by(id=rid).with_for_update().first()
     if not row:raise AppError(404,'NOT_FOUND','Request not found')

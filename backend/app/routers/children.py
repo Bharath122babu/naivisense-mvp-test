@@ -55,10 +55,10 @@ def _visible(db,user,deleted=False):
     return q
 
 @router.get("")
-def list_children(user=Depends(get_current_user),db:Session=Depends(get_db),page:Page=Depends()): return children_dict(db,page.rows(_visible(db,user).order_by(models.Child.created_at.desc())))
+def list_children(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()): return children_dict(db,page.rows(_visible(db,user).order_by(models.Child.created_at.desc())))
 
 @router.post("",status_code=201)
-def create(data:ChildCreate=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def create(data:ChildCreate=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     name=req_str(data,"name",1,100); dob=parse_dt(data.get("dob"),"dob"); gender=data.get("gender")
     if dob > datetime.now(timezone.utc): raise AppError(422,"VALIDATION_ERROR","dob cannot be in the future")
@@ -82,13 +82,13 @@ def create(data:ChildCreate=Body(...),actor=Depends(require_roles("center_head")
     db.flush(); return commit_result(db,child_dict(db,c),201)
 
 @router.get("/deleted")
-def deleted(actor=Depends(require_roles("center_head")),db:Session=Depends(get_db),page:Page=Depends()): return children_dict(db,page.rows(_visible(db,actor,True).order_by(models.Child.deleted_at.desc())))
+def deleted(actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()): return children_dict(db,page.rows(_visible(db,actor,True).order_by(models.Child.deleted_at.desc())))
 
 @router.get("/{child_id}")
-def get(child_id:str,user=Depends(get_current_user),db:Session=Depends(get_db)): return child_dict(db,get_child(db,user,child_id))
+def get(child_id:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")): return child_dict(db,get_child(db,user,child_id))
 
 @router.patch("/{child_id}")
-def update(child_id:str,data:ChildWrite=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+def update(child_id:str,data:ChildWrite=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     if user.role=="parent": raise AppError(403,"FORBIDDEN","Parents cannot edit child enrollment")
     c=get_child(db,user,child_id,True)
@@ -133,7 +133,7 @@ def update(child_id:str,data:ChildWrite=Body(...),user=Depends(get_current_user)
     db.commit(); return child_dict(db,c)
 
 @router.delete("/{child_id}")
-def remove(child_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def remove(child_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     c=get_child(db,actor,child_id,True)
     from .sessions import cancel_session
     now=datetime.now(timezone.utc)
@@ -142,21 +142,21 @@ def remove(child_id:str,actor=Depends(require_roles("center_head")),db:Session=D
     c.deleted_at=now;c.deleted_by=actor.id;db.commit();return {'success':True}
 
 @router.post('/{child_id}/photo')
-async def upload_photo(child_id:str,photo:UploadFile=File(...),actor=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
-    from ..services.storage import save_upload,commit_upload,enqueue_replaced_media
+def upload_photo(child_id:str,photo:UploadFile=File(...),actor=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
+    from ..services.storage import save_upload_sync,commit_upload,enqueue_replaced_media
     child=get_child(db,actor,child_id,True);old=child.photo_url
-    path,url=await save_upload(photo,category='photos',allowed={'image/jpeg':'.jpg','image/png':'.png'},max_bytes=5*1024*1024)
+    path,url=save_upload_sync(photo,category='photos',allowed={'image/jpeg':'.jpg','image/png':'.png'},max_bytes=5*1024*1024)
     child.photo_url=url;enqueue_replaced_media(db,old)
     return commit_upload(db,path,lambda:child_dict(db,child))
 
 @router.post("/{child_id}/restore")
-def restore(child_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def restore(child_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     c=db.get(models.Child,child_id)
     if not c or c.center_id!=actor.id or c.deleted_at is None: raise AppError(404,"NOT_FOUND","Deleted child not found")
     c.deleted_at=None; c.deleted_by=None; db.commit(); return child_dict(db,c)
 
 @router.get("/{child_id}/snapshot")
-def snapshot(child_id:str,user=Depends(get_current_user),db:Session=Depends(get_db)):
+def snapshot(child_id:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     c=get_child(db,user,child_id)
     from ..services.progress_metrics import metrics
     return {'child_id':c.id,'is_current':True,'version':int((c.updated_at.timestamp())*1000000),'updated_at':iso(c.updated_at),'metrics':metrics(db,c)}

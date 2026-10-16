@@ -63,7 +63,7 @@ def authenticate_access(token:str, db:Session) -> models.User:
     if expires<=_now(): raise AppError(401,"UNAUTHORIZED","Session expired; sign in again")
     return user
 
-def get_current_user(request:Request, authorization:str|None=Header(default=None), db:Session=Depends(get_db)) -> models.User:
+def get_current_user(request:Request, authorization:str|None=Header(default=None), db:Session=Depends(get_db,scope="function")) -> models.User:
     token=authorization.split(" ",1)[1] if authorization and authorization.lower().startswith("bearer ") else request.cookies.get("ns_access")
     if not token: raise AppError(401,"UNAUTHORIZED","Authentication required")
     user=authenticate_access(token,db)

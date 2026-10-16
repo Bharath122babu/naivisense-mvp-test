@@ -13,7 +13,7 @@ from ..errors import AppError
 from ..operations import OperationRoute, commit_result
 from ..contracts import StaffEnrollment
 from ..tenancy import ensure_same_center_user
-from ..services.storage import save_upload, SAFE_DOC, commit_upload, enqueue_replaced_media
+from ..services.storage import save_upload_sync, SAFE_DOC, commit_upload, enqueue_replaced_media
 from ..config import get_settings
 
 STAFF_ROLES={'therapist','lead_therapist','dietician','clinical_psychologist'}
@@ -92,7 +92,7 @@ def _enrollment_password(data):
     return value
 
 @router.post("/center-heads",status_code=201)
-def enroll_center(data:dict=Body(...),db:Session=Depends(get_db)):
+def enroll_center(data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
     if get_settings().public_test_mode or get_settings().environment.strip().lower() not in {'development','test','testing'}:
         raise AppError(403,"PUBLIC_ROLE_FORBIDDEN","Use /auth/register and verify your email to create a center")
     name=req_str(data,"name",2,100); phone=ensure_phone(data.get("phone")); email=ensure_email(data.get("email")); password=_enrollment_password(data); _check_unique(db,phone,email)
@@ -114,18 +114,18 @@ def enroll_center(data:dict=Body(...),db:Session=Depends(get_db)):
     db.commit(); return {"user":user_dict(u),"profile":{"user_id":uid,"center_name":cp.center_name}}
 
 @router.post("/therapists",status_code=201)
-def enroll_therapist(request:Request,data:StaffEnrollment=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)): return _enroll_staff(db,actor,data.model_dump(mode='json',exclude_unset=True),"therapist",request)
+def enroll_therapist(request:Request,data:StaffEnrollment=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")): return _enroll_staff(db,actor,data.model_dump(mode='json',exclude_unset=True),"therapist",request)
 @router.post("/parents",status_code=201)
-def enroll_parent(request:Request,data:StaffEnrollment=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)): return _enroll_staff(db,actor,data.model_dump(mode='json',exclude_unset=True),"parent",request)
+def enroll_parent(request:Request,data:StaffEnrollment=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")): return _enroll_staff(db,actor,data.model_dump(mode='json',exclude_unset=True),"parent",request)
 @router.post("/staff",status_code=201)
-def enroll_staff(request:Request,data:StaffEnrollment=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def enroll_staff(request:Request,data:StaffEnrollment=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     role=data.get("role");
     if role not in {"lead_therapist","dietician","clinical_psychologist"}: raise AppError(422,"VALIDATION_ERROR","Invalid staff role")
     return _enroll_staff(db,actor,data,role,request)
 
 @router.get("/therapists-overview")
-def overview(actor=Depends(require_roles("center_head")),db:Session=Depends(get_db),page:Page=Depends()):
+def overview(actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     out=[]
     users=page.rows(db.query(models.User).filter(models.User.center_id==actor.id,models.User.role=="therapist",models.User.deleted_at.is_(None)).order_by(models.User.name))
     ids=[u.id for u in users]
@@ -139,36 +139,36 @@ def overview(actor=Depends(require_roles("center_head")),db:Session=Depends(get_
     return out
 
 @router.get("/staff")
-def list_staff(role:str="therapist",actor=Depends(require_roles("center_head")),db:Session=Depends(get_db),page:Page=Depends()):
+def list_staff(role:str="therapist",actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     ensure_role(role); return [user_dict(u) for u in page.rows(db.query(models.User).filter(models.User.center_id==actor.id,models.User.role==role,models.User.deleted_at.is_(None)).order_by(models.User.name))]
 
 @router.get("/deleted")
-def deleted(role:str="therapist",actor=Depends(require_roles("center_head")),db:Session=Depends(get_db),page:Page=Depends()):
+def deleted(role:str="therapist",actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     if role not in MANAGED_ROLES: raise AppError(422,"VALIDATION_ERROR","Unsupported managed role")
     return [user_dict(u) for u in page.rows(db.query(models.User).filter(models.User.center_id==actor.id,models.User.role==role,models.User.deleted_at.is_not(None)).order_by(models.User.deleted_at.desc()))]
 
 @router.get("")
 @router.get("/me")
-def get_me(actor=Depends(get_current_user),db:Session=Depends(get_db)): return _profile_dict(db,actor)
+def get_me(actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")): return _profile_dict(db,actor)
 
 @router.patch("/me")
-def update_me(data:UserWrite=Body(...),actor=Depends(get_current_user),db:Session=Depends(get_db)):
+def update_me(data:UserWrite=Body(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     actor.name=req_str(data,"name",2,100); db.commit(); return user_dict(actor)
 
 @router.post("/me/photo")
-async def photo(photo:UploadFile=File(...),actor=Depends(get_current_user),db:Session=Depends(get_db)):
+def photo(photo:UploadFile=File(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     old=actor.photo_url
-    path,url=await save_upload(photo,category="photos",allowed={"image/jpeg":".jpg","image/png":".png"},max_bytes=5*1024*1024)
+    path,url=save_upload_sync(photo,category="photos",allowed={"image/jpeg":".jpg","image/png":".png"},max_bytes=5*1024*1024)
     actor.photo_url=url; enqueue_replaced_media(db,old)
     return commit_upload(db,path,lambda: user_dict(actor))
 
 @router.post("/therapists/{user_id}/{doc_type}")
-async def therapist_doc(user_id:str,doc_type:str,file:UploadFile=File(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def therapist_doc(user_id:str,doc_type:str,file:UploadFile=File(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     if doc_type not in {"photo","degree","identity"}: raise AppError(422,"VALIDATION_ERROR","docType must be photo, degree, or identity")
     u=ensure_same_center_user(db,actor,user_id,STAFF_ROLES); p=db.get(models.TherapistProfile,u.id)
     old=u.photo_url if doc_type=="photo" else p.degree_certificate_url if doc_type=="degree" else p.identity_proof_url
-    path,url=await save_upload(file,category="documents",allowed=SAFE_DOC,max_bytes=10*1024*1024)
+    path,url=save_upload_sync(file,category="documents",allowed=SAFE_DOC,max_bytes=10*1024*1024)
     if doc_type=="photo": u.photo_url=url
     elif doc_type=="degree": p.degree_certificate_url=url
     else: p.identity_proof_url=url
@@ -176,11 +176,11 @@ async def therapist_doc(user_id:str,doc_type:str,file:UploadFile=File(...),actor
     return commit_upload(db,path,lambda: _profile_dict(db,u))
 
 @router.get("/{user_id}")
-def get_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def get_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     u=ensure_same_center_user(db,actor,user_id); return _profile_dict(db,u)
 
 @router.patch("/{user_id}")
-def update_user(user_id:str,data:UserWrite=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def update_user(user_id:str,data:UserWrite=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     u=ensure_same_center_user(db,actor,user_id,MANAGED_ROLES); phone=ensure_phone(data.get("phone",u.phone)); email=ensure_email(data.get("email",u.email)); _check_unique(db,phone,email,exclude=u.id)
     if "name" in data: u.name=req_str(data,"name",2,100)
@@ -198,7 +198,7 @@ def update_user(user_id:str,data:UserWrite=Body(...),actor=Depends(require_roles
     db.commit(); return user_dict(u)
 
 @router.delete("/{user_id}")
-def delete_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def delete_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     u=ensure_same_center_user(db,actor,user_id,MANAGED_ROLES); u.deleted_at=datetime.now(timezone.utc); u.deleted_by=actor.id
     if u.role in STAFF_ROLES:
         from .sessions import cancel_session
@@ -208,13 +208,13 @@ def delete_user(user_id:str,actor=Depends(require_roles("center_head")),db:Sessi
     db.commit(); return {"success":True}
 
 @router.post("/{user_id}/restore")
-def restore_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def restore_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     u=db.get(models.User,user_id)
     if not u or u.center_id!=actor.id or u.role not in MANAGED_ROLES or u.deleted_at is None: raise AppError(404,"NOT_FOUND","Deleted user not found")
     u.deleted_at=None; u.deleted_by=None; db.commit(); return user_dict(u)
 
 @router.post('/{user_id}/resend-invite')
-def resend_invite(user_id:str,request:Request,actor=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
+def resend_invite(user_id:str,request:Request,actor=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     user=ensure_same_center_user(db,actor,user_id,MANAGED_ROLES)
     user=db.query(models.User).filter_by(id=user.id).with_for_update().populate_existing().one()
     if user.password_hash!='!invite' and not user.must_change_password:raise AppError(409,'ALREADY_ACTIVATED','This user has already chosen a password')

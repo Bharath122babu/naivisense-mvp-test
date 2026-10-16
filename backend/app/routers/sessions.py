@@ -9,7 +9,7 @@ from ..write_contracts import TimingWrite
 from .. import models
 from ..security import get_current_user, require_roles
 from ..tenancy import get_child, center_id_for, ensure_same_center_user
-from ..serializers import iso, session_dict, session_notes
+from ..serializers import iso, session_dict, session_notes, sessions_dict
 from ..validation import parse_dt, bounded_num, ensure_time, THERAPY_TYPES
 from ..errors import AppError
 from ..contracts import SessionCreate, SessionUpdate, SessionNotes
@@ -115,13 +115,13 @@ def cancel_session(db,session):
     _queue_calendar(db,session);db.flush();_queue_session_event(db,session);_notify_session(db,session,'cancelled')
 
 @router.get("")
-def list_(childId:str|None=None,user=Depends(get_current_user),db:Session=Depends(get_db),page:Page=Depends()):
+def list_(childId:str|None=None,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=_visible_query(db,user)
     if childId: get_child(db,user,childId); q=q.filter(models.Session.child_id==childId)
-    return [session_dict(s,user) for s in page.rows(q.order_by(models.Session.scheduled_at.desc()))]
+    return sessions_dict(db,page.rows(q.order_by(models.Session.scheduled_at.desc())),user)
 
 @router.post("",status_code=201)
-def create(data:SessionCreate=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
+def create(data:SessionCreate=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     child_id=data.get("child_id")
     if not isinstance(child_id,str): raise AppError(422,"VALIDATION_ERROR","child_id is required")
@@ -145,36 +145,36 @@ def create(data:SessionCreate=Body(...),user=Depends(require_roles("therapist","
     return commit_result(db,session_dict(s,user),201)
 
 @router.get("/upcoming")
-def upcoming(user=Depends(get_current_user),db:Session=Depends(get_db),page:Page=Depends()):
+def upcoming(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     now=datetime.now(timezone.utc); rows=page.rows(_visible_query(db,user).filter(models.Session.end_at>=now,models.Session.status=="scheduled").order_by(models.Session.scheduled_at)); out=[]
     attended={r[0] for r in db.query(models.Attendance.session_id).filter(models.Attendance.session_id.in_([s.id for s in rows])).all()}
-    for s in rows:
-        d=session_dict(s,user); d["hasPendingAttendance"]=s.id not in attended; out.append(d)
+    for s,d in zip(rows,sessions_dict(db,rows,user)):
+        d["hasPendingAttendance"]=s.id not in attended; out.append(d)
     return out
 
 @router.get("/today")
-def today(user=Depends(require_roles("therapist")),db:Session=Depends(get_db),page:Page=Depends()):
+def today(user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     now=datetime.now(timezone.utc).astimezone(center_zone(db,center_id_for(user))); local_start=now.replace(hour=0,minute=0,second=0,microsecond=0); start=local_start.astimezone(timezone.utc);end=(local_start+timedelta(days=1)).astimezone(timezone.utc)
     return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter(models.Session.therapist_id==user.id,models.Session.scheduled_at>=start,models.Session.scheduled_at<end,models.Session.status=="scheduled").order_by(models.Session.scheduled_at))]
 
 @router.get("/next")
-def next_(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+def next_(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     get_child(db,user,childId); s=_visible_query(db,user).filter(models.Session.child_id==childId,models.Session.end_at>=datetime.now(timezone.utc),models.Session.status=="scheduled").order_by(models.Session.scheduled_at).first(); return session_dict(s,user) if s else None
 
 @router.get("/pending-attendance")
-def pending(user=Depends(get_current_user),db:Session=Depends(get_db)):
+def pending(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     rows=_visible_query(db,user).filter(models.Session.end_at<datetime.now(timezone.utc),models.Session.status=="scheduled",~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc()).limit(50).all(); out=[]
     for s in rows:
         d=session_dict(s,user); d["hasPendingAttendance"]=True; out.append(d)
     return out
 
 @router.post("/{sid}/notes")
-def legacy_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db)):
+def legacy_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     s=_ensure_session(db,user,sid,True); _submit_notes(s,data); _notes_saved(db,s,user);db.commit(); return session_dict(s,user)
 
 @router.patch("/{sid}")
-def update(sid:str,data:SessionUpdate=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db),):
+def update(sid:str,data:SessionUpdate=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function"),):
     s=_update_session(db,user,sid,data)
     db.commit();return session_dict(s,user)
 
@@ -200,20 +200,20 @@ def _update_session(db,user,sid,data):
     return s
 
 @router.delete("/{sid}")
-def cancel(sid:str,user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
+def cancel(sid:str,user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     s=_ensure_session(db,user,sid,True)
     cancel_session(db,s)
     db.commit();return session_dict(s,user)
 
 @notes_router.post("/{sid}/notes")
-def create_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db)):
+def create_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     s=_ensure_session(db,user,sid,True); _submit_notes(s,data); _notes_saved(db,s,user);db.commit(); return {"data":session_dict(s,user)}
 @notes_router.get("/{sid}/notes")
-def get_notes(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db)):
+def get_notes(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     s=_ensure_session(db,user,sid); return {"data":session_notes(s,user)}
 @notes_router.patch("/{sid}/notes")
-def edit_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db)):
+def edit_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     s=_ensure_session(db,user,sid,True)
     if s.status!='completed':raise AppError(409,'INVALID_SESSION_STATE','Only completed session notes can be edited')
@@ -221,7 +221,7 @@ def edit_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("t
     s.notes={**(s.notes or {}),**data,"submitted_at":datetime.now(timezone.utc).isoformat()};_notes_saved(db,s,user); db.commit(); return {"data":session_dict(s,user)}
 
 @timing_router.post("")
-def timing_create(data:TimingWrite=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
+def timing_create(data:TimingWrite=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     tid=user.id if user.role=="therapist" else data.get("therapist_id"); ensure_same_center_user(db,user,tid,{"therapist","lead_therapist"})
     day=int(bounded_num(data.get("day"),"day",0,6,True)); start=ensure_time(data.get("from_time"),"from_time"); end=ensure_time(data.get("to_time"),"to_time"); mode=str(data.get("mode","offline")); capacity=int(bounded_num(data.get("capacity",1),"capacity",1,50,True))
@@ -229,7 +229,7 @@ def timing_create(data:TimingWrite=Body(...),user=Depends(require_roles("therapi
     if mode not in {"online","offline"}: raise AppError(422,"VALIDATION_ERROR","Invalid session mode")
     t=models.SessionTiming(center_id=center_id_for(user),therapist_id=tid,day=day,from_time=start,to_time=end,mode=mode,capacity=capacity); db.add(t); db.commit(); return {"_id":t.id,"therapist_id":tid,"day":day,"from_time":start,"to_time":end,"mode":mode,"capacity":capacity}
 @timing_router.patch("/{tid}")
-def timing_update(tid:str,data:TimingWrite=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
+def timing_update(tid:str,data:TimingWrite=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     t=db.get(models.SessionTiming,tid)
     if not t or t.center_id!=center_id_for(user) or (user.role=="therapist" and t.therapist_id!=user.id): raise AppError(404,"NOT_FOUND","Session timing not found")
@@ -239,7 +239,7 @@ def timing_update(tid:str,data:TimingWrite=Body(...),user=Depends(require_roles(
     t.day=day;t.from_time=start;t.to_time=end;t.mode=mode;t.capacity=capacity
     db.commit(); return {"_id":t.id,"therapist_id":t.therapist_id,"day":t.day,"from_time":t.from_time,"to_time":t.to_time,"mode":t.mode,"capacity":t.capacity}
 @timing_router.delete("/{tid}",status_code=204)
-def timing_delete(tid:str,user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
+def timing_delete(tid:str,user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     t=db.get(models.SessionTiming,tid)
     if not t or t.center_id!=center_id_for(user) or (user.role=="therapist" and t.therapist_id!=user.id): raise AppError(404,"NOT_FOUND","Session timing not found")
     db.delete(t); db.commit(); return None

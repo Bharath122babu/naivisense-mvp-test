@@ -164,37 +164,37 @@ def _log_day(db,plan,supplied=None):
     return day
 
 @home_router.post("")
-def home_create(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db)):
+def home_create(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
     c=get_child(db,user,data.get("child_id"),True)
     c=db.query(models.Child).filter_by(id=c.id).with_for_update().first()
     vals=_validate_home(data); _replace_active(db,models.HomePlan,child_id=c.id)
     p=models.HomePlan(center_id=c.center_id,child_id=c.id,therapist_id=user.id,is_active=True,**vals);db.add(p);db.flush();return commit_result(db,home_plan_dict(p))
 @home_router.get("/active")
-def home_active(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+def home_active(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     get_child(db,user,childId);p=db.query(models.HomePlan).filter_by(child_id=childId,is_active=True).order_by(models.HomePlan.created_at.desc()).first();
     if not p:raise AppError(404,"NOT_FOUND","No active home plan")
     return home_plan_dict(p)
 @home_router.get("/pending")
-def home_pending(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+def home_pending(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     get_child(db,user,childId);d=db.query(models.AiDraft).filter_by(child_id=childId,type="home_plan",status="pending").order_by(models.AiDraft.created_at.desc()).first();
     if not d:raise AppError(404,"NOT_FOUND","No pending home-plan draft")
     return ai_draft_dict(d)
 @home_router.post("/{child_id}/ai-draft")
-def home_ai(child_id:str,user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db)):return ai_draft_dict(_draft(db,user,get_child(db,user,child_id,True),"home"))
+def home_ai(child_id:str,user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db,scope="function")):return ai_draft_dict(_draft(db,user,get_child(db,user,child_id,True),"home"))
 @home_router.patch("/drafts/{draft_id}")
-def home_draft_update(draft_id:str,data:dict=Body(...),user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db)):
+def home_draft_update(draft_id:str,data:dict=Body(...),user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     d=db.get(models.AiDraft,draft_id)
     if not d or d.center_id!=center_id_for(user) or d.type!="home_plan":raise AppError(404,"NOT_FOUND","Draft not found")
     get_child(db,user,d.child_id,True)
     if d.status!="pending": raise AppError(409,"INVALID_DRAFT_STATE","Approved home plans must be edited through the plan endpoint")
     structured=data.get("structured_content",data); vals=_validate_home(structured); d.structured_content=_serialize_validated(vals);db.commit();return ai_draft_dict(d)
 @home_router.post("/drafts/{draft_id}/approve")
-def home_approve(draft_id:str,user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db)):
+def home_approve(draft_id:str,user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     d=db.get(models.AiDraft,draft_id)
     if not d or d.center_id!=center_id_for(user) or d.type!="home_plan":raise AppError(404,"NOT_FOUND","Draft not found")
     return home_plan_dict(_approve_home(db,user,d))
 @home_router.patch("/{plan_id}")
-def home_update(plan_id:str,data:dict=Body(...),user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db)):
+def home_update(plan_id:str,data:dict=Body(...),user=Depends(require_roles("therapist","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     p=db.get(models.HomePlan,plan_id)
     if not p or p.center_id!=center_id_for(user):raise AppError(404,"NOT_FOUND","Plan not found")
     get_child(db,user,p.child_id,True);merged=home_plan_dict(p);merged.update(data);vals=_validate_home(merged)
@@ -205,7 +205,7 @@ def home_update(plan_id:str,data:dict=Body(...),user=Depends(require_roles("ther
         if d:d.structured_content={k:(v.isoformat() if isinstance(v,datetime) else v) for k,v in vals.items()}
     db.commit();return home_plan_dict(p)
 @home_router.post("/{plan_id}/tasks/{task_id}/log")
-def home_log(plan_id:str,task_id:str,note:str=Form("Completed"),log_date:str|None=Form(None),user=Depends(require_roles("parent")),db:Session=Depends(get_db)):
+def home_log(plan_id:str,task_id:str,note:str=Form("Completed"),log_date:str|None=Form(None),user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     p=db.query(models.HomePlan).filter_by(id=plan_id).with_for_update().first()
     if not p:raise AppError(404,"NOT_FOUND","Plan not found")
     c=get_child(db,user,p.child_id)
@@ -221,7 +221,7 @@ def home_log(plan_id:str,task_id:str,note:str=Form("Completed"),log_date:str|Non
         l=models.HomeTaskLog(center_id=c.center_id,home_plan_id=p.id,child_id=c.id,task_id=task_id,logged_by=user.id,status="completed",notes=req_str({"note":note},"note",0,5000),log_date=day);db.add(l);db.flush();db.add(models.Verification(center_id=c.center_id,log_id=l.id,log_type="home",child_id=c.id))
     db.commit();return {"success":True}
 @home_router.delete("/{plan_id}/tasks/{task_id}/log",status_code=204)
-def home_unlog(plan_id:str,task_id:str,log_date:str|None=None,user=Depends(require_roles("parent")),db:Session=Depends(get_db)):
+def home_unlog(plan_id:str,task_id:str,log_date:str|None=None,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     p=db.get(models.HomePlan,plan_id)
     if not p:raise AppError(404,"NOT_FOUND","Plan not found")
     get_child(db,user,p.child_id)
@@ -236,7 +236,7 @@ def home_unlog(plan_id:str,task_id:str,log_date:str|None=None,user=Depends(requi
     db.commit();return None
 
 @home_router.get("/{plan_id}/task-logs")
-def home_task_logs(plan_id:str,user=Depends(get_current_user),db:Session=Depends(get_db),page:Page=Depends()):
+def home_task_logs(plan_id:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     p=db.get(models.HomePlan,plan_id)
     if not p:raise AppError(404,"NOT_FOUND","Plan not found")
     get_child(db,user,p.child_id)
@@ -244,26 +244,26 @@ def home_task_logs(plan_id:str,user=Depends(get_current_user),db:Session=Depends
     return [_progress_log_dict(db,row,"home") for row in rows]
 
 @diet_router.post("")
-def diet_create(data:dict=Body(...),user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db)):
+def diet_create(data:dict=Body(...),user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db,scope="function")):
     c=get_child(db,user,data.get("child_id"),True)
     c=db.query(models.Child).filter_by(id=c.id).with_for_update().first()
     vals=_validate_diet(data); _replace_active(db,models.DietPlan,child_id=c.id)
     p=models.DietPlan(center_id=c.center_id,child_id=c.id,therapist_id=user.id,is_active=True,**vals);db.add(p);db.flush();return commit_result(db,diet_plan_dict(p))
 @diet_router.get("/active")
-def diet_active(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+def diet_active(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     get_child(db,user,childId);p=db.query(models.DietPlan).filter_by(child_id=childId,is_active=True).order_by(models.DietPlan.created_at.desc()).first();
     if not p:raise AppError(404,"NOT_FOUND","No active diet plan")
     return diet_plan_dict(p)
 @diet_router.get("/pending")
-def diet_pending(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+def diet_pending(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     get_child(db,user,childId);d=db.query(models.AiDraft).filter_by(child_id=childId,type="diet_plan",status="pending").order_by(models.AiDraft.created_at.desc()).first();
     if not d:raise AppError(404,"NOT_FOUND","No pending diet-plan draft")
     return ai_draft_dict(d)
 @diet_router.post("/{child_id}/ai-draft")
-def diet_ai(child_id:str,user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db)):return ai_draft_dict(_draft(db,user,get_child(db,user,child_id,True),"diet"))
+def diet_ai(child_id:str,user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db,scope="function")):return ai_draft_dict(_draft(db,user,get_child(db,user,child_id,True),"diet"))
 @diet_router.patch("/drafts/{draft_id}/update")
 @diet_router.patch("/drafts/{draft_id}")
-def diet_draft_update(draft_id:str,data:dict=Body(...),user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db)):
+def diet_draft_update(draft_id:str,data:dict=Body(...),user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db,scope="function")):
     d=db.get(models.AiDraft,draft_id)
     if not d or d.center_id!=center_id_for(user) or d.type!="diet_plan":raise AppError(404,"NOT_FOUND","Draft not found")
     get_child(db,user,d.child_id,True)
@@ -281,12 +281,12 @@ def diet_draft_update(draft_id:str,data:dict=Body(...),user=Depends(require_role
     if d.status=="approved": return diet_plan_dict(plan)
     return ai_draft_dict(d)
 @diet_router.post("/drafts/{draft_id}/approve")
-def diet_approve(draft_id:str,user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db)):
+def diet_approve(draft_id:str,user=Depends(require_roles("therapist","dietician")),db:Session=Depends(get_db,scope="function")):
     d=db.get(models.AiDraft,draft_id)
     if not d or d.center_id!=center_id_for(user) or d.type!="diet_plan":raise AppError(404,"NOT_FOUND","Draft not found")
     return diet_plan_dict(_approve_diet(db,user,d))
 @diet_router.post("/{plan_id}/meals/{meal_id}/log")
-def diet_log(plan_id:str,meal_id:str,data:dict=Body(default={}),user=Depends(require_roles("parent")),db:Session=Depends(get_db)):
+def diet_log(plan_id:str,meal_id:str,data:dict=Body(default={}),user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     p=db.query(models.DietPlan).filter_by(id=plan_id).with_for_update().first()
     if not p:raise AppError(404,"NOT_FOUND","Plan not found")
     c=get_child(db,user,p.child_id)
@@ -303,7 +303,7 @@ def diet_log(plan_id:str,meal_id:str,data:dict=Body(default={}),user=Depends(req
     l=models.MealLog(center_id=c.center_id,diet_plan_id=p.id,child_id=c.id,meal_id=meal_id,logged_by=user.id,status="completed",notes=req_str({"note":data.get("notes") or ""},"note",0,5000),log_date=day);db.add(l);db.flush();db.add(models.Verification(center_id=c.center_id,log_id=l.id,log_type="diet",child_id=c.id));db.commit();return model_dict(l)
 
 @diet_router.get("/{plan_id}/meal-logs")
-def diet_meal_logs(plan_id:str,user=Depends(get_current_user),db:Session=Depends(get_db),page:Page=Depends()):
+def diet_meal_logs(plan_id:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     p=db.get(models.DietPlan,plan_id)
     if not p:raise AppError(404,"NOT_FOUND","Plan not found")
     get_child(db,user,p.child_id)

@@ -34,7 +34,7 @@ def admit(db,cid):
         raise AppError(503,'AI_QUEUE_FULL','Reference processing is busy. Try again after queued documents finish.',retryable=True)
 
 @router.post('',status_code=202)
-def create(data:KnowledgeWrite,user=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
+def create(data:KnowledgeWrite,user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     if not get_settings().jobs_enabled:raise AppError(503,'JOBS_UNAVAILABLE','Background processing is unavailable')
     payload=data.model_dump(mode='json',exclude_unset=True)
     content=payload.get('content') or ''
@@ -51,18 +51,18 @@ def create(data:KnowledgeWrite,user=Depends(require_roles('center_head')),db:Ses
     return view(db.query(models.Job).filter_by(dedupe_key=key).one())
 
 @router.get('')
-def list_(user=Depends(require_roles('center_head')),db:Session=Depends(get_db),page:Page=Depends()):
+def list_(user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     rows=page.rows(db.query(models.Job).filter(models.Job.kind=='knowledge',models.Job.dedupe_key.like('knowledge:'+user.id+':%')).order_by(models.Job.created_at.desc()))
     return [view(row) for row in rows]
 
 @router.get('/{jid}')
-def get(jid:str,user=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
+def get(jid:str,user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     row=db.get(models.Job,jid)
     if not row or row.kind!='knowledge' or not row.dedupe_key.startswith('knowledge:'+user.id+':'):raise AppError(404,'NOT_FOUND','Reference job not found')
     return view(row)
 
 @router.post('/{jid}/retry',status_code=202)
-def retry(jid:str,user=Depends(require_roles('center_head')),db:Session=Depends(get_db)):
+def retry(jid:str,user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     if not get_settings().jobs_enabled:raise AppError(503,'JOBS_UNAVAILABLE','Background processing is unavailable')
     db.query(models.User).filter_by(id=user.id).with_for_update().first()
     admit(db,user.id)

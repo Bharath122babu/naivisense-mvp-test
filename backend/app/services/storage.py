@@ -26,6 +26,13 @@ def _signature_matches(content_type: str, head: bytes) -> bool:
 
 
 async def save_upload(file:UploadFile, *, category:str, allowed:dict[str,str], max_bytes:int|None=None)->tuple[str,str]:
+    # Compatibility for async callers; database and filesystem work belongs
+    # in a worker, including the durable orphan reservation before the write.
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(save_upload_sync,file,category=category,allowed=allowed,max_bytes=max_bytes)
+
+
+def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], max_bytes:int|None=None)->tuple[str,str]:
     if file.content_type not in allowed:
         raise AppError(415,"UNSUPPORTED_MEDIA_TYPE","File type is not allowed")
     limit=max_bytes or settings.upload_max_bytes
@@ -49,7 +56,7 @@ async def save_upload(file:UploadFile, *, category:str, allowed:dict[str,str], m
     try:
         with path.open("wb") as out:
             while True:
-                chunk=await file.read(1024*1024)
+                chunk=file.file.read(1024*1024)
                 if not chunk: break
                 if len(head)<32: head=(head+chunk)[:32]
                 size+=len(chunk)

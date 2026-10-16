@@ -27,15 +27,15 @@ ai_router=APIRouter(prefix="/ai",tags=["ai"],route_class=OperationRoute,dependen
 chat_router=APIRouter(prefix="/chatbot",tags=["chatbot"],dependencies=[Depends(ai_budget)])
 
 @rag_router.post("",status_code=201)
-def rag_add(data:KnowledgeWrite=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db)):
+def rag_add(data:KnowledgeWrite=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     title=req_str(data,"title",1,300);content=req_str(data,"content",10,2_000_000);cat=str(data.get("category","general"));source=data.get("source")
     d=ingest(db,center_id=user.id,uploaded_by=user.id,title=title,content=content,source=source,metadata={"category":cat,"audience":data.get('audience') or 'clinical'},visibility="center");return model_dict(d)
 @rag_router.get("")
-def rag_list(user=Depends(require_roles("center_head","therapist","lead_therapist")),db:Session=Depends(get_db),page:Page=Depends()):
+def rag_list(user=Depends(require_roles("center_head","therapist","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     cid=center_id_for(user);rows=page.rows(db.query(models.KnowledgeDocument).filter((models.KnowledgeDocument.center_id==cid)|(models.KnowledgeDocument.center_id.is_(None))).order_by(models.KnowledgeDocument.created_at.desc()));return [model_dict(x) for x in rows]
 @rag_router.get("/chunks")
-def rag_chunks(category:str|None=None,limit:int=5,q:str|None=None,user=Depends(require_roles("center_head","therapist","lead_therapist","dietician")),db:Session=Depends(get_db)):
+def rag_chunks(category:str|None=None,limit:int=5,q:str|None=None,user=Depends(require_roles("center_head","therapist","lead_therapist","dietician")),db:Session=Depends(get_db,scope="function")):
     query=q or category or "therapy knowledge"; chunks=retrieve(db,center_id=center_id_for(user),query=query,top_k=max(1,min(limit,20))); 
     if category:chunks=[x for x in chunks if (x.get("metadata") or {}).get("category") in {category,"general"}]
     return {"chunks":chunks}
@@ -53,10 +53,10 @@ def _generate_draft(db,user,child_id,kind,task,system,instruction):
     latency=int((time.perf_counter()-started)*1000); d=models.AiDraft(center_id=c.center_id,child_id=c.id,generated_by=user.id,type=kind,status="pending",content=json.dumps(result,ensure_ascii=False),structured_content=result,model_used=client.model,prompt_hash=hashlib.sha256((system+instruction).encode()).hexdigest());db.add(d);db.flush();db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,endpoint=f"/ai/{kind}",model=client.model,input_tokens=int(client.usage.get("promptTokenCount",0)),output_tokens=int(client.usage.get("candidatesTokenCount",0)),latency_ms=latency,redacted_request={"child_id":c.id,"task":task},response_summary="Structured draft generated; clinical content omitted from telemetry"));commit_result(db,ai_draft_dict(d));return d
 
 @ai_router.post("/plan")
-def legacy_plan(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db)):
+def legacy_plan(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
     return ai_draft_dict(_generate_draft(db,user,data.get("child_id"),"therapy_plan","therapy plan","You assist licensed pediatric therapists. Do not diagnose or prescribe. Output JSON only.","Create a therapist-reviewable therapy plan with goals, interventions, safety notes and measurable review criteria."))
 @ai_router.post("/plan/{draft_id}/approve")
-def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db)):
+def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     d=db.get(models.AiDraft,draft_id)
     if not d or d.center_id!=center_id_for(user):raise AppError(404,"NOT_FOUND","Draft not found")
     get_child(db,user,d.child_id,True)
@@ -65,7 +65,7 @@ def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_h
     validate_draft(d.type,d.structured_content)
     d.status="approved";d.approved_by=user.id;d.approved_at=datetime.now(timezone.utc);db.commit();return ai_draft_dict(d)
 @ai_router.post("/insights")
-def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db)):
+def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     c,ctx,k=_child_prompt(db,user,data.get("child_id"),"therapy progress insights");return validate_draft("insights",GeminiClient().generate_json("You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\n"+draft_instruction("insights")))
 
 GENS={
@@ -78,19 +78,19 @@ GENS={
 for _path,(_kind,_task,_inst,_roles) in GENS.items():
     def _factory(path=_path,kind=_kind,task=_task,inst=_inst,roles=_roles):
         @ai_router.post(f"/{path}")
-        def endpoint(data:dict=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db)):
+        def endpoint(data:dict=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
             if user.role not in roles:raise AppError(403,"FORBIDDEN","Insufficient permissions")
             return ai_draft_dict(_generate_draft(db,user,data.get("child_id"),kind,task,"You are a clinical support assistant. Use only supplied context/knowledge, state uncertainty, never diagnose or prescribe, and output valid JSON only.",inst))
         return endpoint
     _factory()
 
 @ai_router.get("/drafts")
-def drafts(child_id:str|None=None,user=Depends(require_roles("therapist","center_head","dietician","lead_therapist")),db:Session=Depends(get_db),page:Page=Depends()):
+def drafts(child_id:str|None=None,user=Depends(require_roles("therapist","center_head","dietician","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.AiDraft).filter_by(center_id=center_id_for(user)).filter(child_scope(db,user,models.AiDraft.child_id));
     if child_id:get_child(db,user,child_id);q=q.filter_by(child_id=child_id)
     return [ai_draft_dict(x) for x in page.rows(q.order_by(models.AiDraft.created_at.desc()))]
 @ai_router.patch("/drafts/{i}/approve")
-def draft_approve(i:str,user=Depends(require_roles("therapist","center_head","dietician","lead_therapist")),db:Session=Depends(get_db)):
+def draft_approve(i:str,user=Depends(require_roles("therapist","center_head","dietician","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     d=db.get(models.AiDraft,i)
     if not d or d.center_id!=center_id_for(user):raise AppError(404,"NOT_FOUND","Draft not found")
     get_child(db,user,d.child_id,True)
@@ -108,12 +108,12 @@ def _thread(db,user,i):
         if child.parent_id!=t.parent_id:raise AppError(404,'NOT_FOUND','Thread no longer belongs to this family')
     return t
 @chat_router.get("")
-def threads(user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db),page:Page=Depends()):
+def threads(user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.ChatThread).filter_by(center_id=center_id_for(user));
     if user.role=="parent":q=q.filter_by(parent_id=user.id).filter(child_scope(db,user,models.ChatThread.child_id))
     return [model_dict(x) for x in page.rows(q.order_by(models.ChatThread.created_at.desc()))]
 @chat_router.post("/thread")
-def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db)):
+def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     parent_id=user.id if user.role=="parent" else data.get("parent_id")
     if not parent_id:raise AppError(422,"VALIDATION_ERROR","parent_id is required")
@@ -124,10 +124,10 @@ def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles("par
         t=models.ChatThread(center_id=center_id_for(user),parent_id=parent_id,child_id=child.id,title=str(data.get('title') or child.name+' support')[:200]);db.add(t);db.commit()
     return {**model_dict(t),'child_name':child.name}
 @chat_router.get("/thread/{i}/messages")
-def history(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db),page:Page=Depends()):
+def history(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     _thread(db,user,i);return [model_dict(x) for x in page.rows(db.query(models.ChatMessage).filter_by(thread_id=i).order_by(models.ChatMessage.created_at))]
 @chat_router.post("/thread/{i}/messages")
-def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db)):
+def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     t=_thread(db,user,i)
     if not t.is_active:raise AppError(409,'THREAD_CLOSED','This chat is closed')
@@ -143,7 +143,7 @@ def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles("pa
     a=models.ChatMessage(thread_id=t.id,role='assistant',content=reply);db.add(a);db.commit()
     return {**model_dict(a),**metadata}
 @chat_router.patch("/thread/{i}/close")
-def close(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db)):
+def close(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function")):
     t=_thread(db,user,i);t.is_active=False;db.commit();return model_dict(t)
 
 
@@ -215,7 +215,7 @@ def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='te
 
 
 @ai_router.get('/children/resolve')
-def clinical_child_by_name(name:str,user=Depends(require_roles('center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db)):
+def clinical_child_by_name(name:str,user=Depends(require_roles('center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
     if not name.strip() or len(name)>120:raise AppError(422,'VALIDATION_ERROR','Enter a child name')
     child=resolve_chat_child(db,user,child_name=name)
     return {'child_id':child.id,'child_name':child.name}
@@ -236,7 +236,7 @@ def _clinical_message_child(db,user,data):
 
 
 @ai_router.post('/chat')
-def clinical_chat(data:ClinicalChatWrite,user=Depends(require_roles('center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db)):
+def clinical_chat(data:ClinicalChatWrite,user=Depends(require_roles('center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
     child=_clinical_message_child(db,user,data)
     same_child=(data.child_id==child.id) if data.child_id else bool(data.child_name and data.child_name.casefold()==child.name.casefold())
     recent=[turn.model_dump() for turn in data.history] if same_child else []

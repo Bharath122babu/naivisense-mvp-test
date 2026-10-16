@@ -73,7 +73,7 @@ def session_notes(s,user):
         return {k:v for k,v in (s.notes or {}).items() if k in PARENT_NOTE_FIELDS} or None
     return s.notes or None
 
-def session_dict(s:models.Session,user=None) -> dict:
+def session_dict(s:models.Session,user=None,*,names=None) -> dict:
     d=model_dict(s); n=session_notes(s,user) or {}
     d['notes']=n or None
     if user is not None and user.role=='parent':
@@ -82,11 +82,21 @@ def session_dict(s:models.Session,user=None) -> dict:
         if k in n and k!='notes': d[k]=n[k]
     from sqlalchemy.orm import object_session
     db=object_session(s)
-    if db:
+    if names is not None:
+        d['child_name']=names[0].get(s.child_id);d['therapist_name']=names[1].get(s.therapist_id)
+    elif db:
         child=db.get(models.Child,s.child_id);therapist=db.get(models.User,s.therapist_id)
         d['child_name']=child.name if child else None;d['therapist_name']=therapist.name if therapist else None
     d["meetingLink"]=s.meeting_link
     return d
+
+
+def sessions_dict(db,sessions,user=None):
+    """Resolve display names once per page, preserving role-filtered notes."""
+    if not sessions:return []
+    children=dict(db.query(models.Child.id,models.Child.name).filter(models.Child.id.in_({s.child_id for s in sessions})).all())
+    therapists=dict(db.query(models.User.id,models.User.name).filter(models.User.id.in_({s.therapist_id for s in sessions})).all())
+    return [session_dict(s,user,names=(children,therapists)) for s in sessions]
 
 def assessment_dict(a:models.Assessment)->dict:
     d=model_dict(a)
