@@ -71,8 +71,11 @@ be provisioned before enabling the backend. Readiness probes are cached for
 storage error; it never silently changes to local-only uploads. Rollback tooling
 refuses an image that cannot read the active private media backend.
 
-Media activation and actual live upload/cache-loss/access/delete checks must
-complete before recording the media gate as deployed. Hobby quotas remain
+Private Blob media was activated on the public VM after all 17 account checks,
+nine parent scopes and 18 cross-child denials passed. An actual endpoint upload,
+private provider read-back, anonymous and other-parent denial, cache-loss
+rehydration, HTTP 206 playback and cloud/cache deletion passed. The temporary
+probe video was removed. Hobby quotas remain
 finite; the provider pauses storage at its free limits rather than billing
 overages. See [Vercel Blob limits](https://vercel.com/docs/vercel-blob/usage-and-pricing).
 
@@ -115,20 +118,47 @@ Redis as deployed until authenticated TCP, pub/sub and application readiness
 checks succeed against the provisioned resource.
 
 The current application host is still a sleeping Vercel sandbox. Moving its data
-to PostgreSQL protects database state independently of the app VM; it does not
-make the app always available or provide durable media. Native Vercel Functions
+to PostgreSQL and private Blob protects clinical records and media independently
+of the app VM; it does not make the app always available. Native Vercel Functions
 need a separate upload/background-delivery compatibility review before cutover.
 Existing video uploads must not be reduced to a smaller limit without a working
 replacement upload flow.
 
 ## Follow-up tickets and acceptance
 
+### Managed recovery workflow
+
+`managed-backup.yml` runs daily at 20:30 UTC (02:00 IST) and supports manual runs.
+It uses a separate read-only PostgreSQL login, an exported repeatable-read
+snapshot and PostgreSQL 18 `pg_dump`. The dump, referenced private media and
+field-encryption recovery key are encrypted with a separate AES-256-GCM key.
+The backup key and read-only database credentials are CI secrets; they are not
+installed on the application VM. The source connection verifies the provider's
+certificate and hostname.
+
+Before publication, a newly created isolated PostgreSQL 18 container must restore
+the dump and match every table's row count and content hash against that frozen
+snapshot. Every referenced media object's recovered length and checksum must
+match too. The drill never starts restored application or email workers, accepts
+no restore destination URL and removes only the container it just created.
+No successful receipt is written if cleanup fails. Only encrypted components,
+the authenticated manifest and a non-sensitive restore receipt become a private
+GitHub artifact; no plaintext data or environment files are uploaded.
+
+This free test backup destination has a 128 MiB bundle cap and two-day artifact
+retention. A larger bundle fails before publication rather than silently omitting
+media. GitHub artifact quotas and scheduled-job delays still apply. These limits
+are suitable for the current small test dataset, not a production retention
+policy. Check the actual workflow receipt before calling this gate deployed.
+GitHub workflow failure notifications depend on the owner's notification
+settings; delivery to a real on-call recipient is not yet accepted.
+
 | Ticket | Required result | Dependency/status |
 | --- | --- | --- |
 | DATA-1 | Live app uses restricted managed PostgreSQL; data and accounts verified after restart | Deployed; public 17-account checks passed after snapshot/resume |
 | DATA-2 | Free Redis TLS + pub/sub + scoped socket delivery verified | Actual provider consent pending |
 | MAIL-1 | Received real recovery email and one-use reset succeeds | Verified SMTP sender unavailable; Resend requires an owned domain |
-| MEDIA-1 | Media survives app-host replacement; authenticated access and range playback preserved | Private store and provider probe passed; application activation pending |
+| MEDIA-1 | Media survives app-host replacement; authenticated access and range playback preserved | Deployed; actual upload/cache-loss/range/access/delete checks passed |
 | OPS-1 | Encrypted off-host backup, fresh restore, delivered outage/recovery alerts and rehearsed rollback | Tooling exists; live destination/receiver deployment pending |
 | CAL-1 | Final callback and real consent/create/update/delete verified | Owner will supply provider access separately |
 | PHONE-1 | Actual APK walkthrough, including Wi-Fi loss/reconnection | Owner will perform physical acceptance |

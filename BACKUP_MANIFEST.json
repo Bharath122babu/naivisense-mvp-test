@@ -6907,8 +6907,8 @@
     {
       "source": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
       "stored": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
-      "bytes": 9421,
-      "sha256": "37894a035f12dc4f3181b9cd8c97d03fc2011c4f7dea6236c7066fe6fd501f6e"
+      "bytes": 11318,
+      "sha256": "0de08fe258bbc76091c6a0251951b37a7edf9e0f87141e4c0c3af57d46e99aff"
     },
     {
       "source": "backend/app/services/blob_storage.py",
@@ -6921,6 +6921,24 @@
       "stored": "backend/tests/test_private_blob_media.py",
       "bytes": 5587,
       "sha256": "7332ed56b07cbac59f1f7a6f2a3a961c29bca83853cbf12041de5c96a50f80a8"
+    },
+    {
+      "source": "tools/managed_backup.py",
+      "stored": "tools/managed_backup.py",
+      "bytes": 10988,
+      "sha256": "f5ff542f3c55989844fa3f87a9e16e0784206b60abf9b076fecf511c47425893"
+    },
+    {
+      "source": "backend/tests/test_managed_backup.py",
+      "stored": "backend/tests/test_managed_backup.py",
+      "bytes": 2158,
+      "sha256": "d019ee3ac4bc62c162149a1f1b3672f9751738b02f014ebc4f78519c86e7bd87"
+    },
+    {
+      "source": ".github/workflows/managed-backup.yml",
+      "stored": ".github/workflows/managed-backup.yml",
+      "bytes": 1740,
+      "sha256": "03fc55908805616bbd3ba27c583f9b518d304c4e08750721d66719c6d465af8b"
     }
   ]
 }
