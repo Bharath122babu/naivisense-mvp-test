@@ -15,7 +15,7 @@ def test_incident_opens_once_and_closes_only_after_verified_recovery():
         if method=='GET':return [i for i in issues if i.get('state')!='closed']
         if method=='POST' and path.endswith('/issues'):
             issue={**payload,'number':7,'html_url':'https://github.com/owner/app/issues/7'};issues.append(issue);return issue
-        if method=='PATCH':issues[0].update(payload)
+        if method=='PATCH':issues[0].update(payload);return issues[0]
         return {}
     first=alerts.notify('owner/app','123',False,send=send)
     second=alerts.notify('owner/app','124',False,send=send)
@@ -37,3 +37,16 @@ def test_rehearsal_does_not_close_real_incidents():
     def send(method,path,payload=None):calls.append(method);return [real]
     result=alerts.notify('owner/app','123',True,rehearsal=True,send=send)
     assert result['closed']==0 and calls==['GET']
+
+
+def test_rehearsal_handles_eventually_consistent_issue_listing():
+    issue={'title':alerts.TITLE+' (rehearsal)','number':7,'state':'open','html_url':'https://github.com/owner/app/issues/7'}
+    calls=[]
+    def send(method,path,payload=None):
+        calls.append((method,path))
+        if method=='GET' and '?' in path:return []
+        if method=='GET':return issue
+        if method=='PATCH':issue.update(payload);return issue
+        return {}
+    result=alerts.notify('owner/app','125',True,rehearsal=True,incident_number=7,send=send)
+    assert result['state']=='recovered' and issue['state']=='closed'

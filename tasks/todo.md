@@ -102,7 +102,14 @@ No production acceptance claimed; no purchases authorized or made.
 - [x] Rehearse SQLite snapshot copy: 45 tables / 7,347 rows; verify all 17 API logins and parent scope.
 - [x] Configure and verify restricted runtime role; fix managed-owner privilege compatibility.
 - [x] Add fail-closed database profile, cloud URL normalization and SMTP certificate verification.
-- [ ] Activate and verify managed data on the public app (in progress); Redis consent remains pending.
-- [ ] Verify real email/media/off-host operations; owner supplies Calendar access and performs physical-phone acceptance.
+- [x] Activate restricted managed PostgreSQL on the public app; rotate JWT/OAuth-state signing and disable SQLite fallback.
+- [x] Activate private Blob media; verify actual upload/cache-loss/range/access/delete behaviour.
+- [x] Save/resume the updated VM; recheck all 17 public accounts, nine parent scopes and 18 cross-child denials.
+- [x] Prepare separate read-only backup credentials and an encrypted scheduled backup/isolated PostgreSQL 18 restore workflow.
+- [x] Pass actual managed backup and isolated restore: 46 tables / 7,637 rows plus a real temporary uploaded object; authenticate the downloaded encrypted artifact and remove the fixture.
+- [x] Verify private GitHub backup-incident opening/recovery closure; fix eventually consistent issue lookup.
+- [x] Prevent cloud config loss from reopening old SQLite or falling back to local-only media; verify the deployed launcher after snapshot/resume.
+- [ ] Complete actual Upstash consent; verify Redis TLS/pubsub/readiness (saved browser origin policy blocks sign-in).
+- [ ] Verify real email, on-call alert delivery, always-available app hosting and deployed rollback; owner supplies Calendar access and performs physical-phone acceptance.
 
 Evidence and explicit service dependencies: `docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md`.

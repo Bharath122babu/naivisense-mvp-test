@@ -9,6 +9,11 @@ import subprocess
 import time
 import urllib.request
 
+if __package__:
+    from .cloud_profile import require_private_data_profile
+else:
+    from cloud_profile import require_private_data_profile
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / 'private-data'
 ORIGIN = 'https://sb-7ocbi5at5sdk.vercel.run'
@@ -23,6 +28,9 @@ def healthy() -> bool:
 
 
 def main() -> None:
+    # Validate before creating state or accepting an already running old process.
+    # Losing .env must never reactivate the preserved pre-cutover SQLite backup.
+    require_private_data_profile(DATA / '.env')
     DATA.mkdir(exist_ok=True)
     with (DATA / 'startup.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

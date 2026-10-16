@@ -104,6 +104,13 @@ than create a new empty local database. Provider `postgresql://` / `postgres://`
 URLs select the installed psycopg 3 driver. Connection attempts are bounded and
 SQL parameter logging is disabled.
 
+The cloud launcher also validates its private configuration before starting or
+accepting a running API. A missing `.env`, a SQLite URL, disabled PostgreSQL
+requirement or missing private-media credentials now stops startup. Losing the
+configuration must never reopen the preserved old SQLite backup or accept
+local-only uploads. The deployed guard passed a real snapshot/resume readiness
+check; negative configuration cases are covered separately.
+
 The full managed-test template is `deploy/managed-test.env.example`. Preserve the
 existing field-encryption key for copied ciphertext. Independent production keys
 remain private and separate; changing that key requires verified re-encryption.
@@ -149,9 +156,31 @@ This free test backup destination has a 128 MiB bundle cap and two-day artifact
 retention. A larger bundle fails before publication rather than silently omitting
 media. GitHub artifact quotas and scheduled-job delays still apply. These limits
 are suitable for the current small test dataset, not a production retention
-policy. Check the actual workflow receipt before calling this gate deployed.
-GitHub workflow failure notifications depend on the owner's notification
-settings; delivery to a real on-call recipient is not yet accepted.
+policy.
+
+Actual [managed recovery run](https://github.com/Bharath122babu/naivisense-mvp-test/actions/runs/38973177275)
+passed: 46 tables / 7,637 rows and one real temporary uploaded object restored,
+with every table fingerprint and media checksum matching its source snapshot.
+The artifact was downloaded separately and authenticated with the protected
+recovery key. The fixture was subsequently removed; its cleanup job and actual
+cloud-object deletion passed. Business counts remain 17 users, 10 children,
+301 sessions and 30 assessments. Extra backup rows include audit/auth/job state.
+
+The backup's separate role needs SELECT on tables and sequences, without INSERT,
+schema creation or sequence USAGE. The first real export exposed the missing
+sequence read permission; the first restore exposed an existing `public` schema.
+Both were corrected and the failed runs remain visible. The restore now skips
+only the archive's CREATE SCHEMA entry; all data, constraints, indexes and
+sequence state remain selected. Upstream PostgreSQL diagnostics are encrypted,
+not printed to shared logs.
+
+Backup failures now open one incident in the owner's private repository and a
+verified recovery comments/closes it. A real [rehearsal incident](https://github.com/Bharath122babu/naivisense-mvp-test/issues/1)
+was opened and closed. The rehearsal exposed eventual consistency in issue
+listing; recovery now looks up the known incident directly and verifies closure.
+This proves delivery to GitHub, not receipt by a human or email/pager delivery.
+Continuous application monitoring and an acknowledged on-call route remain
+pending.
 
 | Ticket | Required result | Dependency/status |
 | --- | --- | --- |
@@ -159,7 +188,7 @@ settings; delivery to a real on-call recipient is not yet accepted.
 | DATA-2 | Free Redis TLS + pub/sub + scoped socket delivery verified | Actual provider consent pending |
 | MAIL-1 | Received real recovery email and one-use reset succeeds | Verified SMTP sender unavailable; Resend requires an owned domain |
 | MEDIA-1 | Media survives app-host replacement; authenticated access and range playback preserved | Deployed; actual upload/cache-loss/range/access/delete checks passed |
-| OPS-1 | Encrypted off-host backup, fresh restore, delivered outage/recovery alerts and rehearsed rollback | Tooling exists; live destination/receiver deployment pending |
+| OPS-1 | Encrypted off-host backup, fresh restore, delivered outage/recovery alerts and rehearsed rollback | Daily managed backup/actual restore and GitHub backup-alert rehearsal passed; continuous app monitoring/on-call receipt and post-promotion rollback remain pending |
 | CAL-1 | Final callback and real consent/create/update/delete verified | Owner will supply provider access separately |
 | PHONE-1 | Actual APK walkthrough, including Wi-Fi loss/reconnection | Owner will perform physical acceptance |
 | SEC-1 | Rotate exposed provider credentials; final production origin/OAuth/signing configured | Production signing prepared; provider access/final deployment pending |

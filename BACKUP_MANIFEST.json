@@ -547,8 +547,8 @@
     {
       "source": "backend/scripts/ensure_cloud_demo.py",
       "stored": "backend/scripts/ensure_cloud_demo.py",
-      "bytes": 1814,
-      "sha256": "3f404b128522002f8892d4f4077ab0f5d80c53dd08d7cc9f0c7031aca9473883"
+      "bytes": 2167,
+      "sha256": "793f93669c27a239ae56f37f176528a6fba6dd78cc3d116a92db30d36e246a1f"
     },
     {
       "source": "backend/scripts/import_sdg.py",
@@ -6685,8 +6685,8 @@
     {
       "source": "tasks/todo.md",
       "stored": "tasks/todo.md",
-      "bytes": 10311,
-      "sha256": "7fb4c712de55659aede8eca05a55a9717baf59ab599a51caec62b7191ead7317"
+      "bytes": 11291,
+      "sha256": "4397b99beba3407331c0d7281b8cb8510136e9203c16166dd0a0b19416a48b02"
     },
     {
       "source": "tasks/upgrade_2026-10-13.md",
@@ -6865,8 +6865,8 @@
     {
       "source": "docs/PRODUCTION_VERIFICATION_2026-10-17.md",
       "stored": "docs/PRODUCTION_VERIFICATION_2026-10-17.md",
-      "bytes": 6462,
-      "sha256": "ad56256a7d8b0ce21173aeba311a6a770c78a5b0a1dcd72fb663b2626d8a5762"
+      "bytes": 8478,
+      "sha256": "c3b7a33f3be7d74e1f43e808dba27b02a4df3073a657edeb87820f8edd399480"
     },
     {
       "source": "backend/tests/test_database_copy.py",
@@ -6907,8 +6907,8 @@
     {
       "source": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
       "stored": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
-      "bytes": 11318,
-      "sha256": "0de08fe258bbc76091c6a0251951b37a7edf9e0f87141e4c0c3af57d46e99aff"
+      "bytes": 13269,
+      "sha256": "0921e823e21b47a202d644df41e79b447924fb825de48539b95e1582932571e0"
     },
     {
       "source": "backend/app/services/blob_storage.py",
@@ -6943,14 +6943,26 @@
     {
       "source": "tools/notify_managed_backup.py",
       "stored": "tools/notify_managed_backup.py",
-      "bytes": 3156,
-      "sha256": "7ba60d2df3bb31dc74b84bf0aeb1be8235563fbdcf6b97c7fbe0abc179cc18c4"
+      "bytes": 3997,
+      "sha256": "9adb01361a90c5cc51a3280a6d72c033b47b25f096cf5934b085ecde8217fc99"
     },
     {
       "source": "backend/tests/test_managed_backup_alerts.py",
       "stored": "backend/tests/test_managed_backup_alerts.py",
-      "bytes": 1923,
-      "sha256": "ade77327523614786edae345ede57ee46437a026a75a4d10a8ea30bddd55a229"
+      "bytes": 2552,
+      "sha256": "0edf3b317c8704e5f2b4f58d0c54e4ab53862189e420427950de26cc50a3b24a"
+    },
+    {
+      "source": "backend/tests/test_cloud_profile.py",
+      "stored": "backend/tests/test_cloud_profile.py",
+      "bytes": 1335,
+      "sha256": "e2f18873e94a7625a0fb62f88df0038957d29e13a81061f12fa10db12166d290"
+    },
+    {
+      "source": "backend/scripts/cloud_profile.py",
+      "stored": "backend/scripts/cloud_profile.py",
+      "bytes": 940,
+      "sha256": "6b49cb22d689504c4fcc16e7bd29c64f88cc12d7d2cf5b131961a01d489faa1c"
     }
   ]
 }
