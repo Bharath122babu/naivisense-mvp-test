@@ -30,6 +30,13 @@ from backup_restore import (FILES,backup_key,encrypt_stream,decrypt_stream,
 IMAGE='pgvector/pgvector:pg18'
 LIMIT=128*1024*1024
 MEDIA=re.compile(r'/api/v1/media/(videos|photos|documents|evidence)/([a-f0-9]{32}\.(?:mp4|mov|webm|pdf|jpg|png))')
+PHASE='initialization'
+
+
+def phase(value):
+    global PHASE
+    PHASE=value
+    print('Managed recovery phase: '+value,flush=True)
 
 
 def docker(args):
@@ -87,6 +94,7 @@ def write_media(target,references):
 
 
 def create(output,key):
+    phase('source_configuration')
     output=Path(output);output.mkdir(parents=True,mode=0o700,exist_ok=False)
     backup_id=secrets.token_hex(16);field=os.environ['FIELD_ENCRYPTION_KEY']
     if len(field)<32 or field==key.hex():raise ValueError('Separate field and backup encryption keys are required')
@@ -105,11 +113,14 @@ def create(output,key):
         with psycopg.connect(url,sslmode='verify-full',sslrootcert=certifi.where(),connect_timeout=15) as db:
             db.execute('set transaction isolation level repeatable read read only');db.execute("set local timezone='UTC'")
             snapshot=db.execute('select pg_export_snapshot()').fetchone()[0]
+            phase('source_inventory')
             tables,references=inventory(db)
+            phase('postgres_dump')
             _export(['docker','run','--rm','--env-file',str(env),'--mount','type=bind,src='+str(temporary)+',dst=/backup,readonly',IMAGE,
                 'pg_dump','--format=custom','--no-owner','--no-acl','--schema=public','--snapshot='+snapshot],
                 output/FILES[0],key,(backup_id+FILES[0]).encode())
             with tempfile.TemporaryFile() as content:
+                phase('private_media_export')
                 media=write_media(content,references);content.seek(0)
                 with (output/FILES[1]).open('xb') as target:encrypt_stream(content,target,key,(backup_id+FILES[1]).encode())
             metadata={'field_encryption_key':field,'database_inventory':tables,'media_inventory':media,'source_postgres_major':db.info.server_version//10000}
@@ -118,7 +129,7 @@ def create(output,key):
     if sum((output/name).stat().st_size for name in FILES)>LIMIT:raise ValueError('Encrypted bundle exceeds its free artifact allowance')
     manifest={'version':1,'backup_id':backup_id,'created_at':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),'files':{name:digest(output/name) for name in FILES}}
     manifest['authentication']=manifest_mac(manifest,key);(output/'manifest.json').write_text(json.dumps(manifest,indent=2))
-    verify_bundle(output,key)
+    phase('encrypted_bundle_authentication');verify_bundle(output,key)
     return output
 
 
@@ -135,10 +146,12 @@ def verify_media(source,expected):
 
 
 def restore_test(path,key):
+    phase('isolated_restore_configuration')
     path=Path(path);manifest,metadata=verify_bundle(path,key)
     if metadata.get('source_postgres_major')!=18:raise ValueError('Review the restore image for this PostgreSQL version')
     name='naivisense-managed-restore-test-'+secrets.token_hex(8);password=secrets.token_hex(32);owned=False
     try:
+        phase('isolated_container_start')
         # Only a container just created by this invocation may ever be restored or removed.
         container=docker(['run','-d','--name',name,'--label','naivisense.restore-test=true','-e','POSTGRES_PASSWORD='+password,
             '-e','POSTGRES_DB=restore_test','-p','127.0.0.1::5432',IMAGE]);owned=True
@@ -152,8 +165,10 @@ def restore_test(path,key):
                 break
             except psycopg.OperationalError:time.sleep(1)
         else:raise RuntimeError('Isolated restore database did not become ready')
+        phase('postgres_restore')
         _import(['docker','exec','-i',container,'pg_restore','-U','postgres','-d','restore_test','--no-owner','--no-acl','--exit-on-error'],
             path/FILES[0],key,(manifest['backup_id']+FILES[0]).encode())
+        phase('restored_content_comparison')
         with psycopg.connect(host='127.0.0.1',port=int(port),dbname='restore_test',user='postgres',password=password,connect_timeout=5) as db:
             db.execute("set local timezone='UTC'");actual,_=inventory(db)
         if actual!=metadata['database_inventory']:raise ValueError('Restored PostgreSQL rows differ from the frozen source snapshot')
@@ -175,6 +190,6 @@ def main():
 
 if __name__=='__main__':
     try:main()
-    except Exception:
-        print('Managed backup/restore failed; no verified recovery artifact should be published. Check private credentials, provider quota, snapshot and isolated Docker health.',file=sys.stderr)
+    except Exception as error:
+        print('Managed backup/restore failed in '+PHASE+' ('+type(error).__name__+'). No verified recovery artifact was published.',file=sys.stderr)
         raise SystemExit(1)

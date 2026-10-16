@@ -6925,8 +6925,8 @@
     {
       "source": "tools/managed_backup.py",
       "stored": "tools/managed_backup.py",
-      "bytes": 10988,
-      "sha256": "f5ff542f3c55989844fa3f87a9e16e0784206b60abf9b076fecf511c47425893"
+      "bytes": 11441,
+      "sha256": "90ab0ab635d8f70d881b352875f33b358aa65a7238bd7c61ff85c8fb11c08fe5"
     },
     {
       "source": "backend/tests/test_managed_backup.py",
