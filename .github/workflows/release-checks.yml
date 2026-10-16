@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        postgres: [pg16, pg17]
+        postgres: [pg16, pg17, pg18]
     services:
       postgres:
         image: pgvector/pgvector:${{ matrix.postgres }}

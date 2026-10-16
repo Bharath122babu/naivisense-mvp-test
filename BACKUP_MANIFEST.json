@@ -25,8 +25,8 @@
     {
       "source": ".github/workflows/release-checks.yml",
       "stored": ".github/workflows/release-checks.yml",
-      "bytes": 11057,
-      "sha256": "fa50550e2211fa8835d720556ce7011e3f19437f9313a14dbb5a9c568f55e828"
+      "bytes": 11063,
+      "sha256": "0032cb65ee08567df7f6f91c350ae010b2d0ee314ec85840feade53e8681498a"
     },
     {
       "source": ".gitignore",
@@ -169,8 +169,8 @@
     {
       "source": "backend/app/config.py",
       "stored": "backend/app/config.py",
-      "bytes": 10796,
-      "sha256": "a480aff594b4332ce546a83d948523611e325beeb6786f8d97156eb349e2db91"
+      "bytes": 11837,
+      "sha256": "c3c2e08cee6b3c402e067b46d257ecc75b73045572411cc36affab903f24b1a5"
     },
     {
       "source": "backend/app/contracts.py",
@@ -181,8 +181,8 @@
     {
       "source": "backend/app/db.py",
       "stored": "backend/app/db.py",
-      "bytes": 841,
-      "sha256": "eaa27345d8bdd7cbf5cbab7e83838de44efc337ee51dd25dc1a71c8458906505"
+      "bytes": 923,
+      "sha256": "f80b6da1ddc89cf276ea9c818ff72127f873cfc0b2b06d553b843e2346a5a124"
     },
     {
       "source": "backend/app/errors.py",
@@ -415,8 +415,8 @@
     {
       "source": "backend/app/services/mail.py",
       "stored": "backend/app/services/mail.py",
-      "bytes": 2538,
-      "sha256": "e93b3ac1fd958153a0fe1b775f79fb09da1558b65f9c24692dbf8d68f3ea0493"
+      "bytes": 2696,
+      "sha256": "a4e706197e612a537f689529b715d2e52a736ee68a99b814bd67d66302d33311"
     },
     {
       "source": "backend/app/services/media_links.py",
@@ -571,8 +571,8 @@
     {
       "source": "backend/scripts/migrate_production.py",
       "stored": "backend/scripts/migrate_production.py",
-      "bytes": 2151,
-      "sha256": "9405fd0da85b96c600611e5e71f1303c75e05eeaf345560874c629cf2833113a"
+      "bytes": 3171,
+      "sha256": "0bf9ae65d8c54508a03865fb3c6abafde8010a58b0f7f41e2fe990e45849dc14"
     },
     {
       "source": "backend/scripts/prune_audit.py",
@@ -595,8 +595,8 @@
     {
       "source": "backend/scripts/serve_team_test.py",
       "stored": "backend/scripts/serve_team_test.py",
-      "bytes": 5934,
-      "sha256": "93b1b0250fc1b9d4f6edf79c30a0a5f1c5a219d611ae099c48317e86dc4d2837"
+      "bytes": 5994,
+      "sha256": "c4300fbc88c889fb800a783f80c14733690ea18b4ed5d2ac28f7c380fe194d63"
     },
     {
       "source": "backend/tests/conftest.py",
@@ -6685,8 +6685,8 @@
     {
       "source": "tasks/todo.md",
       "stored": "tasks/todo.md",
-      "bytes": 9538,
-      "sha256": "2657b064da86ef8f66e5a8b976060b1c8cb3cd1126e5758f1770d9c19f5303c3"
+      "bytes": 10311,
+      "sha256": "7fb4c712de55659aede8eca05a55a9717baf59ab599a51caec62b7191ead7317"
     },
     {
       "source": "tasks/upgrade_2026-10-13.md",
@@ -6867,6 +6867,48 @@
       "stored": "docs/PRODUCTION_VERIFICATION_2026-10-17.md",
       "bytes": 6462,
       "sha256": "ad56256a7d8b0ce21173aeba311a6a770c78a5b0a1dcd72fb663b2626d8a5762"
+    },
+    {
+      "source": "backend/tests/test_database_copy.py",
+      "stored": "backend/tests/test_database_copy.py",
+      "bytes": 6368,
+      "sha256": "5245891417835f611a6496a73e1743dce65392001070058003d5d1ede2253c80"
+    },
+    {
+      "source": "backend/tests/test_managed_database_settings.py",
+      "stored": "backend/tests/test_managed_database_settings.py",
+      "bytes": 2279,
+      "sha256": "7a8b7096d5ba5f42f3818b062f4a01dbacaf44ac6ceb9827536ec45d952235ec"
+    },
+    {
+      "source": "backend/tests/test_managed_database_role.py",
+      "stored": "backend/tests/test_managed_database_role.py",
+      "bytes": 2229,
+      "sha256": "f99b40fc4e8556e54b1f22dc183d8e3d7ac305e6fb5d25d4d480a03a0f791b74"
+    },
+    {
+      "source": "backend/tests/test_mail_transport.py",
+      "stored": "backend/tests/test_mail_transport.py",
+      "bytes": 2546,
+      "sha256": "a0448243b3a2084005385637758b7154474114735068edda6df9b0c7cf08640b"
+    },
+    {
+      "source": "tools/migrate_sqlite_to_postgres.py",
+      "stored": "tools/migrate_sqlite_to_postgres.py",
+      "bytes": 8290,
+      "sha256": "ad9d55cdd067f8466d148112b0709c5df406a57d17f0098cad1904810616324d"
+    },
+    {
+      "source": "deploy/managed-test.env.example",
+      "stored": "deploy/managed-test.env.example",
+      "bytes": 1304,
+      "sha256": "6c6755cd28cbfcf50ec3f0b95179b22864746010209dfe9bff408f2205bc68ad"
+    },
+    {
+      "source": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
+      "stored": "docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md",
+      "bytes": 6233,
+      "sha256": "3d8e28c5f103c37b2da3c6f19bc080b4db330b3eb37c1bcd3afde1cf2e3a4ca8"
     }
   ]
 }

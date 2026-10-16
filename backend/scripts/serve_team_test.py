@@ -35,9 +35,11 @@ def prepare(origin: str, data_dir: Path) -> None:
         'UPLOAD_DIR': str(data_dir / 'uploads'), 'LOG_DIR': str(data_dir / 'logs'),
     })
     os.environ.setdefault('DATABASE_URL', 'sqlite:///' + (data_dir / 'team-test.db').as_posix())
-    if os.environ['DATABASE_URL'].startswith('postgresql://'):
-        # Render supplies this alias; the locked runtime includes psycopg 3.
-        os.environ['DATABASE_URL'] = 'postgresql+psycopg://' + os.environ['DATABASE_URL'][len('postgresql://'):]
+    for prefix in ('postgresql://', 'postgres://'):
+        if os.environ['DATABASE_URL'].startswith(prefix):
+            # Managed hosts supply these aliases; the lock uses psycopg 3.
+            os.environ['DATABASE_URL'] = 'postgresql+psycopg://' + os.environ['DATABASE_URL'][len(prefix):]
+            break
     postgres = os.environ['DATABASE_URL'].startswith(('postgresql://', 'postgresql+psycopg://'))
     # The PostgreSQL demo database must be new and dedicated to this demo.
     os.environ['AUTO_CREATE_SCHEMA'] = 'false' if postgres else 'true'

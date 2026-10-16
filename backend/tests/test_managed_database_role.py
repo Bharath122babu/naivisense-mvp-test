@@ -1,0 +1,33 @@
+"""A managed database owner can create the API role without superuser ALTERs."""
+import os
+import secrets
+import uuid
+import pytest
+import psycopg
+from psycopg import sql
+from sqlalchemy.engine import make_url
+from scripts.migrate_production import configure_runtime_role
+
+
+@pytest.mark.skipif(not os.getenv('NAIVISENSE_TEST_POSTGRES_URL'), reason='Requires disposable PostgreSQL roles')
+def test_runtime_role_has_no_administration_or_audit_rewrite_permissions():
+    parsed = make_url(os.environ['NAIVISENSE_TEST_POSTGRES_URL'])
+    assert parsed.database.endswith('_test')
+    role = 'managed_api_test_' + uuid.uuid4().hex[:12]
+    password = secrets.token_hex(32)
+    url = parsed.set(drivername='postgresql').render_as_string(hide_password=False)
+    with psycopg.connect(url, autocommit=True) as owner:
+        try:
+            with owner.transaction():
+                configure_runtime_role(owner, password, role)
+            api_url = parsed.set(drivername='postgresql', username=role, password=password).render_as_string(hide_password=False)
+            with psycopg.connect(api_url) as app:
+                assert app.execute('SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname=current_user').fetchone() == (False,)
+                assert app.execute("SELECT has_table_privilege(current_user,'users','SELECT'),has_table_privilege(current_user,'users','INSERT'),has_schema_privilege(current_user,'public','CREATE'),has_table_privilege(current_user,'audit_events','UPDATE'),has_table_privilege(current_user,'audit_events','DELETE'),has_table_privilege(current_user,'alembic_version','UPDATE')").fetchone() == (True, True, False, False, False, False)
+            # An accidentally elevated role is refused, never silently adopted.
+            owner.execute(sql.SQL('ALTER ROLE {} CREATEDB').format(sql.Identifier(role)))
+            with pytest.raises(RuntimeError, match='no elevated privileges'), owner.transaction():
+                configure_runtime_role(owner, password, role)
+        finally:
+            owner.execute(sql.SQL('DROP OWNED BY {}').format(sql.Identifier(role)))
+            owner.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(role)))

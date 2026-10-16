@@ -7,13 +7,25 @@ from functools import lru_cache
 def _bool(name: str, default: bool=False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1","true","yes","on"}
 
+
+def _database_url() -> str:
+    value = os.getenv('DATABASE_URL', 'sqlite:///./naivisense.db').strip()
+    # Managed providers supply the standard scheme. The locked runtime uses
+    # psycopg 3; SQLAlchemy's bare postgresql scheme otherwise loads psycopg2.
+    for prefix in ('postgresql://', 'postgres://'):
+        if value.startswith(prefix):
+            return 'postgresql+psycopg://' + value[len(prefix):]
+    return value
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = os.getenv("APP_NAME", "NaiviSense API")
     environment: str = os.getenv("ENVIRONMENT", "development")
     public_test_mode: bool = _bool("PUBLIC_TEST_MODE", False)
     api_prefix: str = "/api/v1"
-    database_url: str = os.getenv("DATABASE_URL", "sqlite:///./naivisense.db")
+    database_url: str = _database_url()
+    require_postgres: bool = _bool('REQUIRE_POSTGRES', False)
+    require_managed_data: bool = _bool('REQUIRE_MANAGED_DATA', False)
     jwt_access_secret: str = os.getenv("JWT_ACCESS_SECRET", "dev-access-change-me-please-use-32bytes")
     jwt_refresh_secret: str = os.getenv("JWT_REFRESH_SECRET", "dev-refresh-change-me-please-use-32bytes")
     jwt_issuer: str = os.getenv("JWT_ISSUER", "naivisense")
@@ -88,6 +100,12 @@ class Settings:
             raise RuntimeError('Public tests require four different random signing/encryption secrets')
         if self.tunnel_mode or self.api_workers != 1:
             raise RuntimeError('Public tests require explicit origins and one API worker')
+        if self.require_postgres or self.require_managed_data:
+            if not self.database_url.startswith('postgresql+psycopg://') or self.auto_create_schema:
+                raise RuntimeError('Managed tests require migrated PostgreSQL; SQLite fallback and schema auto-creation are disabled')
+        if self.require_managed_data:
+            if not self.redis_url.startswith(('redis://', 'rediss://')):
+                raise RuntimeError('Managed tests require an explicit Redis connection')
 
     @property
     def origins(self) -> list[str]:

@@ -95,3 +95,14 @@ See `docs/PUBLIC_MVP_HOST_2026-10-08.md` for URLs, evidence and free-host limits
 
 Current evidence and limits: `docs/PRODUCTION_VERIFICATION_2026-10-17.md`.
 No production acceptance claimed; no purchases authorized or made.
+
+## Managed PostgreSQL/Redis integration — 17 October 2026
+
+- [x] Provision owned free Neon database and verify certificate-checked connectivity.
+- [x] Rehearse SQLite snapshot copy: 45 tables / 7,347 rows; verify all 17 API logins and parent scope.
+- [x] Configure and verify restricted runtime role; fix managed-owner privilege compatibility.
+- [x] Add fail-closed database profile, cloud URL normalization and SMTP certificate verification.
+- [ ] Activate and verify managed data on the public app (in progress); Redis consent remains pending.
+- [ ] Verify real email/media/off-host operations; owner supplies Calendar access and performs physical-phone acceptance.
+
+Evidence and explicit service dependencies: `docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md`.

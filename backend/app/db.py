@@ -7,8 +7,9 @@ class Base(DeclarativeBase):
     pass
 
 settings=get_settings()
-connect_args={"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-engine=create_engine(settings.database_url, pool_pre_ping=True, future=True, connect_args=connect_args)
+connect_args={"check_same_thread": False} if settings.database_url.startswith("sqlite") else {"connect_timeout": 10}
+engine=create_engine(settings.database_url, pool_pre_ping=True, pool_recycle=300,
+                     hide_parameters=True, future=True, connect_args=connect_args)
 if settings.database_url.startswith("sqlite"):
     @event.listens_for(engine, "connect")
     def _sqlite_fk(dbapi_connection, _):

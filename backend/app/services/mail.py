@@ -1,5 +1,6 @@
 from __future__ import annotations
 import smtplib
+import ssl
 from email.message import EmailMessage
 from sqlalchemy.orm import Session
 from .. import models
@@ -16,9 +17,9 @@ def send_center_email(db:Session,center_id:str,to_email:str,subject:str,body:str
     try:
         password=decrypt_secret(p.smtp_password_encrypted)
         if p.smtp_secure:
-            with smtplib.SMTP_SSL(p.smtp_host,p.smtp_port,timeout=10) as s: s.login(p.smtp_user,password); s.send_message(msg)
+            with smtplib.SMTP_SSL(p.smtp_host,p.smtp_port,timeout=10,context=ssl.create_default_context()) as s: s.login(p.smtp_user,password); s.send_message(msg)
         else:
-            with smtplib.SMTP(p.smtp_host,p.smtp_port,timeout=10) as s: s.starttls(); s.login(p.smtp_user,password); s.send_message(msg)
+            with smtplib.SMTP(p.smtp_host,p.smtp_port,timeout=10) as s: s.starttls(context=ssl.create_default_context()); s.login(p.smtp_user,password); s.send_message(msg)
         return True
     except Exception:
         return False
@@ -37,12 +38,12 @@ def send_account_email(to_email:str,subject:str,body:str)->bool:
     msg.set_content(body)
     try:
         if settings.recovery_smtp_ssl:
-            with smtplib.SMTP_SSL(settings.recovery_smtp_host,settings.recovery_smtp_port,timeout=10) as s:
+            with smtplib.SMTP_SSL(settings.recovery_smtp_host,settings.recovery_smtp_port,timeout=10,context=ssl.create_default_context()) as s:
                 s.login(settings.recovery_smtp_user,settings.recovery_smtp_password)
                 s.send_message(msg)
         else:
             with smtplib.SMTP(settings.recovery_smtp_host,settings.recovery_smtp_port,timeout=10) as s:
-                s.starttls()
+                s.starttls(context=ssl.create_default_context())
                 s.login(settings.recovery_smtp_user,settings.recovery_smtp_password)
                 s.send_message(msg)
         return True
