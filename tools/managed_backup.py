@@ -25,18 +25,40 @@ import certifi
 import psycopg
 from psycopg import sql
 from backup_restore import (FILES,backup_key,encrypt_stream,decrypt_stream,
-    digest,manifest_mac,verify_bundle,_export,_import)
+    digest,manifest_mac,verify_bundle)
 
 IMAGE='pgvector/pgvector:pg18'
 LIMIT=128*1024*1024
 MEDIA=re.compile(r'/api/v1/media/(videos|photos|documents|evidence)/([a-f0-9]{32}\.(?:mp4|mov|webm|pdf|jpg|png))')
 PHASE='initialization'
+DIAGNOSTIC_AAD=b'naivisense-managed-recovery-diagnostic-v1'
 
 
 def phase(value):
     global PHASE
     PHASE=value
     print('Managed recovery phase: '+value,flush=True)
+
+
+def stream_command(command,path,key,aad,*,restore=False):
+    """Keep upstream diagnostics encrypted, including failed pg_dump output."""
+    with tempfile.TemporaryFile() as errors,subprocess.Popen(command,
+            stdin=subprocess.PIPE if restore else subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL if restore else subprocess.PIPE,stderr=errors) as process:
+        try:
+            if restore:
+                with path.open('rb') as source:decrypt_stream(source,process.stdin,key,aad)
+                process.stdin.close()
+            else:
+                with path.open('xb') as target:encrypt_stream(process.stdout,target,key,aad)
+            if process.wait(timeout=300):raise RuntimeError('PostgreSQL recovery command failed')
+        except BaseException:
+            if process.poll() is None:process.kill()
+            process.wait();errors.seek(0)
+            details=json.dumps({'phase':PHASE,'exit_code':process.returncode,'stderr':errors.read(65536).decode(errors='replace')}).encode()
+            with (path.parent/'backup-diagnostic.enc').open('wb') as target:
+                encrypt_stream(io.BytesIO(details),target,key,DIAGNOSTIC_AAD)
+            raise RuntimeError('PostgreSQL recovery command failed; encrypted operator diagnostic recorded') from None
 
 
 def docker(args):
@@ -116,7 +138,7 @@ def create(output,key):
             phase('source_inventory')
             tables,references=inventory(db)
             phase('postgres_dump')
-            _export(['docker','run','--rm','--env-file',str(env),'--mount','type=bind,src='+str(temporary)+',dst=/backup,readonly',IMAGE,
+            stream_command(['docker','run','--rm','--env-file',str(env),'--mount','type=bind,src='+str(temporary)+',dst=/backup,readonly',IMAGE,
                 'pg_dump','--format=custom','--no-owner','--no-acl','--schema=public','--snapshot='+snapshot],
                 output/FILES[0],key,(backup_id+FILES[0]).encode())
             with tempfile.TemporaryFile() as content:
@@ -166,8 +188,8 @@ def restore_test(path,key):
             except psycopg.OperationalError:time.sleep(1)
         else:raise RuntimeError('Isolated restore database did not become ready')
         phase('postgres_restore')
-        _import(['docker','exec','-i',container,'pg_restore','-U','postgres','-d','restore_test','--no-owner','--no-acl','--exit-on-error'],
-            path/FILES[0],key,(manifest['backup_id']+FILES[0]).encode())
+        stream_command(['docker','exec','-i',container,'pg_restore','-U','postgres','-d','restore_test','--no-owner','--no-acl','--exit-on-error'],
+            path/FILES[0],key,(manifest['backup_id']+FILES[0]).encode(),restore=True)
         phase('restored_content_comparison')
         with psycopg.connect(host='127.0.0.1',port=int(port),dbname='restore_test',user='postgres',password=password,connect_timeout=5) as db:
             db.execute("set local timezone='UTC'");actual,_=inventory(db)

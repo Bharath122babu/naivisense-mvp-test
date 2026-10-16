@@ -4,6 +4,8 @@ import io
 from pathlib import Path
 import tarfile
 import hashlib
+import json
+import sys
 import pytest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -46,3 +48,13 @@ def test_managed_source_cannot_silently_point_to_local_test_database(recovery,mo
     monkeypatch.setattr(recovery.psycopg,'connect',forbidden);monkeypatch.setattr(recovery,'docker',forbidden)
     with pytest.raises(ValueError,match='external PostgreSQL'):
         recovery.create(tmp_path/'bundle',bytes.fromhex('a'*64))
+
+
+def test_failed_database_command_never_prints_upstream_secrets(recovery,tmp_path,capsys):
+    key=bytes.fromhex('a'*64);marker='private provider diagnostic'
+    with pytest.raises(RuntimeError,match='encrypted operator diagnostic'):
+        recovery.stream_command([sys.executable,'-c',"import sys;sys.stderr.write('private provider diagnostic');sys.exit(1)"],tmp_path/'partial.enc',key,b'test')
+    encrypted=(tmp_path/'backup-diagnostic.enc').read_bytes()
+    assert marker.encode() not in encrypted and marker not in capsys.readouterr().err
+    result=io.BytesIO();recovery.decrypt_stream(io.BytesIO(encrypted),result,key,recovery.DIAGNOSTIC_AAD)
+    assert json.loads(result.getvalue())['stderr']==marker
