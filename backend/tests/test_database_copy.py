@@ -107,7 +107,9 @@ def test_real_postgres_transfer_preserves_relationships_and_contents(tmp_path):
     try:
         with control.begin() as conn:
             conn.execute(sa.text('CREATE SCHEMA ' + schema))
-        target = sa.create_engine(url, connect_args={'options': '-csearch_path=' + schema + ',public'})
+        # Explicit qualification avoids has_table() finding the application's
+        # public.users and accidentally skipping this fixture's isolated table.
+        target = sa.create_engine(url, execution_options={'schema_translate_map': {None: schema}})
         metadata.create_all(target)
         with source.connect() as original, target.begin() as destination:
             result = copy.transfer(original, destination, metadata)
