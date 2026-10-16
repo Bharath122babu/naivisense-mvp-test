@@ -83,3 +83,15 @@ Acceptance: actual logo renders; all ten children retrieve their imported record
 - [ ] Register the new Google OAuth callback and complete Calendar consent/event acceptance; Google Cloud browser access was denied. Cloud Calendar connection paused until registration.
 
 See `docs/PUBLIC_MVP_HOST_2026-10-08.md` for URLs, evidence and free-host limits.
+
+## Production gates — 17 October 2026
+
+- [x] Fix demonstrated database connection starvation, blocking uploads and session name-query amplification; verify focused regressions and full CI.
+- [x] Run PostgreSQL 16/17 plus Redis: 319 tests each, no failures or skips; pass Flutter/web/Android and Docker recovery/package checks.
+- [x] Pass 606-second, 250-user, two-worker PostgreSQL/Redis workload with zero unexpected failures; retain the earlier failed run evidence.
+- [x] Prepare independent production secrets/signing and verify Gradle release certificate; preserve existing demo identity/data.
+- [x] Apply verified backend fixes to public synthetic demo; verify 17 logins, all nine parents' scope and 18 cross-child denials; publish checksum-verified CI test APK.
+- [ ] Complete actual durable production deployment, real SMTP/Calendar, off-host scheduled backup/alerts/deployed rollback, physical-phone acceptance and provider credential rotation.
+
+Current evidence and limits: `docs/PRODUCTION_VERIFICATION_2026-10-17.md`.
+No production acceptance claimed; no purchases authorized or made.
