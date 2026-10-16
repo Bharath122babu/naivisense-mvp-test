@@ -13,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
+import platform
+import re
 from pathlib import Path
 import secrets
 import socket
@@ -79,7 +81,8 @@ def seed(users):
             actors.append(actor)
             (therapists if role == 'therapist' else parents).append(actor)
         for i, parent in enumerate(parents):
-            therapist = next(t for t in therapists if t['center'] == parent['center'])
+            therapist = therapists[i % len(therapists)]
+            assert therapist['center']==parent['center']
             child = models.Child(name=f'Capacity child {i}', dob=now-timedelta(days=2200), gender='boy', parent_id=parent['id'], center_id=parent['center'])
             db.add(child); db.flush()
             db.add(models.ChildTherapist(child_id=child.id, therapist_id=therapist['id'], therapy_type='speech'))
@@ -126,7 +129,7 @@ async def workload(origin, actors, duration, interval):
     from app.db import SessionLocal
     from app import models
     from sqlalchemy import func
-    latencies, statuses, failures = defaultdict(list), defaultdict(Counter), []
+    latencies, route_latencies, statuses, failures = defaultdict(list), defaultdict(list), defaultdict(Counter), []
     sockets, socket_events = [], Counter()
     stop = asyncio.Event()
     max_leases = 0
@@ -148,7 +151,10 @@ async def workload(origin, actors, duration, interval):
             statuses[kind][type(error).__name__] += 1
             failures.append({'kind':kind, 'error':type(error).__name__})
         finally:
-            latencies[kind].append((time.monotonic()-before)*1000)
+            elapsed=(time.monotonic()-before)*1000
+            latencies[kind].append(elapsed)
+            route=re.sub(r'/[0-9a-f]{24}(?=/|$)','/:id',path.split('?',1)[0])
+            route_latencies[method+' '+route].append(elapsed)
 
     async with httpx.AsyncClient(base_url=origin, timeout=20, limits=httpx.Limits(max_connections=350, max_keepalive_connections=250)) as client:
         # Actual sockets, not HTTP probes. Stagger startup to avoid an artificial SYN flood.
@@ -241,6 +247,8 @@ async def workload(origin, actors, duration, interval):
               'interval_seconds':interval,'socket_connected':len(sockets),'socket_remaining':remaining_sockets,
               'socket_events':dict(socket_events),'max_provider_leases':max_leases,'ready_after':ready.status_code,
               'requests':{kind:{**summary(values),'statuses':dict(statuses[kind])} for kind,values in latencies.items()},
+              'routes':{route:summary(values) for route,values in route_latencies.items()},
+              'runner':{'platform':platform.platform(),'logical_cpus':os.cpu_count()},
               'unexpected_failures':len(failures),'failure_samples':failures[:20],
               'ai_provider':'delayed local simulation; actual Gemini latency/cost/quality not tested',
               'scope':'Localhost CI PostgreSQL/Redis, synthetic records; not the live host or a physical phone.'}

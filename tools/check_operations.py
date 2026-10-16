@@ -40,8 +40,9 @@ def record_state(result,state_file,webhook=None,send=None):
     except (OSError,ValueError):previous=None
     changed=previous is None or any(previous.get(k)!=result.get(k) for k in ('api','backup'))
     increased=int(result.get('failed_jobs',0))>int((previous or {}).get('failed_jobs',0))
+    recovered=int((previous or {}).get('failed_jobs',0))>0 and int(result.get('failed_jobs',0))==0
     if previous==result:return False
-    if webhook and (changed or increased):
+    if webhook and (changed or increased or recovered):
         body=json.dumps({'service':'NaiviSense','checks':result}).encode()
         request=urllib.request.Request(webhook,data=body,headers={'Content-Type':'application/json'},method='POST')
         with (send or urllib.request.urlopen)(request,timeout=10) as response:
@@ -49,7 +50,7 @@ def record_state(result,state_file,webhook=None,send=None):
     # Save only after successful delivery so a broken alert destination retries.
     path.parent.mkdir(parents=True,exist_ok=True)
     pending=path.with_suffix('.pending');pending.write_text(json.dumps(result));pending.replace(path)
-    return changed or increased
+    return changed or increased or recovered
 
 
 def healthy(result):

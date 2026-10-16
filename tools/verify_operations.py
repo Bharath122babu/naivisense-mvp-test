@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 import backup_restore as backup
+import rollback_production
 
 
 def redact(text, values):
@@ -53,6 +54,16 @@ def main():
             stage = 'seed disposable database and protected media'
             print('Operations stage: ' + stage, flush=True)
             run(base + ['exec', '-T', '-e', 'NAIVISENSE_CI_OPERATIONS=true', 'api', 'python', 'scripts/ci_backup_data.py', 'seed'])
+            stage = 'rehearse immutable API image switching without changing the database'
+            print('Operations stage: ' + stage, flush=True)
+            container = run(base + ['ps', '--status', 'running', '--quiet', 'api']).decode().strip()
+            image = run(['docker', 'inspect', '--format', '{{.Image}}', container]).decode().strip()
+            revision = backup.runpy.run_path(str(backup.ROOT/'backend/app/schema_version.py'))['CURRENT_REVISION']
+            rollback_production.rollback(env_file, 'naivisense-operations-ci', image, revision,
+                                         execute=lambda command: run(command).decode().strip())
+            # This mechanics rehearsal uses the same reviewed image; deployment
+            # acceptance must separately check the actual previous release image.
+            run(base + ['exec', '-T', '-e', 'NAIVISENSE_CI_OPERATIONS=true', 'api', 'python', 'scripts/ci_backup_data.py', 'verify'])
             key = secrets.token_bytes(32)
             stage = 'create encrypted consistent backup'
             print('Operations stage: ' + stage, flush=True)

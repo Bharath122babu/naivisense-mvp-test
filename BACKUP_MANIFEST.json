@@ -6739,8 +6739,8 @@
     {
       "source": "tools/check_operations.py",
       "stored": "tools/check_operations.py",
-      "bytes": 3612,
-      "sha256": "f92a844a28192e7e3ed20fda6e438087948f8d39e7ececf1e318fa10b45057a9"
+      "bytes": 3737,
+      "sha256": "63a60eeafe66c1d03b632a369e9453d1818fe3a50bda0b6aa542b0cabde53a8d"
     },
     {
       "source": "tools/create_local_admin.py",
@@ -6811,14 +6811,14 @@
     {
       "source": "tools/verify_operations.py",
       "stored": "tools/verify_operations.py",
-      "bytes": 4744,
-      "sha256": "070d3cd4d40cef3bca33fc9bb56592fc5ef9f199fb274f0d3cffcfe3c82ddb0c"
+      "bytes": 5738,
+      "sha256": "b10c323aecd6b05e027a8c6288219c95f3176c872f736b9533387b646a04208b"
     },
     {
       "source": "tools/verify_staging_capacity.py",
       "stored": "tools/verify_staging_capacity.py",
-      "bytes": 17315,
-      "sha256": "6cef4516e6ef2db678bc65e7e99f2accd77f7b199cd0a5f01043b4492a8c9792"
+      "bytes": 17750,
+      "sha256": "1a60a2aa81d2bce99d8a57d01046bbdc77940ca01e10bd2cef737fe4c25814e8"
     },
     {
       "source": "tools/verify_v1_live.py",
@@ -6831,6 +6831,18 @@
       "stored": "tools/prepare_production_windows.ps1",
       "bytes": 3353,
       "sha256": "a5f90de61ac445534a1818b133ddc385f20085420b81a73d405a6bfb19a2f124"
+    },
+    {
+      "source": "tools/rollback_production.py",
+      "stored": "tools/rollback_production.py",
+      "bytes": 4464,
+      "sha256": "5d6aa48833511b1492f84598723351f8d762dd3d3675155d28753c4f1f824cd9"
+    },
+    {
+      "source": "backend/tests/test_rollback_operations.py",
+      "stored": "backend/tests/test_rollback_operations.py",
+      "bytes": 2645,
+      "sha256": "5a48eb70e228b08a4e8ce5cabc77c5139625277bb0d4555d1396bf8162299510"
     }
   ]
 }
