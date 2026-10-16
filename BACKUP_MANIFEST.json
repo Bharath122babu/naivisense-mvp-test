@@ -6925,14 +6925,14 @@
     {
       "source": "tools/managed_backup.py",
       "stored": "tools/managed_backup.py",
-      "bytes": 12805,
-      "sha256": "1432c4a9b9d7d7ffb68888390fb2da747e2b6e358773cae92e7e356d9cca2f50"
+      "bytes": 14224,
+      "sha256": "06c2c153fb73dcb1e23246e51d9688e956547d9bf81fa972484d51bd6803a617"
     },
     {
       "source": "backend/tests/test_managed_backup.py",
       "stored": "backend/tests/test_managed_backup.py",
-      "bytes": 2892,
-      "sha256": "87a0af1e2a88f4ccccfd2c5ffd513aacd0276df74314cc7be36f4f2863a3c474"
+      "bytes": 3405,
+      "sha256": "dd5ac6fb6cc9e225bbdc0860014e7eb42baee89e823d7e46006a4c09a542ba00"
     },
     {
       "source": ".github/workflows/managed-backup.yml",

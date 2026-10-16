@@ -167,6 +167,26 @@ def verify_media(source,expected):
     if found!=expected:raise ValueError('Recovered media differs from the database snapshot')
 
 
+def restore_list(toc):
+    # The isolated database already has public and its vector extension. Keep
+    # every table, data, constraint and sequence entry; skip only CREATE SCHEMA.
+    lines=toc.splitlines();schema=re.compile(r'^\d+;\s+\d+\s+\d+\s+SCHEMA\s+-\s+public\s+')
+    matched=[line for line in lines if schema.match(line)]
+    if len(matched)!=1:raise ValueError('Unexpected public-schema entry in PostgreSQL archive')
+    return '\n'.join(line for line in lines if not schema.match(line))+'\n'
+
+
+def prepare_restore_list(path,key,aad,container):
+    with tempfile.TemporaryFile() as content:
+        with path.open('rb') as source:decrypt_stream(source,content,key,aad)
+        content.seek(0)
+        listed=subprocess.run(['docker','exec','-i',container,'pg_restore','--list'],stdin=content,capture_output=True,timeout=120)
+    if listed.returncode:raise RuntimeError('PostgreSQL recovery archive could not be inspected')
+    selected=restore_list(listed.stdout.decode()).encode()
+    copied=subprocess.run(['docker','exec','-i',container,'sh','-c','umask 077; cat > /tmp/recovery.list'],input=selected,capture_output=True,timeout=30)
+    if copied.returncode:raise RuntimeError('Isolated restore inventory could not be staged')
+
+
 def restore_test(path,key):
     phase('isolated_restore_configuration')
     path=Path(path);manifest,metadata=verify_bundle(path,key)
@@ -187,8 +207,10 @@ def restore_test(path,key):
                 break
             except psycopg.OperationalError:time.sleep(1)
         else:raise RuntimeError('Isolated restore database did not become ready')
+        phase('restore_archive_inventory')
+        prepare_restore_list(path/FILES[0],key,(manifest['backup_id']+FILES[0]).encode(),container)
         phase('postgres_restore')
-        stream_command(['docker','exec','-i',container,'pg_restore','-U','postgres','-d','restore_test','--no-owner','--no-acl','--exit-on-error'],
+        stream_command(['docker','exec','-i',container,'pg_restore','-U','postgres','-d','restore_test','--no-owner','--no-acl','--exit-on-error','--use-list=/tmp/recovery.list'],
             path/FILES[0],key,(manifest['backup_id']+FILES[0]).encode(),restore=True)
         phase('restored_content_comparison')
         with psycopg.connect(host='127.0.0.1',port=int(port),dbname='restore_test',user='postgres',password=password,connect_timeout=5) as db:

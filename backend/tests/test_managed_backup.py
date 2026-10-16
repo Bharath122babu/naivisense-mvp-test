@@ -58,3 +58,12 @@ def test_failed_database_command_never_prints_upstream_secrets(recovery,tmp_path
     assert marker.encode() not in encrypted and marker not in capsys.readouterr().err
     result=io.BytesIO();recovery.decrypt_stream(io.BytesIO(encrypted),result,key,recovery.DIAGNOSTIC_AAD)
     assert json.loads(result.getvalue())['stderr']==marker
+
+
+def test_restore_keeps_all_data_and_constraints_when_schema_already_exists(recovery):
+    toc='1; 2615 2200 SCHEMA - public owner\n2; 1259 1001 TABLE public users owner\n3; 0 1001 TABLE DATA public users owner\n4; 2606 1002 CONSTRAINT public users users_pkey owner\n'
+    selected=recovery.restore_list(toc)
+    assert 'SCHEMA - public' not in selected
+    assert selected==toc.split('\n',1)[1]
+    with pytest.raises(ValueError,match='Unexpected'):
+        recovery.restore_list(toc+toc.split('\n',1)[0]+'\n')
