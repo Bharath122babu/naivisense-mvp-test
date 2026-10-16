@@ -6937,8 +6937,20 @@
     {
       "source": ".github/workflows/managed-backup.yml",
       "stored": ".github/workflows/managed-backup.yml",
-      "bytes": 2165,
-      "sha256": "0094331bebbdca71c734f0c4b71a9b344129e7792f724f8261ac7a3ece9a9d85"
+      "bytes": 2885,
+      "sha256": "b85e6980843841d1442ea3850e42f35aa951c0afcaf9cd60267343cd3d508494"
+    },
+    {
+      "source": "tools/notify_managed_backup.py",
+      "stored": "tools/notify_managed_backup.py",
+      "bytes": 3156,
+      "sha256": "7ba60d2df3bb31dc74b84bf0aeb1be8235563fbdcf6b97c7fbe0abc179cc18c4"
+    },
+    {
+      "source": "backend/tests/test_managed_backup_alerts.py",
+      "stored": "backend/tests/test_managed_backup_alerts.py",
+      "bytes": 1923,
+      "sha256": "ade77327523614786edae345ede57ee46437a026a75a4d10a8ea30bddd55a229"
     }
   ]
 }
