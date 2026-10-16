@@ -84,6 +84,10 @@ def seed(users):
             db.add(child); db.flush()
             db.add(models.ChildTherapist(child_id=child.id, therapist_id=therapist['id'], therapy_type='speech'))
             parent.update(child=child.id, child_name=child.name)
+            common={'center_id':parent['center'],'child_id':child.id,'therapist_id':therapist['id'],
+                    'title':'Synthetic capacity plan','start_date':now-timedelta(days=30),'end_date':now+timedelta(days=30)}
+            db.add(models.HomePlan(**common,tasks=[{'task_id':'capacity-task','title':'Synthetic activity','frequency':'daily'}]))
+            db.add(models.DietPlan(**common,meals=[{'meal_id':'capacity-meal','name':'Synthetic meal','foods':[]}]))
             for day in range(20):
                 start = now - timedelta(days=day + 1)
                 s = models.Session(center_id=parent['center'], child_id=child.id, therapist_id=therapist['id'], scheduled_at=start,
@@ -197,7 +201,11 @@ async def workload(origin, actors, duration, interval):
             index = 0
             while not stop.is_set():
                 actor = actors[index % len(actors)]
-                await request(client,'upload',actor,'POST','/api/v1/videos', data={'title':'Capacity test video','child_id':actor['child']}, files={'video':('capacity.mp4',video,'video/mp4')})
+                response=await request(client,'upload',actor,'POST','/api/v1/videos', data={'title':'Capacity test video','child_id':actor['child']}, files={'video':('capacity.mp4',video,'video/mp4')})
+                if response is not None and response.status_code==200:
+                    media=await request(client,'media_download',actor,'GET',response.json()['url'])
+                    if media is not None and media.status_code==200 and hashlib.sha256(media.content).digest()!=hashlib.sha256(video).digest():
+                        failures.append({'kind':'media_download','error':'checksum_mismatch'})
                 index += 1
                 try: await asyncio.wait_for(stop.wait(),timeout=10)
                 except asyncio.TimeoutError: pass

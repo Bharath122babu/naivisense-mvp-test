@@ -154,7 +154,7 @@ def verify_bundle(path,key):
     return manifest,metadata
 
 
-def restore_drill(env_file,path,project,key):
+def restore_drill(env_file,path,project,key,on_target_reserved=None):
     if not re.fullmatch(r'[a-z][a-z0-9-]*-restore-test',project):
         raise ValueError('Restore target must be an isolated project ending in -restore-test')
     manifest,metadata=verify_bundle(path,key)
@@ -166,6 +166,7 @@ def restore_drill(env_file,path,project,key):
     # running or previously used environment, even if its name looks safe.
     if _run(base+['ps','--all','--quiet']).strip() or _run(['docker','volume','ls','-q','--filter','label=com.docker.compose.project='+project]).strip():
         raise ValueError('Restore project already exists; choose a new isolated name')
+    if on_target_reserved is not None:on_target_reserved()
     path=Path(path)
     _run(base+['up','-d','--wait','--wait-timeout','120','db'])
     _import(base+['exec','-T','db','pg_restore','-U','naivisense_owner','-d','naivisense','--no-owner','--no-acl','--exit-on-error'],

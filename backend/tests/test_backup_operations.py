@@ -149,3 +149,41 @@ def test_failed_backup_resumes_api_and_never_marks_partial_bundle_complete(tmp_p
     with pytest.raises(OSError):backup.create_backup(env,tmp_path/'backup',b'k'*32)
     assert commands[-1][-2:]==['start','api']
     assert not (tmp_path/'backup'/'manifest.json').exists()
+
+
+def nightly_module(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/'tools'))
+    return load('nightly_backup')
+
+
+def test_offhost_backup_rejects_local_mount_and_loopback(tmp_path,monkeypatch):
+    nightly=nightly_module(monkeypatch)
+    monkeypatch.setattr(nightly.os.path,'ismount',lambda path:True)
+    info=tmp_path/'mountinfo';target=tmp_path/'backups';target.mkdir()
+    line='1 2 0:1 / '+str(target)+' rw - '
+    for filesystem,source in [('ext4','/dev/test'),('nfs4','localhost:/backups'),('cifs','//127.0.0.1/backups')]:
+        info.write_text(line+filesystem+' '+source+' rw\n')
+        with pytest.raises(ValueError,match='Off-host evidence'):nightly.require_network_mount(target,info)
+    info.write_text(line+'nfs4 independent-backup-host:/backups rw\n')
+    assert nightly.require_network_mount(target,info)==target.resolve()
+
+
+@pytest.mark.parametrize('reserve',[True,False])
+def test_nightly_failed_restore_cleans_only_its_reserved_target(tmp_path,monkeypatch,reserve):
+    nightly=nightly_module(monkeypatch);commands=[]
+    monkeypatch.setattr(nightly,'create_backup',lambda env,output,key:output.mkdir())
+    def failed(*args,on_target_reserved=None):
+        if reserve:on_target_reserved()
+        raise RuntimeError('synthetic restore failure')
+    monkeypatch.setattr(nightly,'restore_drill',failed)
+    monkeypatch.setattr(nightly,'_run',lambda command:commands.append(command))
+    with pytest.raises(RuntimeError,match='synthetic restore failure'):
+        nightly.run_verified_backup(tmp_path/'private.env',tmp_path,b'k'*32)
+    assert bool(commands)==reserve
+    if commands:assert commands[-1][-2:]==['down','--volumes']
+    assert not list(tmp_path.glob('*/restore-verified.json'))
+
+
+def test_monitor_reports_failed_delivery_jobs_as_unhealthy():
+    assert monitor.healthy({'api':'ready','backup':'verified','failed_jobs':0})
+    assert not monitor.healthy({'api':'ready','backup':'verified','failed_jobs':1})

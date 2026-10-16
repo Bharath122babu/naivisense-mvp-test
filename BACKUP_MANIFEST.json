@@ -631,8 +631,8 @@
     {
       "source": "backend/tests/test_backup_operations.py",
       "stored": "backend/tests/test_backup_operations.py",
-      "bytes": 7388,
-      "sha256": "7ae5bf2c87441ef117a3bbecec69beaa5f410b021ed95f4f3ae24721e5f5ea4d"
+      "bytes": 9337,
+      "sha256": "7c74e137a5b3d1cf547c8fcb6691ccf7d986df142352cbc710b2c4bec2b17a02"
     },
     {
       "source": "backend/tests/test_centre_membership.py",
@@ -805,8 +805,8 @@
     {
       "source": "deploy/naivisense-monitor.service",
       "stored": "deploy/naivisense-monitor.service",
-      "bytes": 390,
-      "sha256": "6f2fede63f9267f43d2f57b756915ea3ddb0073fbd47850e11319c7c7a2d0574"
+      "bytes": 406,
+      "sha256": "e368ef566ed4bf1334daece02a1500cb8053dc84e10a135d8d1fdc3469cb602b"
     },
     {
       "source": "deploy/naivisense-monitor.timer",
@@ -1351,8 +1351,8 @@
     {
       "source": "naivisense/android/app/build.gradle.kts",
       "stored": "naivisense/android/app/build.gradle.kts",
-      "bytes": 3648,
-      "sha256": "b9881794c7cc13d1ef3ddf51c0afde248dc931f85cb962655fc040f41b3c3f1c"
+      "bytes": 3694,
+      "sha256": "8e0c9200765a3cb79baf4f45564e0390b49a643ce27de83e4ab6bbdc3d643ec7"
     },
     {
       "source": "naivisense/android/app/src/debug/AndroidManifest.xml",
@@ -6709,14 +6709,14 @@
     {
       "source": "tools/backup_restore.py",
       "stored": "tools/backup_restore.py",
-      "bytes": 10407,
-      "sha256": "a36a59eba40b4389554f4ef9b89279fc1eaf2511b272b0412d5278b7d8adf9d3"
+      "bytes": 10491,
+      "sha256": "e52e7335e9a0dbdcb50df86b9bb1e285e9ef8a3a741e6fb43fbc8ac5ba24381f"
     },
     {
       "source": "tools/build_android.py",
       "stored": "tools/build_android.py",
-      "bytes": 1411,
-      "sha256": "ff8555c9bf93120f2b44798bae45889d2e624876f87e0c3d272554547b37efec"
+      "bytes": 1850,
+      "sha256": "4a4abd89e45c37a08c37194f5fba656c44bdc6fb4cd37a481cd8c67ecc060894"
     },
     {
       "source": "tools/build_test_apk.ps1",
@@ -6739,8 +6739,8 @@
     {
       "source": "tools/check_operations.py",
       "stored": "tools/check_operations.py",
-      "bytes": 3070,
-      "sha256": "0c8786f0f24f5f541e4fe28869a50ba94e2a839865f355b5122e5da2d774d00d"
+      "bytes": 3612,
+      "sha256": "f92a844a28192e7e3ed20fda6e438087948f8d39e7ececf1e318fa10b45057a9"
     },
     {
       "source": "tools/create_local_admin.py",
@@ -6757,8 +6757,8 @@
     {
       "source": "tools/nightly_backup.py",
       "stored": "tools/nightly_backup.py",
-      "bytes": 1545,
-      "sha256": "f8b739d1720e7fec624c10d1935b76acc45f2986ad20bac939a6d5988f77e758"
+      "bytes": 2900,
+      "sha256": "029cc68068a446c9f92873f36186dbc41ef263361b737c2721210c05f0b99a17"
     },
     {
       "source": "tools/package_release.py",
@@ -6817,14 +6817,20 @@
     {
       "source": "tools/verify_staging_capacity.py",
       "stored": "tools/verify_staging_capacity.py",
-      "bytes": 16422,
-      "sha256": "f6fe4bb739777f69376bad7c545ba9dfcf1a1b389ff95a2029bcf547d46c1838"
+      "bytes": 17315,
+      "sha256": "6cef4516e6ef2db678bc65e7e99f2accd77f7b199cd0a5f01043b4492a8c9792"
     },
     {
       "source": "tools/verify_v1_live.py",
       "stored": "tools/verify_v1_live.py",
       "bytes": 4132,
       "sha256": "c531473408900d36dd5d0f4824d31b78d7bb34019c828ebd931748bb3a441fd5"
+    },
+    {
+      "source": "tools/prepare_production_windows.ps1",
+      "stored": "tools/prepare_production_windows.ps1",
+      "bytes": 3353,
+      "sha256": "a5f90de61ac445534a1818b133ddc385f20085420b81a73d405a6bfb19a2f124"
     }
   ]
 }

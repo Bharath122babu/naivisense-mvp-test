@@ -9,7 +9,7 @@ plugins {
 }
 
 val releaseKeys = Properties()
-val releaseKeyFile = rootProject.file("key.properties")
+val releaseKeyFile = rootProject.file(System.getenv("NAIVISENSE_KEY_PROPERTIES") ?: "key.properties")
 if (releaseKeyFile.isFile) FileInputStream(releaseKeyFile).use { releaseKeys.load(it) }
 val releaseRequested = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
 // Explicit, isolated branch builds use optimized code with the existing test key.

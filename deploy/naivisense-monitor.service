@@ -6,5 +6,5 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=/opt/naivisense
 EnvironmentFile=/etc/naivisense-operations.env
-ExecStart=/opt/naivisense/.venv-ops/bin/python tools/check_operations.py --url ${NAIVISENSE_READY_URL} --backup-root /mnt/naivisense-backups --state /var/lib/naivisense-monitor/state.json
+ExecStart=/opt/naivisense/.venv-ops/bin/python tools/check_operations.py --url ${NAIVISENSE_READY_URL} --backup-root /mnt/naivisense-backups --state /var/lib/naivisense-monitor/state.json --require-alert
 UMask=0077

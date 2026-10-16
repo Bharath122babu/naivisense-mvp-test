@@ -52,15 +52,26 @@ def record_state(result,state_file,webhook=None,send=None):
     return changed or increased
 
 
+def healthy(result):
+    return result.get('api')=='ready' and result.get('backup')=='verified' and int(result.get('failed_jobs',0))==0
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url',required=True)
     parser.add_argument('--backup-root',required=True)
     parser.add_argument('--state',required=True)
+    parser.add_argument('--require-alert',action='store_true',help='Fail if no HTTPS operator alert receiver is configured')
     args=parser.parse_args()
+    webhook=os.environ.get('OPERATOR_ALERT_WEBHOOK')
+    if args.require_alert:
+        from urllib.parse import urlsplit
+        target=urlsplit(webhook or '')
+        if target.scheme!='https' or not target.hostname or target.username or target.password:
+            print('Production monitor requires a configured HTTPS alert receiver');raise SystemExit(2)
     result=check(args.url,args.backup_root)
-    try:record_state(result,args.state,os.environ.get('OPERATOR_ALERT_WEBHOOK'))
+    try:record_state(result,args.state,webhook)
     except Exception:
         print('Operator alert delivery failed');raise SystemExit(2)
     print(json.dumps(result))
-    raise SystemExit(0 if result.get('api')=='ready' and result.get('backup')=='verified' else 1)
+    raise SystemExit(0 if healthy(result) else 1)
