@@ -17,6 +17,12 @@
       "sha256": "a6365e7a7afdac192d3b30b92bfb09df132aca88143a5c779f4860c28ae57b27"
     },
     {
+      "source": ".github/workflows/production-verification.yml",
+      "stored": ".github/workflows/production-verification.yml",
+      "bytes": 2818,
+      "sha256": "413b75cf457e2bdfff8c0f107faee07f344b199f15534647f5e37bbdf3ad06cd"
+    },
+    {
       "source": ".github/workflows/release-checks.yml",
       "stored": ".github/workflows/release-checks.yml",
       "bytes": 11057,
@@ -35,6 +41,36 @@
       "sha256": "379ca993c72a0a357aca8e448464818588b5ebab97afbbad8802b5a021d921b8"
     },
     {
+      "source": "CLAUDE.md",
+      "stored": "CLAUDE.md",
+      "bytes": 8866,
+      "sha256": "e0f6a5bdb2ec67468d1a9b407ee6997d0f3cd656efd27c9dc9b06362f0e731a6"
+    },
+    {
+      "source": "Dockerfile.production",
+      "stored": "Dockerfile.production",
+      "bytes": 761,
+      "sha256": "6fd5f9c5aa1a2ff93075b261aa198f2ae92bb68caa3e7dec2af532dee4b6ee43"
+    },
+    {
+      "source": "RAG_DIET_PLAN_KNOWLEDGE_BASE.md",
+      "stored": "RAG_DIET_PLAN_KNOWLEDGE_BASE.md",
+      "bytes": 22925,
+      "sha256": "07c2f2e13c12e1d90d68551273243823e9d484b77cf10595036b762f3bcb5cce"
+    },
+    {
+      "source": "RAG_HOME_PLAN_KNOWLEDGE_BASE.md",
+      "stored": "RAG_HOME_PLAN_KNOWLEDGE_BASE.md",
+      "bytes": 18249,
+      "sha256": "872046679589f54ee795853b9a8bb20f601c2c63418771cf8955929d7552a60a"
+    },
+    {
+      "source": "README.md",
+      "stored": "README.md",
+      "bytes": 7018,
+      "sha256": "d1a66f86d56d6d730efbddca82f1229ca373ec3296a432f8096211b58e6f4c64"
+    },
+    {
       "source": "backend/.dockerignore",
       "stored": "backend/.dockerignore",
       "bytes": 120,
@@ -45,6 +81,18 @@
       "stored": "backend/.env.example",
       "bytes": 1769,
       "sha256": "8381ba2c14dfc0d2b3393000c9375564b19c66f4d625b074c59d435e930dcc8f"
+    },
+    {
+      "source": "backend/Dockerfile",
+      "stored": "backend/Dockerfile",
+      "bytes": 714,
+      "sha256": "780dc59d2ccb46d5b25fac34045d7576a526286204b46bea4e1d9fb23520e654"
+    },
+    {
+      "source": "backend/alembic.ini",
+      "stored": "backend/alembic.ini",
+      "bytes": 634,
+      "sha256": "28859475bafaaae2de2a066256f21f82183918da6de1f0ad5db3ff2a95ae6074"
     },
     {
       "source": "backend/alembic/env.py",
@@ -107,12 +155,6 @@
       "sha256": "3e138f543f7570e691e6ba9cb9704ce509562f5c5ac19e8ab874b29da9e240f3"
     },
     {
-      "source": "backend/alembic.ini",
-      "stored": "backend/alembic.ini",
-      "bytes": 634,
-      "sha256": "28859475bafaaae2de2a066256f21f82183918da6de1f0ad5db3ff2a95ae6074"
-    },
-    {
       "source": "backend/app/__init__.py",
       "stored": "backend/app/__init__.py",
       "bytes": 11,
@@ -127,8 +169,8 @@
     {
       "source": "backend/app/config.py",
       "stored": "backend/app/config.py",
-      "bytes": 10532,
-      "sha256": "a4742ea0ddee6e90b3dfdce7cbe2da21ee191316bc08599632e31e601c5cbf98"
+      "bytes": 10796,
+      "sha256": "a480aff594b4332ce546a83d948523611e325beeb6786f8d97156eb349e2db91"
     },
     {
       "source": "backend/app/contracts.py",
@@ -181,8 +223,8 @@
     {
       "source": "backend/app/realtime.py",
       "stored": "backend/app/realtime.py",
-      "bytes": 5031,
-      "sha256": "522c451a4badfaab75fa870eb61d6ab1572e7236ab1bb4d7522a9d339bf24e9d"
+      "bytes": 5066,
+      "sha256": "c070fcc47718f6e40779cfecae51897621faeacb56b1a539d255657e3d4c20d2"
     },
     {
       "source": "backend/app/routers/__init__.py",
@@ -443,12 +485,6 @@
       "sha256": "ec1c8e04b1999cb82b909dbe29f39e22798965cf4c8ed5d6fd2ce40ed1042f97"
     },
     {
-      "source": "backend/Dockerfile",
-      "stored": "backend/Dockerfile",
-      "bytes": 714,
-      "sha256": "780dc59d2ccb46d5b25fac34045d7576a526286204b46bea4e1d9fb23520e654"
-    },
-    {
       "source": "backend/requirements-dev.txt",
       "stored": "backend/requirements-dev.txt",
       "bytes": 150,
@@ -659,6 +695,12 @@
       "sha256": "446987c885ede21080067b1210e5beb0669f781ef5ad3f248b2e9e56d7e03803"
     },
     {
+      "source": "backend/tests/test_production_gates.py",
+      "stored": "backend/tests/test_production_gates.py",
+      "bytes": 4088,
+      "sha256": "e8a81b032d72d22084dd2a5319771e4e1eff0657dcdcfecb525f95f46f84434c"
+    },
+    {
       "source": "backend/tests/test_progress_date_contract.py",
       "stored": "backend/tests/test_progress_date_contract.py",
       "bytes": 5014,
@@ -731,16 +773,10 @@
       "sha256": "936fce66a3976621c5ae3e4b61c9b3afdef651a2aab176c1907b745eba6df67a"
     },
     {
-      "source": "CLAUDE.md",
-      "stored": "CLAUDE.md",
-      "bytes": 8866,
-      "sha256": "e0f6a5bdb2ec67468d1a9b407ee6997d0f3cd656efd27c9dc9b06362f0e731a6"
-    },
-    {
       "source": "deploy/.env.production.example",
       "stored": "deploy/.env.production.example",
-      "bytes": 1405,
-      "sha256": "cf179e1851c748f3fb7841d81dd4d1b97e30515b3257ba340c2d78c3ecc75a6c"
+      "bytes": 1587,
+      "sha256": "f3f2dd67c386d00b663007500e8d670f96d07c04219271ec41b9931e63928fcf"
     },
     {
       "source": "deploy/Caddyfile",
@@ -823,20 +859,14 @@
     {
       "source": "docker-compose.production.yml",
       "stored": "docker-compose.production.yml",
-      "bytes": 5355,
-      "sha256": "7c406de2140b3df1035de3d29c20d5aa08ec0c5e8bff22e8a8db54c5a67ddd3e"
+      "bytes": 5429,
+      "sha256": "a34ab21b62f5963ce610cb4eb65de5dfd6076f819a3d37c4543920c0761b957e"
     },
     {
       "source": "docker-compose.yml",
       "stored": "docker-compose.yml",
       "bytes": 1223,
       "sha256": "f6de57ac8f8f980329a3160f5f61709d5c26754496599c53bfd5b6b7e5c155a2"
-    },
-    {
-      "source": "Dockerfile.production",
-      "stored": "Dockerfile.production",
-      "bytes": 761,
-      "sha256": "6fd5f9c5aa1a2ff93075b261aa198f2ae92bb68caa3e7dec2af532dee4b6ee43"
     },
     {
       "source": "docs/ACCOUNT_ACCESS_FIXES_2026-10-05.md",
@@ -849,12 +879,6 @@
       "stored": "docs/ACCOUNT_ACCESS_VERIFICATION_2026-10-05.json",
       "bytes": 1374,
       "sha256": "95648da5f6b5bf6fb9cb02e79adc55c3ffba9950e2913a1f5a5f8bd5ed0d136e"
-    },
-    {
-      "source": "docs/ai-integration.md",
-      "stored": "docs/ai-integration.md",
-      "bytes": 2164,
-      "sha256": "ce3787f151933633d5ec1c0058ca0e197fecea1e255365bc5006a59ea85c7840"
     },
     {
       "source": "docs/AI_FEATURES_AND_NEXT_STEPS_2026-10-12.md",
@@ -891,18 +915,6 @@
       "stored": "docs/API_V1_CONNECTION_AUDIT.md",
       "bytes": 3985,
       "sha256": "6dfb7109fd4c6a0a44102b44eb3394a699a5dc7527e1d8bd2c151fd6cc642078"
-    },
-    {
-      "source": "docs/architecture.md",
-      "stored": "docs/architecture.md",
-      "bytes": 2976,
-      "sha256": "e8b769a3db5b109c186c0fa5fec9420316fb356e9388eddd42a4eb2cb97f1e3e"
-    },
-    {
-      "source": "docs/backend.md",
-      "stored": "docs/backend.md",
-      "bytes": 2684,
-      "sha256": "04fd190ea3b5eb62c4a2d420aac7839a63bb1e3be69e36d0376317c7482cf0e7"
     },
     {
       "source": "docs/BANGALORE_APK_VERIFICATION_2026-10-06.json",
@@ -965,12 +977,6 @@
       "sha256": "54f38ffc6192be81560c7b6f783b352fc6055c014dbf618912ae1ce1b1328dcc"
     },
     {
-      "source": "docs/data-migration.md",
-      "stored": "docs/data-migration.md",
-      "bytes": 1979,
-      "sha256": "2010d62464b0f4d2cf5a0d9176a5d1be4c3cbc81197cd0778ace5c767a24c894"
-    },
-    {
       "source": "docs/DEAD_CODE_AUDIT_2026-10-02.md",
       "stored": "docs/DEAD_CODE_AUDIT_2026-10-02.md",
       "bytes": 25932,
@@ -993,12 +999,6 @@
       "stored": "docs/FAILURE_FIXES_2026-10-05.md",
       "bytes": 4869,
       "sha256": "8c0cddd5f8331f1a7c43c21799d9a7eabff4cba8798e2ce93f67d23c9f4e6150"
-    },
-    {
-      "source": "docs/frontend.md",
-      "stored": "docs/frontend.md",
-      "bytes": 2047,
-      "sha256": "25ec1b8f47eeedb11c45df7f90c30299f5acea8ea5318caa6b17e7640c10b714"
     },
     {
       "source": "docs/FRONTEND_CLEANUP_2026-10-16.md",
@@ -1175,6 +1175,12 @@
       "sha256": "5aec63ce02ff537cfcb3c0f271b34d91d26f4d81c9cae0079b2aaa38efdce82e"
     },
     {
+      "source": "docs/PRODUCTION_GATES_2026-10-16.md",
+      "stored": "docs/PRODUCTION_GATES_2026-10-16.md",
+      "bytes": 2486,
+      "sha256": "bd6f63c4096364879dbb3a0c088fb764e5cf320df5647acbc415e4b152bf1016"
+    },
+    {
       "source": "docs/PRODUCTION_READINESS_AUDIT_2026-09-30.md",
       "stored": "docs/PRODUCTION_READINESS_AUDIT_2026-09-30.md",
       "bytes": 15039,
@@ -1229,12 +1235,6 @@
       "sha256": "5b8d5aba1d5569848fe0aaf4c83c60d743dffc7570c9b7d78aa74b71b8e9029a"
     },
     {
-      "source": "docs/security.md",
-      "stored": "docs/security.md",
-      "bytes": 2047,
-      "sha256": "3d939812de644f2099f8b0e401cc4bc348968a5c24e01c39394ccdb231dbfa74"
-    },
-    {
       "source": "docs/SECURITY_RELEASE_2026-10-01.md",
       "stored": "docs/SECURITY_RELEASE_2026-10-01.md",
       "bytes": 8874,
@@ -1251,12 +1251,6 @@
       "stored": "docs/START_HERE_ROUTINE_REVIEW.md",
       "bytes": 3389,
       "sha256": "255ee26af77e3e767fd8b7588b5f5deeddeed2d9eb44f4f6eedf60395c2274d2"
-    },
-    {
-      "source": "docs/synthetic/naivisense_seed.json",
-      "stored": "docs/synthetic/naivisense_seed.json",
-      "bytes": 309368,
-      "sha256": "e7716c2bb266a757cd5e8c8a569f7e882365c7b504d94d4bf97a74d18d6ae1b7"
     },
     {
       "source": "docs/SYSTEM_DESIGN_DECISIONS_2026-10-12.md",
@@ -1283,6 +1277,48 @@
       "sha256": "01f3275203674f4425a900e7d8e7b39035d14317954866e3e4deb65341ae2194"
     },
     {
+      "source": "docs/ai-integration.md",
+      "stored": "docs/ai-integration.md",
+      "bytes": 2164,
+      "sha256": "ce3787f151933633d5ec1c0058ca0e197fecea1e255365bc5006a59ea85c7840"
+    },
+    {
+      "source": "docs/architecture.md",
+      "stored": "docs/architecture.md",
+      "bytes": 2976,
+      "sha256": "e8b769a3db5b109c186c0fa5fec9420316fb356e9388eddd42a4eb2cb97f1e3e"
+    },
+    {
+      "source": "docs/backend.md",
+      "stored": "docs/backend.md",
+      "bytes": 2684,
+      "sha256": "04fd190ea3b5eb62c4a2d420aac7839a63bb1e3be69e36d0376317c7482cf0e7"
+    },
+    {
+      "source": "docs/data-migration.md",
+      "stored": "docs/data-migration.md",
+      "bytes": 1979,
+      "sha256": "2010d62464b0f4d2cf5a0d9176a5d1be4c3cbc81197cd0778ace5c767a24c894"
+    },
+    {
+      "source": "docs/frontend.md",
+      "stored": "docs/frontend.md",
+      "bytes": 2047,
+      "sha256": "25ec1b8f47eeedb11c45df7f90c30299f5acea8ea5318caa6b17e7640c10b714"
+    },
+    {
+      "source": "docs/security.md",
+      "stored": "docs/security.md",
+      "bytes": 2047,
+      "sha256": "3d939812de644f2099f8b0e401cc4bc348968a5c24e01c39394ccdb231dbfa74"
+    },
+    {
+      "source": "docs/synthetic/naivisense_seed.json",
+      "stored": "docs/synthetic/naivisense_seed.json",
+      "bytes": 309368,
+      "sha256": "e7716c2bb266a757cd5e8c8a569f7e882365c7b504d94d4bf97a74d18d6ae1b7"
+    },
+    {
       "source": "naivisense/.gitignore",
       "stored": "naivisense/.gitignore",
       "bytes": 748,
@@ -1293,6 +1329,12 @@
       "stored": "naivisense/.metadata",
       "bytes": 994,
       "sha256": "43acf9d73d314921d0b9d1be6857483a239b23792621f0540155ff4c7d1a618f"
+    },
+    {
+      "source": "naivisense/README.md",
+      "stored": "naivisense/README.md",
+      "bytes": 404,
+      "sha256": "be5dca7ed95d687f2416206268cc2b3be8c060d503f335d9255963673aeec0cf"
     },
     {
       "source": "naivisense/analysis_options.yaml",
@@ -1337,18 +1379,6 @@
       "sha256": "c95e3e59b997323ca69dad069400a05922db87ff9bb847e9b377ca11ea0e8380"
     },
     {
-      "source": "naivisense/android/app/src/main/res/drawable/launch_background.xml",
-      "stored": "naivisense/android/app/src/main/res/drawable/launch_background.xml",
-      "bytes": 972,
-      "sha256": "0b9c24f79b7526a5727b102e47f0426cb870da7a18957585d50361297fe44436"
-    },
-    {
-      "source": "naivisense/android/app/src/main/res/drawable/naivisense_splash_icon.xml",
-      "stored": "naivisense/android/app/src/main/res/drawable/naivisense_splash_icon.xml",
-      "bytes": 309,
-      "sha256": "45f7c9537b856930e29fcb0d7223f404839d5c2461a0ebedd0f31b06c9add9ba"
-    },
-    {
       "source": "naivisense/android/app/src/main/res/drawable-nodpi/naivisense_intro_logo.png",
       "stored": "naivisense/android/app/src/main/res/drawable-nodpi/naivisense_intro_logo.png",
       "bytes": 1475642,
@@ -1359,6 +1389,18 @@
       "stored": "naivisense/android/app/src/main/res/drawable-v21/launch_background.xml",
       "bytes": 972,
       "sha256": "0b9c24f79b7526a5727b102e47f0426cb870da7a18957585d50361297fe44436"
+    },
+    {
+      "source": "naivisense/android/app/src/main/res/drawable/launch_background.xml",
+      "stored": "naivisense/android/app/src/main/res/drawable/launch_background.xml",
+      "bytes": 972,
+      "sha256": "0b9c24f79b7526a5727b102e47f0426cb870da7a18957585d50361297fe44436"
+    },
+    {
+      "source": "naivisense/android/app/src/main/res/drawable/naivisense_splash_icon.xml",
+      "stored": "naivisense/android/app/src/main/res/drawable/naivisense_splash_icon.xml",
+      "bytes": 309,
+      "sha256": "45f7c9537b856930e29fcb0d7223f404839d5c2461a0ebedd0f31b06c9add9ba"
     },
     {
       "source": "naivisense/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
@@ -1391,10 +1433,10 @@
       "sha256": "3c34e1f298d0c9ea3455d46db6b7759c8211a49e9ec6e44b635fc5c87dfb4180"
     },
     {
-      "source": "naivisense/android/app/src/main/res/values/styles.xml",
-      "stored": "naivisense/android/app/src/main/res/values/styles.xml",
-      "bytes": 1199,
-      "sha256": "c8b1a39a7ece0dc76dea0891a8acf6cfb7f181a69a4ec7fafa2a936b9cfda2e7"
+      "source": "naivisense/android/app/src/main/res/values-night-v31/styles.xml",
+      "stored": "naivisense/android/app/src/main/res/values-night-v31/styles.xml",
+      "bytes": 677,
+      "sha256": "82a76ea00792112d80c78fb4cbba67f85a257439fa773a61a012e58149b29544"
     },
     {
       "source": "naivisense/android/app/src/main/res/values-night/styles.xml",
@@ -1403,16 +1445,16 @@
       "sha256": "ce9fc62da790129eef92d7eb1a18befd908c6d09982da10d81a4f5a90ffbd8ae"
     },
     {
-      "source": "naivisense/android/app/src/main/res/values-night-v31/styles.xml",
-      "stored": "naivisense/android/app/src/main/res/values-night-v31/styles.xml",
-      "bytes": 677,
-      "sha256": "82a76ea00792112d80c78fb4cbba67f85a257439fa773a61a012e58149b29544"
-    },
-    {
       "source": "naivisense/android/app/src/main/res/values-v31/styles.xml",
       "stored": "naivisense/android/app/src/main/res/values-v31/styles.xml",
       "bytes": 677,
       "sha256": "d8c780205196b8789af304082c0eb0d37283838bd35d4b92cb3fa6c271f38247"
+    },
+    {
+      "source": "naivisense/android/app/src/main/res/values/styles.xml",
+      "stored": "naivisense/android/app/src/main/res/values/styles.xml",
+      "bytes": 1199,
+      "sha256": "c8b1a39a7ece0dc76dea0891a8acf6cfb7f181a69a4ec7fafa2a936b9cfda2e7"
     },
     {
       "source": "naivisense/android/app/src/profile/AndroidManifest.xml",
@@ -1427,6 +1469,12 @@
       "sha256": "218f400e3fff31c9c986a2535dfb974560e1b4d33cc27b7c1fee96a2b7e44454"
     },
     {
+      "source": "naivisense/android/gradle.properties",
+      "stored": "naivisense/android/gradle.properties",
+      "bytes": 326,
+      "sha256": "a6716982d3990f4953e92cf21ef20d1a64e8811a2de542f29478eb8e078d2956"
+    },
+    {
       "source": "naivisense/android/gradle/wrapper/gradle-wrapper.jar",
       "stored": "naivisense/android/gradle/wrapper/gradle-wrapper.jar",
       "bytes": 53636,
@@ -1437,12 +1485,6 @@
       "stored": "naivisense/android/gradle/wrapper/gradle-wrapper.properties",
       "bytes": 206,
       "sha256": "1220fdd333a881e47441de07b23f9dd1ebd35459730543ae429cf249847d91bf"
-    },
-    {
-      "source": "naivisense/android/gradle.properties",
-      "stored": "naivisense/android/gradle.properties",
-      "bytes": 326,
-      "sha256": "a6716982d3990f4953e92cf21ef20d1a64e8811a2de542f29478eb8e078d2956"
     },
     {
       "source": "naivisense/android/gradlew",
@@ -1469,16 +1511,16 @@
       "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
     },
     {
-      "source": "naivisense/assets/brand/naivisense-logo.png",
-      "stored": "naivisense/assets/brand/naivisense-logo.png",
-      "bytes": 1475642,
-      "sha256": "64231caf6fe3b9369ff99a340dcdfa83fe810e9756641fd50df745923925d8d7"
-    },
-    {
       "source": "naivisense/assets/brand/OFL.txt",
       "stored": "naivisense/assets/brand/OFL.txt",
       "bytes": 4377,
       "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+    },
+    {
+      "source": "naivisense/assets/brand/naivisense-logo.png",
+      "stored": "naivisense/assets/brand/naivisense-logo.png",
+      "bytes": 1475642,
+      "sha256": "64231caf6fe3b9369ff99a340dcdfa83fe810e9756641fd50df745923925d8d7"
     },
     {
       "source": "naivisense/build/web/.build-receipt.json",
@@ -1505,16 +1547,22 @@
       "sha256": "3b274731b6ac79224e97fd1f7d751ed79e41579051973840f1645dfbac3727f8"
     },
     {
+      "source": "naivisense/build/web/assets/FontManifest.json",
+      "stored": "naivisense/build/web/assets/FontManifest.json",
+      "bytes": 869,
+      "sha256": "bac427b29d016b8123b84b052de2b4e80ee40dd2ea8d6d7fd11e9e36298dab31"
+    },
+    {
+      "source": "naivisense/build/web/assets/NOTICES",
+      "stored": "naivisense/build/web/assets/NOTICES",
+      "bytes": 1376469,
+      "sha256": "2db7edcf8189936b5d09146d1d168cd2b649a50d13bb2cd1077cc96f7652b5be"
+    },
+    {
       "source": "naivisense/build/web/assets/assets/brand/Inter.ttf",
       "stored": "naivisense/build/web/assets/assets/brand/Inter.ttf",
       "bytes": 876576,
       "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
-    },
-    {
-      "source": "naivisense/build/web/assets/assets/brand/naivisense-logo.png",
-      "stored": "naivisense/build/web/assets/assets/brand/naivisense-logo.png",
-      "bytes": 1475642,
-      "sha256": "64231caf6fe3b9369ff99a340dcdfa83fe810e9756641fd50df745923925d8d7"
     },
     {
       "source": "naivisense/build/web/assets/assets/brand/OFL.txt",
@@ -1523,16 +1571,10 @@
       "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
     },
     {
-      "source": "naivisense/build/web/assets/FontManifest.json",
-      "stored": "naivisense/build/web/assets/FontManifest.json",
-      "bytes": 869,
-      "sha256": "bac427b29d016b8123b84b052de2b4e80ee40dd2ea8d6d7fd11e9e36298dab31"
-    },
-    {
-      "source": "naivisense/build/web/assets/fonts/fallback/Roboto-Regular.ttf",
-      "stored": "naivisense/build/web/assets/fonts/fallback/Roboto-Regular.ttf",
-      "bytes": 171676,
-      "sha256": "79e851404657dac2106b3d22ad256d47824a9a5765458edb72c9102a45816d95"
+      "source": "naivisense/build/web/assets/assets/brand/naivisense-logo.png",
+      "stored": "naivisense/build/web/assets/assets/brand/naivisense-logo.png",
+      "bytes": 1475642,
+      "sha256": "64231caf6fe3b9369ff99a340dcdfa83fe810e9756641fd50df745923925d8d7"
     },
     {
       "source": "naivisense/build/web/assets/fonts/MaterialIcons-Regular.otf",
@@ -1541,10 +1583,10 @@
       "sha256": "3b181fcb390695c4595e197417e63cee020c932fd82db2184c450d7fdd7cd034"
     },
     {
-      "source": "naivisense/build/web/assets/NOTICES",
-      "stored": "naivisense/build/web/assets/NOTICES",
-      "bytes": 1376469,
-      "sha256": "2db7edcf8189936b5d09146d1d168cd2b649a50d13bb2cd1077cc96f7652b5be"
+      "source": "naivisense/build/web/assets/fonts/fallback/Roboto-Regular.ttf",
+      "stored": "naivisense/build/web/assets/fonts/fallback/Roboto-Regular.ttf",
+      "bytes": 171676,
+      "sha256": "79e851404657dac2106b3d22ad256d47824a9a5765458edb72c9102a45816d95"
     },
     {
       "source": "naivisense/build/web/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf",
@@ -3353,6 +3395,54 @@
       "sha256": "ef8b0692ba9e3d481345ddb407acf383b08ac28b8bf11f8b4ad6f1ddecd192a4"
     },
     {
+      "source": "naivisense/ios/Runner.xcodeproj/project.pbxproj",
+      "stored": "naivisense/ios/Runner.xcodeproj/project.pbxproj",
+      "bytes": 31798,
+      "sha256": "ba8148f714c3d354dfdd29a94cca2fa464e20b43ff31c5f6f7b87bc56e6eec1a"
+    },
+    {
+      "source": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
+      "stored": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
+      "bytes": 142,
+      "sha256": "ac28b35c2b940210bec0fff8e424b07fd0efe9112ab178a10533583f251a386c"
+    },
+    {
+      "source": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "stored": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "bytes": 246,
+      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
+    },
+    {
+      "source": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
+      "stored": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
+      "bytes": 234,
+      "sha256": "dd64c0308ab2971c456871b990b24a008bdc3ece09833e8dbe9675e33a496e74"
+    },
+    {
+      "source": "naivisense/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
+      "stored": "naivisense/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
+      "bytes": 3934,
+      "sha256": "570c49fd61c67330efb75097018d1b0df0c68d03667631105a5acf5621112b1b"
+    },
+    {
+      "source": "naivisense/ios/Runner.xcworkspace/contents.xcworkspacedata",
+      "stored": "naivisense/ios/Runner.xcworkspace/contents.xcworkspacedata",
+      "bytes": 234,
+      "sha256": "505cf76cad37d19ae93e07254f2235ffd0095362bcbaa253c463d79896f6b8e0"
+    },
+    {
+      "source": "naivisense/ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "stored": "naivisense/ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "bytes": 246,
+      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
+    },
+    {
+      "source": "naivisense/ios/Runner.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
+      "stored": "naivisense/ios/Runner.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
+      "bytes": 234,
+      "sha256": "dd64c0308ab2971c456871b990b24a008bdc3ece09833e8dbe9675e33a496e74"
+    },
+    {
       "source": "naivisense/ios/Runner/AppDelegate.swift",
       "stored": "naivisense/ios/Runner/AppDelegate.swift",
       "bytes": 555,
@@ -3525,54 +3615,6 @@
       "stored": "naivisense/ios/Runner/SceneDelegate.swift",
       "bytes": 82,
       "sha256": "edce811c671ca0a6ccb14753e14e16deb0d89a0adf4f1b685e362d87d8f4c366"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcodeproj/project.pbxproj",
-      "stored": "naivisense/ios/Runner.xcodeproj/project.pbxproj",
-      "bytes": 31798,
-      "sha256": "ba8148f714c3d354dfdd29a94cca2fa464e20b43ff31c5f6f7b87bc56e6eec1a"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
-      "stored": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
-      "bytes": 142,
-      "sha256": "ac28b35c2b940210bec0fff8e424b07fd0efe9112ab178a10533583f251a386c"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "stored": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "bytes": 246,
-      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
-      "stored": "naivisense/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
-      "bytes": 234,
-      "sha256": "dd64c0308ab2971c456871b990b24a008bdc3ece09833e8dbe9675e33a496e74"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
-      "stored": "naivisense/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
-      "bytes": 3934,
-      "sha256": "570c49fd61c67330efb75097018d1b0df0c68d03667631105a5acf5621112b1b"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcworkspace/contents.xcworkspacedata",
-      "stored": "naivisense/ios/Runner.xcworkspace/contents.xcworkspacedata",
-      "bytes": 234,
-      "sha256": "505cf76cad37d19ae93e07254f2235ffd0095362bcbaa253c463d79896f6b8e0"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "stored": "naivisense/ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "bytes": 246,
-      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
-    },
-    {
-      "source": "naivisense/ios/Runner.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
-      "stored": "naivisense/ios/Runner.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
-      "bytes": 234,
-      "sha256": "dd64c0308ab2971c456871b990b24a008bdc3ece09833e8dbe9675e33a496e74"
     },
     {
       "source": "naivisense/ios/RunnerTests/RunnerTests.swift",
@@ -5789,10 +5831,46 @@
       "sha256": "8466af04f7c5c4acbb709baec74229a592402501aa9a8009285420eb637c65c3"
     },
     {
+      "source": "naivisense/macos/Runner.xcodeproj/project.pbxproj",
+      "stored": "naivisense/macos/Runner.xcodeproj/project.pbxproj",
+      "bytes": 28621,
+      "sha256": "a517820242e6fb7f8d5b031a9086ff072714e17beff4b25eeb6b32e89bf7cc00"
+    },
+    {
+      "source": "naivisense/macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "stored": "naivisense/macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "bytes": 246,
+      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
+    },
+    {
+      "source": "naivisense/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
+      "stored": "naivisense/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
+      "bytes": 4697,
+      "sha256": "756c43e510a468365255b44338daf63182bd87eb6d5c18a25d9e9901920b59e7"
+    },
+    {
+      "source": "naivisense/macos/Runner.xcworkspace/contents.xcworkspacedata",
+      "stored": "naivisense/macos/Runner.xcworkspace/contents.xcworkspacedata",
+      "bytes": 159,
+      "sha256": "706a4c812f2a1e220e6785c27580020d58048e2ae4d30d1280f3c43344ce6b38"
+    },
+    {
+      "source": "naivisense/macos/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "stored": "naivisense/macos/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+      "bytes": 246,
+      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
+    },
+    {
       "source": "naivisense/macos/Runner/AppDelegate.swift",
       "stored": "naivisense/macos/Runner/AppDelegate.swift",
       "bytes": 324,
       "sha256": "5b9cbdcb563ad8578a99b7c283958490e4af537322e9092fe1efbb3c29ab3e1b"
+    },
+    {
+      "source": "naivisense/macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json",
+      "stored": "naivisense/macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json",
+      "bytes": 1359,
+      "sha256": "992ba63d183dfb8f8e3af38ac203d834d23c004da1417c438b4c5a3d7d1d7103"
     },
     {
       "source": "naivisense/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png",
@@ -5835,12 +5913,6 @@
       "stored": "naivisense/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png",
       "bytes": 2218,
       "sha256": "6ad229623498e5f1277800db3ab7cb11faf85eb2569e1213f7d8e55003c07b42"
-    },
-    {
-      "source": "naivisense/macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json",
-      "stored": "naivisense/macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json",
-      "bytes": 1359,
-      "sha256": "992ba63d183dfb8f8e3af38ac203d834d23c004da1417c438b4c5a3d7d1d7103"
     },
     {
       "source": "naivisense/macos/Runner/Base.lproj/MainMenu.xib",
@@ -5897,36 +5969,6 @@
       "sha256": "c3b881c72aa4cca9cf50da6654c4d675dec929056692af46a6fbecd00aef5990"
     },
     {
-      "source": "naivisense/macos/Runner.xcodeproj/project.pbxproj",
-      "stored": "naivisense/macos/Runner.xcodeproj/project.pbxproj",
-      "bytes": 28621,
-      "sha256": "a517820242e6fb7f8d5b031a9086ff072714e17beff4b25eeb6b32e89bf7cc00"
-    },
-    {
-      "source": "naivisense/macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "stored": "naivisense/macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "bytes": 246,
-      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
-    },
-    {
-      "source": "naivisense/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
-      "stored": "naivisense/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
-      "bytes": 4697,
-      "sha256": "756c43e510a468365255b44338daf63182bd87eb6d5c18a25d9e9901920b59e7"
-    },
-    {
-      "source": "naivisense/macos/Runner.xcworkspace/contents.xcworkspacedata",
-      "stored": "naivisense/macos/Runner.xcworkspace/contents.xcworkspacedata",
-      "bytes": 159,
-      "sha256": "706a4c812f2a1e220e6785c27580020d58048e2ae4d30d1280f3c43344ce6b38"
-    },
-    {
-      "source": "naivisense/macos/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "stored": "naivisense/macos/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
-      "bytes": 246,
-      "sha256": "d557c2c32fc6258ec28981fa45dc847b76c9968beb90a2e26d13ef9c4ea45c30"
-    },
-    {
       "source": "naivisense/macos/RunnerTests/RunnerTests.swift",
       "stored": "naivisense/macos/RunnerTests/RunnerTests.swift",
       "bytes": 302,
@@ -5943,12 +5985,6 @@
       "stored": "naivisense/pubspec.yaml",
       "bytes": 1180,
       "sha256": "baf953e7023a6f14d3c953d8575cd5a2486980e4302881c1878a907a2612392b"
-    },
-    {
-      "source": "naivisense/README.md",
-      "stored": "naivisense/README.md",
-      "bytes": 404,
-      "sha256": "be5dca7ed95d687f2416206268cc2b3be8c060d503f335d9255963673aeec0cf"
     },
     {
       "source": "naivisense/test/account_access_test.dart",
@@ -6491,6 +6527,12 @@
       "sha256": "d765fdd05f63ad099e585a2cced0cbff13ec3229b7de68c8681b2107db850089"
     },
     {
+      "source": "naivisense/windows/runner/Runner.rc",
+      "stored": "naivisense/windows/runner/Runner.rc",
+      "bytes": 3164,
+      "sha256": "62070426ed3684a8c0c7e668d5bd29c4ba9c97ae765abfe7cd43948df280f474"
+    },
+    {
       "source": "naivisense/windows/runner/flutter_window.cpp",
       "stored": "naivisense/windows/runner/flutter_window.cpp",
       "bytes": 2193,
@@ -6527,12 +6569,6 @@
       "sha256": "639a56233fcd8cbcb8bbefcd93e4680ec2664f32d9acfb3d2ec1d8726a96e090"
     },
     {
-      "source": "naivisense/windows/runner/Runner.rc",
-      "stored": "naivisense/windows/runner/Runner.rc",
-      "bytes": 3164,
-      "sha256": "62070426ed3684a8c0c7e668d5bd29c4ba9c97ae765abfe7cd43948df280f474"
-    },
-    {
       "source": "naivisense/windows/runner/utils.cpp",
       "stored": "naivisense/windows/runner/utils.cpp",
       "bytes": 2237,
@@ -6561,24 +6597,6 @@
       "stored": "naivisense_assessment_journey.svg",
       "bytes": 74742,
       "sha256": "994d2f2e14752649f8ec4bd882f885e83a63afc66485a3890215b655c03c9f74"
-    },
-    {
-      "source": "RAG_DIET_PLAN_KNOWLEDGE_BASE.md",
-      "stored": "RAG_DIET_PLAN_KNOWLEDGE_BASE.md",
-      "bytes": 22925,
-      "sha256": "07c2f2e13c12e1d90d68551273243823e9d484b77cf10595036b762f3bcb5cce"
-    },
-    {
-      "source": "RAG_HOME_PLAN_KNOWLEDGE_BASE.md",
-      "stored": "RAG_HOME_PLAN_KNOWLEDGE_BASE.md",
-      "bytes": 18249,
-      "sha256": "872046679589f54ee795853b9a8bb20f601c2c63418771cf8955929d7552a60a"
-    },
-    {
-      "source": "README.md",
-      "stored": "README.md",
-      "bytes": 7018,
-      "sha256": "d1a66f86d56d6d730efbddca82f1229ca373ec3296a432f8096211b58e6f4c64"
     },
     {
       "source": "start_local.bat",
@@ -6713,6 +6731,12 @@
       "sha256": "d686da2d1c8a5d6ffa1a29da8a4e355126c8bbcbd9731a729710039838dcb84d"
     },
     {
+      "source": "tools/capacity_asgi.py",
+      "stored": "tools/capacity_asgi.py",
+      "bytes": 1222,
+      "sha256": "841d4ca953b46e197b7197be7c85d71d8cdb55a7a55a0f874e9570b2cd001df0"
+    },
+    {
       "source": "tools/check_operations.py",
       "stored": "tools/check_operations.py",
       "bytes": 3070,
@@ -6789,6 +6813,12 @@
       "stored": "tools/verify_operations.py",
       "bytes": 4744,
       "sha256": "070d3cd4d40cef3bca33fc9bb56592fc5ef9f199fb274f0d3cffcfe3c82ddb0c"
+    },
+    {
+      "source": "tools/verify_staging_capacity.py",
+      "stored": "tools/verify_staging_capacity.py",
+      "bytes": 16422,
+      "sha256": "f6fe4bb739777f69376bad7c545ba9dfcf1a1b389ff95a2029bcf547d46c1838"
     },
     {
       "source": "tools/verify_v1_live.py",

@@ -52,7 +52,7 @@ def _budget(key,limit):
 if sio:
     @sio.event
     async def connect(sid,environ,auth):
-        try:await run_in_threadpool(_budget,'socket:connect:ip:'+str(environ.get('REMOTE_ADDR','unknown')),60)
+        try:await run_in_threadpool(_budget,'socket:connect:ip:'+str(environ.get('REMOTE_ADDR','unknown')),settings.socket_connect_ip_per_minute)
         except Exception:return False
         if auth is not None and not isinstance(auth,dict):return False
         token=(auth or {}).get("token")

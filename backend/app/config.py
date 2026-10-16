@@ -25,6 +25,7 @@ class Settings:
     max_request_bytes: int = int(os.getenv("MAX_REQUEST_BYTES", str(160*1024*1024)))
     rate_limit_per_minute: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "180"))
     user_rate_limit_per_minute: int = int(os.getenv("USER_RATE_LIMIT_PER_MINUTE", "600"))
+    socket_connect_ip_per_minute: int = int(os.getenv("SOCKET_CONNECT_IP_PER_MINUTE", "600"))
     upload_concurrency: int = int(os.getenv("UPLOAD_CONCURRENCY", "16"))
     auth_rate_limit_per_minute: int = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "60"))
     upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads")
@@ -128,8 +129,8 @@ class Settings:
             raise RuntimeError("JOBS_ENABLED must be true in production for durable delivery")
         if self.api_workers>1 and not self.redis_url:
             raise RuntimeError("Multiple API workers require REDIS_URL for shared realtime delivery")
-        if self.jwt_access_secret==self.jwt_refresh_secret:
-            raise RuntimeError("Access and refresh signing secrets must be different")
+        if len(set(secrets_to_check.values())) != len(secrets_to_check):
+            raise RuntimeError("Production signing, OAuth and field-encryption secrets must all be different")
         if not all((self.recovery_smtp_host,self.recovery_smtp_user,self.recovery_smtp_password,self.recovery_smtp_from)):
             raise RuntimeError("Production password recovery SMTP must be configured")
         if not 1<=self.access_ttl_minutes<=30 or not 1<=self.refresh_ttl_days<=30:
@@ -144,6 +145,7 @@ def get_settings() -> Settings:
     if s.max_request_bytes <= 0 or s.upload_max_bytes <= 0 or s.video_upload_max_bytes <= 0:
         raise RuntimeError("Request/upload size limits must be positive")
     if not 1<=s.api_workers<=16:raise RuntimeError('API_WORKERS must be between 1 and 16')
+    if not 1<=s.socket_connect_ip_per_minute<=10000:raise RuntimeError('SOCKET_CONNECT_IP_PER_MINUTE must be between 1 and 10000')
     if min(s.ai_user_per_minute,s.ai_centre_per_minute,s.ai_centre_per_day,s.ai_provider_concurrency)<=0:raise RuntimeError('AI budgets and concurrency must be positive')
     if min(s.rate_limit_per_minute,s.user_rate_limit_per_minute,s.upload_concurrency,s.auth_rate_limit_per_minute,s.access_ttl_minutes,s.refresh_ttl_days)<=0:
         raise RuntimeError("Rate limits and session lifetimes must be positive")
