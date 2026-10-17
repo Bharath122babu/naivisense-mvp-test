@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/data/models/editable_home_plan.dart';
@@ -20,91 +21,170 @@ import '../../../data/repositories/videos_repository.dart';
 import '../../../data/repositories/ai_repository.dart';
 import '../../../data/models/video_item.dart';
 
-final therapistChildrenProvider = FutureProvider<List<ChildModel>>(
-  (ref) => ref.read(childrenRepositoryProvider).getChildren(),
+final therapistChildrenProvider = FutureProvider.autoDispose<List<ChildModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'children',
+    load: () => ref.read(childrenRepositoryProvider).getChildren(),
+  ),
 );
 
-final therapistChildSessionsProvider =
-    FutureProvider.family<List<SessionModel>, String>(
-      (ref, childId) =>
-          ref.read(sessionsRepositoryProvider).getSessions(childId: childId),
+final therapistChildSessionsProvider = FutureProvider.autoDispose
+    .family<List<SessionModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        childId: childId,
+        load: () =>
+            ref.read(sessionsRepositoryProvider).getSessions(childId: childId),
+      ),
     );
 
-final therapistChildPlanProvider =
-    FutureProvider.family<HomePlanModel?, String>(
-      (ref, childId) =>
-          ref.read(homePlansRepositoryProvider).getActivePlan(childId),
+final therapistChildPlanProvider = FutureProvider.autoDispose
+    .family<HomePlanModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'home_plan',
+        childId: childId,
+        load: () =>
+            ref.read(homePlansRepositoryProvider).getActivePlan(childId),
+      ),
     );
 
-final therapistChildDietPlanProvider =
-    FutureProvider.family<DietPlanModel?, String>(
-      (ref, childId) =>
-          ref.read(dietPlansRepositoryProvider).getActivePlan(childId),
+final therapistChildDietPlanProvider = FutureProvider.autoDispose
+    .family<DietPlanModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'diet_plan',
+        childId: childId,
+        load: () =>
+            ref.read(dietPlansRepositoryProvider).getActivePlan(childId),
+      ),
     );
 
 /// The newest un-approved AI draft for this child (Home/Diet Plan), if
 /// any — recovered from the backend so a generated-but-never-approved
 /// plan is still visible after navigating away or restarting the app,
 /// rather than only within the in-memory session that generated it.
-final therapistChildPendingHomePlanDraftProvider =
-    FutureProvider.family<AiDraftModel?, String>(
-      (ref, childId) =>
-          ref.read(homePlansRepositoryProvider).getPendingDraft(childId),
+final therapistChildPendingHomePlanDraftProvider = FutureProvider.autoDispose
+    .family<AiDraftModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'drafts',
+        childId: childId,
+        load: () =>
+            ref.read(homePlansRepositoryProvider).getPendingDraft(childId),
+      ),
     );
 
-final therapistChildPendingDietPlanDraftProvider =
-    FutureProvider.family<GeneratedDietPlan?, String>(
-      (ref, childId) =>
-          ref.read(dietPlansRepositoryProvider).getPendingDraft(childId),
+final therapistChildPendingDietPlanDraftProvider = FutureProvider.autoDispose
+    .family<GeneratedDietPlan?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'drafts',
+        childId: childId,
+        load: () =>
+            ref.read(dietPlansRepositoryProvider).getPendingDraft(childId),
+      ),
     );
 
-final therapistSessionsProvider = FutureProvider<List<SessionModel>>(
-  (ref) => ref.read(sessionsRepositoryProvider).getUpcoming(),
-);
-
-final therapistChildNextSessionProvider =
-    FutureProvider.family<SessionModel?, String>(
-      (ref, childId) =>
-          ref.read(sessionsRepositoryProvider).getNextSession(childId: childId),
+final therapistSessionsProvider =
+    FutureProvider.autoDispose<List<SessionModel>>(
+      (ref) => resourceRead(
+        ref,
+        resource: 'sessions',
+        load: () => ref.read(sessionsRepositoryProvider).getUpcoming(),
+      ),
     );
 
-final therapistSessionNotesProvider =
-    FutureProvider.family<SessionNotes?, String>((ref, sessionId) {
-      return ref.read(sessionsRepositoryProvider).getSessionNotes(sessionId);
-    });
-
-final parentSessionNotesProvider = FutureProvider.family<SessionNotes?, String>(
-  (ref, sessionId) {
-    return ref.read(sessionsRepositoryProvider).getSessionNotes(sessionId);
-  },
-);
-
-final therapistChildGoalsProvider =
-    FutureProvider.family<List<GoalModel>, String>(
-      (ref, childId) =>
-          ref.read(goalsRepositoryProvider).getGoals(childId: childId),
+final therapistChildNextSessionProvider = FutureProvider.autoDispose
+    .family<SessionModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        childId: childId,
+        load: () => ref
+            .read(sessionsRepositoryProvider)
+            .getNextSession(childId: childId),
+      ),
     );
 
-final therapistChildReviewsProvider =
-    FutureProvider.family<List<ReviewModel>, String>(
-      (ref, childId) =>
-          ref.read(reviewsRepositoryProvider).getReviews(childId: childId),
+final therapistSessionNotesProvider = FutureProvider.autoDispose
+    .family<SessionNotes?, String>(
+      (ref, sessionId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        load: () async {
+          return ref
+              .read(sessionsRepositoryProvider)
+              .getSessionNotes(sessionId);
+        },
+      ),
     );
 
-final therapistChildVideosProvider =
-    FutureProvider.family<List<VideoItemModel>, String>(
-      (ref, childId) =>
-          ref.read(videosRepositoryProvider).getVideos(childId: childId),
+final parentSessionNotesProvider = FutureProvider.autoDispose
+    .family<SessionNotes?, String>(
+      (ref, sessionId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        load: () async {
+          return ref
+              .read(sessionsRepositoryProvider)
+              .getSessionNotes(sessionId);
+        },
+      ),
     );
 
-final therapistAiDraftsProvider =
-    FutureProvider.family<List<AiDraftModel>, String>(
-      (ref, childId) => ref.read(aiRepositoryProvider).listDrafts(childId),
+final therapistChildGoalsProvider = FutureProvider.autoDispose
+    .family<List<GoalModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'goals',
+        childId: childId,
+        load: () =>
+            ref.read(goalsRepositoryProvider).getGoals(childId: childId),
+      ),
+    );
+
+final therapistChildReviewsProvider = FutureProvider.autoDispose
+    .family<List<ReviewModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'reviews',
+        childId: childId,
+        load: () =>
+            ref.read(reviewsRepositoryProvider).getReviews(childId: childId),
+      ),
+    );
+
+final therapistChildVideosProvider = FutureProvider.autoDispose
+    .family<List<VideoItemModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'videos',
+        childId: childId,
+        load: () =>
+            ref.read(videosRepositoryProvider).getVideos(childId: childId),
+      ),
+    );
+
+final therapistAiDraftsProvider = FutureProvider.autoDispose
+    .family<List<AiDraftModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'drafts',
+        childId: childId,
+        load: () => ref.read(aiRepositoryProvider).listDrafts(childId),
+      ),
     );
 
 final therapistPendingVerificationsProvider =
-    FutureProvider<List<VerificationItem>>(
-      (ref) => ref.read(verificationRepositoryProvider).getPending(),
+    FutureProvider.autoDispose<List<VerificationItem>>(
+      (ref) => resourceRead(
+        ref,
+        resource: 'verifications',
+        load: () => ref.read(verificationRepositoryProvider).getPending(),
+      ),
     );
 
 class AiGenerateState {

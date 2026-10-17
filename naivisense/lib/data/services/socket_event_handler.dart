@@ -5,6 +5,7 @@ import 'account_cache.dart';
 import 'api_service.dart';
 import 'storage_service.dart';
 import 'socket_service.dart';
+import 'resource_cache.dart';
 
 class SocketEventHandler {
   final Ref ref;
@@ -44,17 +45,46 @@ class SocketEventHandler {
     _initialized = true;
     final socket = ref.read(socketServiceProvider);
     _service = socket;
-    void refresh(dynamic _) => invalidateAccountReads(ref);
-    socket.on('dataChanged', (_) {
+    socket.on('dataChanged', (dynamic data) {
+      if (data is Map && data['resource'] is String) {
+        final resource = data['resource'] as String;
+        if (resource == 'access') {
+          invalidateAccountReads(ref);
+          unawaited(_renewCredentials());
+        } else {
+          ref
+              .read(resourceCacheProvider)
+              .changed(
+                resource,
+                childId: data['childId'] as String?,
+                centerId: data['centerId'] as String?,
+                revision: data['revision'] is int
+                    ? data['revision'] as int
+                    : null,
+              );
+        }
+        return;
+      }
+      // Compatibility with older backends sending an empty invalidation.
       _refreshTimer ??= Timer(const Duration(seconds: 2), () {
         _refreshTimer = null;
         if (_initialized) invalidateAccountReads(ref);
       });
     });
-    socket.on('sessionUpdated', refresh);
+    socket.on('sessionUpdated', (dynamic data) {
+      ref
+          .read(resourceCacheProvider)
+          .changed(
+            'sessions',
+            childId: data is Map ? data['childId'] as String? : null,
+          );
+    });
     socket.on('authenticationRequired', (_) => unawaited(_renewCredentials()));
     // Reconnects may have missed any number of events while offline.
-    socket.on('connectionRestored', refresh);
+    socket.on('connectionRestored', (_) {
+      ref.read(resourceCacheProvider).reconnect();
+      unawaited(_renewCredentials());
+    });
   }
 
   void dispose() {

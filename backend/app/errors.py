@@ -63,7 +63,7 @@ async def database_error_handler(request:Request, exc:Exception):
     original=getattr(exc,"orig",None)
     sqlstate=getattr(original,"sqlstate",None)
     # Bad queries/schema are programming faults, not a temporary outage.
-    if sqlstate and not sqlstate.startswith(("08","53","57")):
+    if sqlstate and not sqlstate.startswith(("08","53","57")) and sqlstate not in {'55P03','40001','40P01'}:
         return await internal_error_handler(request,exc)
     if isinstance(original,sqlite3.OperationalError) and not any(
         marker in str(original).lower() for marker in ("locked","busy","unable to open database","disk i/o")

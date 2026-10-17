@@ -441,9 +441,9 @@ def setting_delete(key:str,user=Depends(require_roles("center_head")),db:Session
 
 # Videos
 @videos_router.post("")
-def video_create(video:UploadFile=File(...),title:str=Form(...),description:str|None=Form(None),category:str=Form("education"),child_id:str|None=Form(None),visibility:str=Form("internal"),linked_concern_id:str|None=Form(None),linked_alert_id:str|None=Form(None),linked_review_id:str|None=Form(None),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
+def video_create(request:Request,video:UploadFile=File(...),title:str=Form(...),description:str|None=Form(None),category:str=Form("education"),child_id:str|None=Form(None),visibility:str=Form("internal"),linked_concern_id:str|None=Form(None),linked_alert_id:str|None=Form(None),linked_review_id:str|None=Form(None),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
     if user.role=="parent" and not child_id: raise AppError(422,"VALIDATION_ERROR","A parent video must be linked to their child")
-    if child_id:get_child(db,user,child_id,True)
+    if child_id:get_child(db,user,child_id)
     title=req_str({'title':title},'title',1,200)
     category=req_str({'category':category},'category',1,40)
     description=opt_str({'description':description},'description',5000)
@@ -455,7 +455,19 @@ def video_create(video:UploadFile=File(...),title:str=Form(...),description:str|
             record=_item(db,cls,user,ident)
             if not child_id or record.child_id!=child_id:raise AppError(422,"VALIDATION_ERROR","Linked record must belong to the video's child")
             linked[field]=ident
+    identity=(user.id,center_id_for(user),user.role)
+    db.rollback()  # No row lock or pooled connection during file/provider I/O.
     path,url=save_upload_sync(video,category="videos",allowed=SAFE_VIDEO,max_bytes=get_settings().video_upload_max_bytes)
+    # Permissions/links may have changed during a long upload. The pre-existing
+    # durable orphan job reclaims bytes if this final validation cannot commit.
+    user=get_current_user(request,request.headers.get('authorization'),db)
+    if identity!=(user.id,center_id_for(user),user.role):
+        raise AppError(409,'ACCESS_CHANGED','Your access changed during upload. Refresh before trying again')
+    if child_id:get_child(db,user,child_id,True)
+    for field,ident,cls in [('linked_concern_id',linked_concern_id,models.Concern),('linked_alert_id',linked_alert_id,models.Alert),('linked_review_id',linked_review_id,models.Review)]:
+        if ident:
+            record=_item(db,cls,user,ident)
+            if record.child_id!=child_id:raise AppError(409,'LINK_CHANGED','The linked record changed during upload')
     v=models.Video(center_id=center_id_for(user),child_id=child_id,uploaded_by=user.id,uploaded_by_role=user.role,title=title,description=description,category=category,url=url,storage_key=path,visibility=visibility,**linked)
     db.add(v)
     return commit_upload(db,path,lambda: model_dict(v,omit=("storage_key",)))
@@ -531,6 +543,7 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         elif category=='photos':exists=db.query(models.User.id).filter_by(photo_url=path,deleted_at=None).first() or db.query(models.Child.id).filter_by(photo_url=path,deleted_at=None).first()
         else:exists=db.query(models.TherapistProfile.user_id).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first() or db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first()
         if not exists:raise AppError(404,'NOT_FOUND','Media not found')
+        db.rollback()  # Release the read connection before cloud-file I/O.
         return FileResponse(resolve_media(category,key))
     cid=center_id_for(user)
     if category=="videos":
@@ -543,6 +556,7 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         child=db.query(models.Child).filter_by(photo_url=url,deleted_at=None).first()
         if child:
             get_child(db,user,child.id)
+            db.rollback()
             return FileResponse(resolve_media(category,key))
         if not owner or center_id_for(owner)!=cid: raise AppError(404,"NOT_FOUND","Media not found")
         if user.role=="parent" and owner.id!=user.id:
@@ -555,4 +569,5 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         if user.role!="center_head" and prof.user_id!=user.id: raise AppError(403,"FORBIDDEN","Media is not visible to this user")
     else:
         raise AppError(404,"NOT_FOUND","Media not found")
+    db.rollback()
     return FileResponse(resolve_media(category,key))

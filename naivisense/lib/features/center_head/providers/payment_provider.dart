@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/payment.dart';
@@ -9,13 +10,22 @@ import '../../../data/services/error_handler_service.dart';
 /// below can invalidate them after a successful create — same pattern
 /// `ParentEnrollmentNotifier` already uses for `parentsProvider`/
 /// `allParentsProvider`. Same repository calls, unchanged behavior.
-final paymentsListProvider = FutureProvider<List<PaymentModel>>(
-  (ref) => ref.read(paymentsRepositoryProvider).getPayments(),
+final paymentsListProvider = FutureProvider.autoDispose<List<PaymentModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'payments',
+    load: () => ref.read(paymentsRepositoryProvider).getPayments(),
+  ),
 );
 
-final paymentsSummaryProvider = FutureProvider<Map<String, dynamic>>(
-  (ref) => ref.read(paymentsRepositoryProvider).getSummary(),
-);
+final paymentsSummaryProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>(
+      (ref) => resourceRead(
+        ref,
+        resource: 'payments',
+        load: () => ref.read(paymentsRepositoryProvider).getSummary(),
+      ),
+    );
 
 class RecordPaymentState {
   final bool loading;

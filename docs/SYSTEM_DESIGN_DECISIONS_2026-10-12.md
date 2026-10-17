@@ -1,5 +1,7 @@
 # System design decisions — 12 October 2026
 
+**Latest caching/resource plan:** [Final caching, database/cache protection, bucket limits, media and CDN plan — October 17](CACHE_AND_RESOURCE_PROTECTION_PLAN_2026-10-17.md). This is the current implementation specification for those topics; the older observations below remain historical.
+
 **Latest account/system update:** [Centre membership, approval and request handling — October 15, build 10](CENTRE_MEMBERSHIP_AND_SYSTEM_REVIEW_2026-10-15.md). This adds centre-ID applications and private activation, with 188 business operations across 152 paths. Four route names are not four backend servers.
 
 **Later implementation:** [October 15 release report](UPGRADE_IMPLEMENTATION_2026-10-15.md). The original review below is historical. It does not describe the updated release. STT was subsequently requested and is now enabled as reviewed device speech input; TTS remains disabled.

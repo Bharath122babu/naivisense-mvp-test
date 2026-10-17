@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/api_service.dart';
 import '../services/error_handler_service.dart';
@@ -7,8 +8,13 @@ final childrenRepositoryProvider = Provider<ChildrenRepository>(
   (ref) => ChildrenRepository(ref.read(apiServiceProvider)),
 );
 
-final childByIdProvider = FutureProvider.family<ChildModel, String>(
-  (ref, id) => ref.read(childrenRepositoryProvider).getChild(id),
+final childByIdProvider = FutureProvider.autoDispose.family<ChildModel, String>(
+  (ref, id) => resourceRead(
+    ref,
+    resource: 'children',
+    childId: id,
+    load: () => ref.read(childrenRepositoryProvider).getChild(id),
+  ),
 );
 
 class ChildrenRepository {

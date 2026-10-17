@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/user.dart';
 import '../../../data/repositories/children_repository.dart';
@@ -6,24 +7,36 @@ import '../../../data/services/error_handler_service.dart';
 import 'center_head_provider.dart';
 
 // Fetch therapists for dropdown
-final therapistsProvider = FutureProvider<List<UserModel>>((ref) async {
-  final api = ref.read(apiServiceProvider);
-  final res = await api.get('/users/staff', params: {'role': 'therapist'});
-  final list = res.data as List<dynamic>;
-  return list
-      .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
-      .toList();
-});
+final therapistsProvider = FutureProvider.autoDispose<List<UserModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'accounts',
+    load: () async {
+      final api = ref.read(apiServiceProvider);
+      final res = await api.get('/users/staff', params: {'role': 'therapist'});
+      final list = res.data as List<dynamic>;
+      return list
+          .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    },
+  ),
+);
 
 // Fetch parents for dropdown
-final parentsProvider = FutureProvider<List<UserModel>>((ref) async {
-  final api = ref.read(apiServiceProvider);
-  final res = await api.get('/users/staff', params: {'role': 'parent'});
-  final list = res.data as List<dynamic>;
-  return list
-      .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
-      .toList();
-});
+final parentsProvider = FutureProvider.autoDispose<List<UserModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'accounts',
+    load: () async {
+      final api = ref.read(apiServiceProvider);
+      final res = await api.get('/users/staff', params: {'role': 'parent'});
+      final list = res.data as List<dynamic>;
+      return list
+          .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    },
+  ),
+);
 
 class EnrollmentState {
   final bool loading;

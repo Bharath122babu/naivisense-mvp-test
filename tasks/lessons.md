@@ -12,6 +12,12 @@ Read this file at the start of every Claude Code session. Add an entry after eac
 
 ## Lessons
 
+### 2026-10-17 - A load-test size is not a user ceiling
+
+- **Correction:** An earlier 250-user test was repeatedly described as if it were the product's intended limit.
+- **Prevention rule:** Distinguish registered population, active concurrency, request rate and measured resource capacity. Never turn a test sample into a business cap.
+- **NaiviSense application:** Use configurable workload/connection budgets and progressively larger tests; do not impose a 250-user registration or access cutoff.
+
 ### 2026-10-08 - Use the supplied logo throughout the app
 
 - **Correction:** The intro used the supplied artwork while login and role navigation still showed an N placeholder.

@@ -113,3 +113,18 @@ No production acceptance claimed; no purchases authorized or made.
 - [ ] Verify real email, on-call alert delivery, always-available app hosting and deployed rollback; owner supplies Calendar access and performs physical-phone acceptance.
 
 Evidence and explicit service dependencies: `docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md`.
+
+## Final caching and resource protection plan — 17 October 2026
+
+Specification: `docs/CACHE_AND_RESOURCE_PROTECTION_PLAN_2026-10-17.md`.
+Objective: targeted fresh reads, bounded PostgreSQL/media work, shared admission
+without reset/bypass, and a verified free-plan budget. Implementation is in progress.
+
+- [x] Recheck current source, reproduce duplicate media fills and verify focused access/realtime tests; consolidate the final specification.
+- [ ] Establish policy/metrics and regressions; replace broad refreshes with resource revisions, freshness fallback, read deduplication and paging.
+  - In progress: transactional resource revisions/outbox, scoped provider refresh, visible-data expiry and account-safe in-flight read combining. Paging remains a separate UI/API change; preserve complete existing lists until that contract is ready.
+- [ ] Bound deployment-wide database admission/pools/timeouts and release connections around external calls.
+- [ ] Add safe media miss combining, bounded local eviction and verified upstream ranges.
+- [ ] Implement shared token buckets, security/daily budgets and fair bounded jobs; validate owned Redis consent/quota before an explicit backend-mode cutover.
+- [ ] Stage versioned public CDN delivery and verify privacy/old-client compatibility.
+- [ ] Pass PostgreSQL/Redis/Flutter/mixed outage and capacity gates, then update matching Git, ZIP and signed test APK.

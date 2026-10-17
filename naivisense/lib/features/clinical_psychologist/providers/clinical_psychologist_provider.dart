@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/child.dart';
@@ -7,14 +8,23 @@ import '../../../data/repositories/concerns_repository.dart';
 import '../../../data/repositories/videos_repository.dart';
 import '../../../data/services/error_handler_service.dart';
 
-final cpChildrenProvider = FutureProvider<List<ChildModel>>(
-  (ref) => ref.read(childrenRepositoryProvider).getChildren(),
+final cpChildrenProvider = FutureProvider.autoDispose<List<ChildModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'children',
+    load: () => ref.read(childrenRepositoryProvider).getChildren(),
+  ),
 );
 
-final cpChildConcernsProvider =
-    FutureProvider.family<List<ConcernModel>, String>(
-      (ref, childId) =>
-          ref.read(concernsRepositoryProvider).getConcerns(childId: childId),
+final cpChildConcernsProvider = FutureProvider.autoDispose
+    .family<List<ConcernModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'concerns',
+        childId: childId,
+        load: () =>
+            ref.read(concernsRepositoryProvider).getConcerns(childId: childId),
+      ),
     );
 
 class RaiseConcernState {

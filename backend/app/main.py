@@ -144,8 +144,7 @@ def _secure_response(response, request: Request):
     if request.url.path.startswith(('/assets/','/canvaskit/')) and response.status_code==200:response.headers['Cache-Control']='public, max-age=300'
     return response
 
-@app.middleware("http")
-async def hardening(request:Request,call_next):
+async def _harden_request(request:Request,call_next):
     supplied=request.headers.get("x-request-id","")
     request.state.request_id = supplied if re.fullmatch(r'[A-Za-z0-9_-]{8,64}',supplied) else uuid.uuid4().hex
     cookie_auth=bool(request.cookies.get("ns_access") or request.cookies.get("ns_refresh"))
@@ -200,6 +199,21 @@ async def hardening(request:Request,call_next):
         except Exception as error:
             log_event('AUDIT_WRITE_FAILED',error=error,request=request,component='audit')
     return _secure_response(response, request)
+
+from .services.admission import RequestAdmission
+request_admission=RequestAdmission(settings.api_active_requests,settings.api_write_reserve)
+
+@app.middleware('http')
+async def hardening(request:Request,call_next):
+    if not request.url.path.startswith('/api/') or request.method=='OPTIONS':
+        return await _harden_request(request,call_next)
+    try:
+        # Admission precedes the rate-store operation, parser and thread queue.
+        with request_admission.enter(request.method):
+            return await _harden_request(request,call_next)
+    except AppError as error:
+        request.state.request_id=uuid.uuid4().hex
+        return _secure_response(await app_error_handler(request,error),request)
 
 prefix=settings.api_prefix
 app.include_router(centre_router,prefix=prefix)

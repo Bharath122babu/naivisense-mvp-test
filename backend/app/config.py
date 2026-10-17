@@ -27,6 +27,17 @@ class Settings:
     database_url: str = _database_url()
     require_postgres: bool = _bool('REQUIRE_POSTGRES', False)
     require_managed_data: bool = _bool('REQUIRE_MANAGED_DATA', False)
+    database_pool_size: int = int(os.getenv('DATABASE_POOL_SIZE', '8'))
+    database_max_overflow: int = int(os.getenv('DATABASE_MAX_OVERFLOW', '2'))
+    database_pool_timeout: float = float(os.getenv('DATABASE_POOL_TIMEOUT', '2'))
+    database_connection_budget: int = int(os.getenv('DATABASE_CONNECTION_BUDGET', '32'))
+    database_admin_reserve: int = int(os.getenv('DATABASE_ADMIN_RESERVE', '2'))
+    api_replicas: int = int(os.getenv('API_REPLICAS', '1'))
+    database_statement_timeout_ms: int = int(os.getenv('DATABASE_STATEMENT_TIMEOUT_MS', '15000'))
+    database_lock_timeout_ms: int = int(os.getenv('DATABASE_LOCK_TIMEOUT_MS', '2000'))
+    database_idle_timeout_ms: int = int(os.getenv('DATABASE_IDLE_TIMEOUT_MS', '15000'))
+    api_active_requests: int = int(os.getenv('API_ACTIVE_REQUESTS', '32'))
+    api_write_reserve: int = int(os.getenv('API_WRITE_RESERVE', '8'))
     jwt_access_secret: str = os.getenv("JWT_ACCESS_SECRET", "dev-access-change-me-please-use-32bytes")
     jwt_refresh_secret: str = os.getenv("JWT_REFRESH_SECRET", "dev-refresh-change-me-please-use-32bytes")
     jwt_issuer: str = os.getenv("JWT_ISSUER", "naivisense")
@@ -79,6 +90,17 @@ class Settings:
     @property
     def production_like(self) -> bool:
         return self.environment.strip().lower() in {'production','staging'}
+
+    def validate_database_budget(self) -> None:
+        if min(self.database_pool_size, self.database_pool_timeout, self.database_connection_budget,
+               self.api_replicas, self.database_statement_timeout_ms, self.database_lock_timeout_ms,
+               self.database_idle_timeout_ms,self.api_active_requests) <= 0 or min(self.database_max_overflow, self.database_admin_reserve,self.api_write_reserve) < 0:
+            raise RuntimeError('Database pool/timeouts/budgets must be bounded positive values')
+        # Job work uses this same bounded pool. Reserve outside it for operator,
+        # migration and monitoring connections, across all replicas/workers.
+        total = self.api_workers * self.api_replicas * (self.database_pool_size + self.database_max_overflow)
+        if total + self.database_admin_reserve > self.database_connection_budget:
+            raise RuntimeError('Database pools across workers/replicas exceed DATABASE_CONNECTION_BUDGET')
 
     @property
     def secure_http(self) -> bool:
@@ -164,6 +186,7 @@ class Settings:
 @lru_cache
 def get_settings() -> Settings:
     s=Settings()
+    s.validate_database_budget()
     if s.media_storage_backend not in SUPPORTED_MEDIA_BACKENDS:
         raise RuntimeError('MEDIA_STORAGE_BACKEND must be local or vercel_blob')
     if s.media_storage_backend == 'vercel_blob':

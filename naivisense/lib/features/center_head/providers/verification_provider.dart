@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/verification_repository.dart';
@@ -9,9 +10,14 @@ import '../../../data/services/error_handler_service.dart';
 /// own `centerPendingVerificationsProvider` (`center_head_provider.dart`,
 /// left untouched — it only ever needs a count, this screen needs the
 /// full items) — both wrap the same repository call, no new endpoint.
-final verificationListProvider = FutureProvider<List<VerificationItem>>(
-  (ref) => ref.read(verificationRepositoryProvider).getPending(),
-);
+final verificationListProvider =
+    FutureProvider.autoDispose<List<VerificationItem>>(
+      (ref) => resourceRead(
+        ref,
+        resource: 'verifications',
+        load: () => ref.read(verificationRepositoryProvider).getPending(),
+      ),
+    );
 
 class VerificationResolveState {
   final bool loading;

@@ -88,6 +88,14 @@ class RateBucket(Base):
     window: Mapped[int]=mapped_column(Integer, primary_key=True)
     count: Mapped[int]=mapped_column(Integer, nullable=False, default=1)
 
+class ResourceRevision(Base):
+    """Invalidation versions, committed atomically with business writes."""
+    __tablename__='resource_revisions'
+    center_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    child_id: Mapped[str]=mapped_column(String(24), primary_key=True, default='')
+    resource: Mapped[str]=mapped_column(String(32), primary_key=True)
+    revision: Mapped[int]=mapped_column(Integer, nullable=False, default=1)
+
 class AuditEvent(Base, IdTsMixin):
     __tablename__="audit_events"
     actor_id: Mapped[str|None]=mapped_column(String(24), nullable=True, index=True)
