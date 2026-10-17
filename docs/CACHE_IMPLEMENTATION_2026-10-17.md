@@ -38,8 +38,10 @@ budgets and age thresholds are configurable resource policies.
   total connection budget are explicit. Startup rejects a configuration where
   summed worker/replica pools exceed that budget. Background jobs share this
   pool; external migration/backup connections need their own reserved capacity.
-  PostgreSQL transaction-local statement/lock/idle timeouts work with transaction
-  poolers and are not applied to the separate migration/backup engines.
+  PostgreSQL transaction-local statement/lock timeouts work with transaction
+  poolers and are not applied to the separate migration/backup engines. Idle
+  termination is configurable but off by default until the remaining AI,
+  Calendar and email provider phases release their transactions.
 - Authorized media reads release their database connection before Blob fetching.
   Video and profile/document uploads validate in short database phases around
   file/provider I/O. Final authorization is checked again before committing.
@@ -60,8 +62,9 @@ usable connection allowance before changing deployment size.
 worker. `DATABASE_POOL_SIZE=8`, `DATABASE_MAX_OVERFLOW=2` and a two-second pool wait
 bound actual database connections. `DATABASE_CONNECTION_BUDGET=32` includes the
 declared worker/replica pools plus `DATABASE_ADMIN_RESERVE=2`. Default PostgreSQL
-timeouts are 15 seconds per statement, two seconds waiting for locks and 15
-seconds idle in a transaction. Long reports need a separately reviewed job path,
+timeouts are 15 seconds per statement and two seconds waiting for locks. Idle
+termination defaults to disabled; do not enable it until remaining provider
+phases are separated and tested. Long reports need a separately reviewed job path,
 not blanket removal of runtime timeouts.
 
 ## Remaining plan increments
@@ -70,6 +73,8 @@ not blanket removal of runtime timeouts.
   telemetry on the hosted workload.
 - Token buckets, auth sliding windows/cooldowns, durable AI-budget refinements,
   centre fairness and bounded job scheduling/lease renewal.
+- Release transactions around remaining AI, RAG embedding, Calendar and email
+  calls, then enable and verify idle-transaction termination.
 - Shared media miss combining, safe read pins, bounded cache eviction and true
   upstream video range delivery.
 - Selective versioned server result caching after hotspot measurement, explicit
@@ -82,9 +87,13 @@ first. A new CI build is not evidence that the current public host was upgraded.
 
 ## Verification
 
-Initial full backend run: 346 passed / 15 external-service cases skipped locally.
-Additional database/admission/media/migration regressions: 21 passed / three
-PostgreSQL cases skipped locally. Focused Flutter cache/auth/realtime run: 24
-passed before the added account-switch regression. Full verification is rerun on
-the final candidate; PostgreSQL/Redis checks must pass in disposable CI before
-live activation. Route/schema/import/dependency audits passed.
+Full local Flutter run: **776 passed**. Source candidate `0022e80` passed all
+**368 tests without skips** on each of PostgreSQL 16, 17 and 18 with real Redis.
+Its SQLite CI run passed 352 tests with 16 external-service cases skipped, and
+Flutter analysis/tests/web build passed. Route/schema/import/dependency audits
+passed. [First CI run](https://github.com/Bharath122babu/naivisense-mvp-test/actions/runs/39035474315).
+
+Review then identified remaining AI/Calendar transactions spanning provider
+waits. Idle termination was made opt-in to preserve those existing flows; final
+candidate CI verifies this change before any live activation. Signed Android,
+container/recovery and packaging results are recorded only after completion.

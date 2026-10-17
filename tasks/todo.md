@@ -122,8 +122,12 @@ without reset/bypass, and a verified free-plan budget. Implementation is in prog
 
 - [x] Recheck current source, reproduce duplicate media fills and verify focused access/realtime tests; consolidate the final specification.
 - [ ] Establish policy/metrics and regressions; replace broad refreshes with resource revisions, freshness fallback, read deduplication and paging.
-  - In progress: transactional resource revisions/outbox, scoped provider refresh, visible-data expiry and account-safe in-flight read combining. Paging remains a separate UI/API change; preserve complete existing lists until that contract is ready.
+  - [x] Transactional resource revisions/outbox, 63 scoped read providers, foreground/reconnect recovery and account-safe in-flight GET combining; full Flutter and PostgreSQL 16/17/18 + Redis checks passed on the first candidate.
+  - [ ] Explicit paging/search interfaces and hosted workload telemetry. Preserve complete existing lists until the UI contract is ready.
 - [ ] Bound deployment-wide database admission/pools/timeouts and release connections around external calls.
+  - [x] Implement bounded per-worker request admission/write headroom, summed pool budgets, finite pool waits and transaction-local statement/lock timeouts.
+  - [x] Split video/photo/document upload validation around cloud I/O and recheck access; release read connections before media downloads.
+  - [ ] Split remaining AI/RAG/Calendar/mail phases; idle-transaction termination remains opt-in until those paths are safe. Reverify final candidate after this guard change.
 - [ ] Add safe media miss combining, bounded local eviction and verified upstream ranges.
 - [ ] Implement shared token buckets, security/daily budgets and fair bounded jobs; validate owned Redis consent/quota before an explicit backend-mode cutover.
 - [ ] Stage versioned public CDN delivery and verify privacy/old-client compatibility.

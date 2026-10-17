@@ -35,7 +35,8 @@ class Settings:
     api_replicas: int = int(os.getenv('API_REPLICAS', '1'))
     database_statement_timeout_ms: int = int(os.getenv('DATABASE_STATEMENT_TIMEOUT_MS', '15000'))
     database_lock_timeout_ms: int = int(os.getenv('DATABASE_LOCK_TIMEOUT_MS', '2000'))
-    database_idle_timeout_ms: int = int(os.getenv('DATABASE_IDLE_TIMEOUT_MS', '15000'))
+    # Enable only after all AI/Calendar/mail transaction phases are separated.
+    database_idle_timeout_ms: int = int(os.getenv('DATABASE_IDLE_TIMEOUT_MS', '0'))
     api_active_requests: int = int(os.getenv('API_ACTIVE_REQUESTS', '32'))
     api_write_reserve: int = int(os.getenv('API_WRITE_RESERVE', '8'))
     jwt_access_secret: str = os.getenv("JWT_ACCESS_SECRET", "dev-access-change-me-please-use-32bytes")
@@ -94,7 +95,7 @@ class Settings:
     def validate_database_budget(self) -> None:
         if min(self.database_pool_size, self.database_pool_timeout, self.database_connection_budget,
                self.api_replicas, self.database_statement_timeout_ms, self.database_lock_timeout_ms,
-               self.database_idle_timeout_ms,self.api_active_requests) <= 0 or min(self.database_max_overflow, self.database_admin_reserve,self.api_write_reserve) < 0:
+               self.api_active_requests) <= 0 or min(self.database_max_overflow, self.database_admin_reserve,self.api_write_reserve,self.database_idle_timeout_ms) < 0:
             raise RuntimeError('Database pool/timeouts/budgets must be bounded positive values')
         # Job work uses this same bounded pool. Reserve outside it for operator,
         # migration and monitoring connections, across all replicas/workers.

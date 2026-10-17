@@ -14,6 +14,9 @@ def test_connection_budget_counts_every_worker_replica_and_reserve():
         replace(settings,database_connection_budget=31).validate_database_budget()
     with pytest.raises(RuntimeError,match='bounded'):
         replace(settings,database_max_overflow=-1).validate_database_budget()
+    with pytest.raises(RuntimeError,match='bounded'):
+        replace(settings,database_idle_timeout_ms=-1).validate_database_budget()
+    replace(settings,database_idle_timeout_ms=15000).validate_database_budget()
 
 
 def test_exhausted_pool_times_out_instead_of_unbounded_overflow(tmp_path):
@@ -35,3 +38,4 @@ def test_postgres_runtime_has_transaction_local_timeouts():
     with engine.connect() as db:
         assert db.exec_driver_sql('SHOW statement_timeout').scalar_one()=='15s'
         assert db.exec_driver_sql('SHOW lock_timeout').scalar_one()=='2s'
+        assert db.exec_driver_sql('SHOW idle_in_transaction_session_timeout').scalar_one()=='0'

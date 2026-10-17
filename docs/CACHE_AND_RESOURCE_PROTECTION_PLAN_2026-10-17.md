@@ -5,6 +5,10 @@ deployed. This document consolidates the caching, API coordination, database,
 Redis, media, CDN and rate-limiting discussion. No purchase, card, paid plan or
 automatic plan upgrade is authorized.
 
+Implementation has started. See [the first increment and its verification](CACHE_IMPLEMENTATION_2026-10-17.md)
+for what is implemented in source, what is still pending, and deployment gates.
+This plan does not imply that every proposed policy is already live.
+
 ## Capacity policy: no fixed user ceiling
 
 There is no proposed 250-user registration or access cap. That number describes
