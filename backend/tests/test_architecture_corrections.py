@@ -33,6 +33,7 @@ def test_stale_goal_is_rejected_and_encrypted_history_is_atomic(client):
         encoded=rows[-1].snapshot_encrypted
         assert 'Private' not in encoded
         content=json.loads(decrypt_secret(encoded))
+        assert content['record']['version']==2
         assert content['changes']['title']=={'before':'Private original goal','after':'Private new goal'}
         assert rows[-1].actor_id==family['therapist']['_id']
         db.get(models.Goal,goal['_id']).title='Rolled back'

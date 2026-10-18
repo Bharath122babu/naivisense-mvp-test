@@ -38,7 +38,9 @@ def rag_list(user=Depends(require_roles("center_head","therapist","lead_therapis
     cid=center_id_for(user);rows=page.rows(db.query(models.KnowledgeDocument).filter((models.KnowledgeDocument.center_id==cid)|(models.KnowledgeDocument.center_id.is_(None))).order_by(models.KnowledgeDocument.created_at.desc()));return [model_dict(x) for x in rows]
 @rag_router.get("/chunks")
 def rag_chunks(category:str|None=None,limit:int=5,q:str|None=None,user=Depends(require_roles("center_head","therapist","lead_therapist","dietician")),db:Session=Depends(get_db,scope="function")):
-    query=q or category or "therapy knowledge"; chunks=retrieve(db,center_id=center_id_for(user),query=query,top_k=max(1,min(limit,20))); 
+    guard=ProviderGuard.capture(db,user)
+    query=q or category or "therapy knowledge"; chunks=retrieve(db,center_id=center_id_for(user),query=query,top_k=max(1,min(limit,20)));
+    guard.revalidate(db)
     if category:chunks=[x for x in chunks if (x.get("metadata") or {}).get("category") in {category,"general"}]
     return {"chunks":chunks}
 

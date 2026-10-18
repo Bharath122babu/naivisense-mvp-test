@@ -41,6 +41,9 @@ def record_changes(db, *_):
         if not row.id:
             row.id = models.new_id()
             snapshot['id'] = row.id
+        if isinstance(row, (models.Goal, models.Review)):
+            # SQLAlchemy increments this during the flush, after before_flush.
+            snapshot['version'] = (row.version or 1) + (1 if operation == 'update' else 0)
         center = getattr(row, 'center_id', None)
         if not center:
             continue
