@@ -132,3 +132,11 @@ without reset/bypass, and a verified free-plan budget. Implementation is in prog
 - [ ] Implement shared token buckets, security/daily budgets and fair bounded jobs; validate owned Redis consent/quota before an explicit backend-mode cutover.
 - [ ] Stage versioned public CDN delivery and verify privacy/old-client compatibility.
 - [ ] Pass PostgreSQL/Redis/Flutter/mixed outage and capacity gates, then update matching Git, ZIP and signed test APK.
+
+## Approved architecture corrections — 18 October 2026
+
+- [x] Goal/review edit conflicts, encrypted clinical revisions/access audits and provider transaction boundaries verified.
+- [x] Scoped session paging/navigation, durable daily quota, independent delivery lanes and bounded media cache verified.
+- [ ] In progress: push verified source and record real PostgreSQL/Redis CI evidence.
+
+See docs/RELIABILITY_IMPLEMENTATION_2026-10-18.md. Multi-centre/caregiver redesign is deferred; live deployment is separate.

@@ -22,4 +22,21 @@ class ReviewsRepository {
       throw ErrorHandlerService.handle(e);
     }
   }
+
+  Future<ReviewModel> update(
+    ReviewModel original,
+    Map<String, dynamic> changes,
+  ) async {
+    try {
+      final response = await _api.patch(
+        '/reviews/${original.id}',
+        data: {...changes, 'expected_version': original.version},
+      );
+      return ReviewModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } catch (error) {
+      throw ErrorHandlerService.handle(error);
+    }
+  }
 }

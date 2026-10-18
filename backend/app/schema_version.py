@@ -1,1 +1,1 @@
-CURRENT_REVISION='0009_resource_revisions'
+CURRENT_REVISION='0010_clinical_revisions'

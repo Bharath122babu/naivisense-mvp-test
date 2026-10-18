@@ -71,16 +71,18 @@ async def _runtime_lifespan(application: FastAPI):
     if manager:
         manager._redis_connect()
         await manager.redis.ping()
+    from .services import clinical_history
     from .services.jobs import worker
     task=asyncio.create_task(worker(stop)) if settings.jobs_enabled else None
+    fast_task=asyncio.create_task(worker(stop,"realtime")) if settings.jobs_enabled else None
     application.state.job_worker=task
+    application.state.realtime_worker=fast_task
     try:yield
     finally:
         stop.set()
-        if task:
-            task.cancel()
-            try:await task
-            except asyncio.CancelledError:pass
+        for running in (task,fast_task):
+            if running:running.cancel()
+        await asyncio.gather(*(running for running in (task,fast_task) if running),return_exceptions=True)
         if manager:
             listener=getattr(manager,'thread',None)
             if listener:
@@ -190,15 +192,20 @@ async def _harden_request(request:Request,call_next):
         # correlation headers. Keep unexpected failures inside this boundary.
         response=await internal_error_handler(request,exc)
     actor=getattr(request.state,'actor_id',None)
-    clinical_read=bool(re.fullmatch(r'/api/v1/(?:media/.+|children/[a-f0-9]{24}|assessments(?:/.*)?)',request.url.path))
-    audit=request.method not in {'GET','HEAD','OPTIONS'} or clinical_read
+    audit=request.method not in {'HEAD','OPTIONS'}
     if actor and audit and request.url.path.startswith('/api/v1/') and response.status_code<400:
         # No payloads, credentials, names or clinical content in access audit.
         try:
             await run_in_threadpool(_audit_request,actor,getattr(request.state,'center_id',None),request.url.path,request.state.request_id,request.method,response.status_code)
         except Exception as error:
             log_event('AUDIT_WRITE_FAILED',error=error,request=request,component='audit')
+            response=await app_error_handler(request,AppError(503,'AUDIT_UNAVAILABLE','The request could not be fully recorded. Refresh to check its status before retrying.',retryable=True))
     return _secure_response(response, request)
+
+from sqlalchemy.orm.exc import StaleDataError
+@app.exception_handler(StaleDataError)
+async def stale_edit_handler(request, error):
+    return JSONResponse(status_code=409,content=error_payload('EDIT_CONFLICT','This record changed. Refresh and compare before saving.'))
 
 from .services.admission import RequestAdmission
 request_admission=RequestAdmission(settings.api_active_requests,settings.api_write_reserve)

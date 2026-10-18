@@ -54,6 +54,8 @@ class Settings:
     upload_concurrency: int = int(os.getenv("UPLOAD_CONCURRENCY", "16"))
     auth_rate_limit_per_minute: int = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "60"))
     upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads")
+    media_cache_max_bytes: int = int(os.getenv("MEDIA_CACHE_MAX_BYTES",str(1024*1024*1024)))
+    media_cache_max_age_seconds: int = int(os.getenv("MEDIA_CACHE_MAX_AGE_SECONDS","86400"))
     media_storage_backend: str = os.getenv('MEDIA_STORAGE_BACKEND', 'local')
     blob_store_id: str = os.getenv('BLOB_STORE_ID', '')
     blob_read_write_token: str = os.getenv('BLOB_READ_WRITE_TOKEN', '')
@@ -93,6 +95,7 @@ class Settings:
         return self.environment.strip().lower() in {'production','staging'}
 
     def validate_database_budget(self) -> None:
+        if min(self.media_cache_max_bytes,self.media_cache_max_age_seconds)<=0:raise ValueError("Media cache limits must be positive")
         if min(self.database_pool_size, self.database_pool_timeout, self.database_connection_budget,
                self.api_replicas, self.database_statement_timeout_ms, self.database_lock_timeout_ms,
                self.api_active_requests) <= 0 or min(self.database_max_overflow, self.database_admin_reserve,self.api_write_reserve,self.database_idle_timeout_ms) < 0:

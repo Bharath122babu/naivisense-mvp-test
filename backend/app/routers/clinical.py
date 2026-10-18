@@ -3,7 +3,7 @@ from pathlib import Path
 import math,json,re
 from datetime import date, datetime, time, timezone, timedelta
 from fastapi import APIRouter, Body, Depends, Query, UploadFile, File, Form,Request
-from fastapi.responses import FileResponse
+from ..services.media_cache import CachedMediaResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, and_, or_
 from ..pagination import Page
@@ -20,7 +20,7 @@ from ..contracts import PaymentCreate
 from ..operations import OperationRoute, commit_result
 from ..services.jobs import enqueue
 from ..services.storage import commit_upload
-from ..services.storage import save_upload_sync, resolve_media, media_path, SAFE_VIDEO
+from ..services.storage import save_upload_sync, media_path, SAFE_VIDEO
 
 alerts_router=APIRouter(prefix="/alerts",tags=["alerts"],route_class=OperationRoute)
 concerns_router=APIRouter(prefix="/concerns",tags=["concerns"],route_class=OperationRoute)
@@ -43,6 +43,28 @@ def _item(db,cls,user,i):
     if not x or getattr(x,"center_id",None)!=center_id_for(user): raise AppError(404,"NOT_FOUND","Record not found")
     if getattr(x,"child_id",None): get_child(db,user,x.child_id)
     return x
+
+
+def _revision_history(db, user, cls, record_id, page):
+    from ..security import decrypt_secret
+    row = _item(db, cls, user, record_id)
+    records = page.rows(db.query(models.ClinicalRevision).filter_by(
+        center_id=center_id_for(user), resource=cls.__tablename__, resource_id=row.id
+    ).order_by(models.ClinicalRevision.created_at.desc()))
+    return [{**model_dict(item, omit=('snapshot_encrypted',)),
+             'content': json.loads(decrypt_secret(item.snapshot_encrypted))} for item in records]
+
+
+@goals_router.get('/{i}/history')
+def goal_history(i: str, user=Depends(require_roles('center_head','therapist','lead_therapist')),
+                 db: Session=Depends(get_db, scope='function'), page: Page=Depends()):
+    return _revision_history(db,user,models.Goal,i,page)
+
+
+@reviews_router.get('/{i}/history')
+def review_history(i: str, user=Depends(require_roles('center_head','therapist','lead_therapist')),
+                   db: Session=Depends(get_db, scope='function'), page: Page=Depends()):
+    return _revision_history(db,user,models.Review,i,page)
 
 def _child_param(data,query=None):
     return (data or {}).get("child_id") or (data or {}).get("childId") or query
@@ -122,6 +144,8 @@ def goal_list(childId:str=Query(...),user=Depends(get_current_user),db:Session=D
 def goal_update(i:str,data:GoalWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     g=_item(db,models.Goal,user,i); get_child(db,user,g.child_id,True)
+    from ..services.clinical_history import require_version
+    db.refresh(g); require_version(g,data.get("expected_version"))
     if "title" in data: g.title=req_str(data,"title",1,200)
     if "description" in data: g.description=opt_str(data,"description",5000)
     if "priority" in data: g.priority=int(bounded_num(data["priority"],"priority",0,10,True))
@@ -163,7 +187,9 @@ def review_list(childId:str=Query(...),user=Depends(get_current_user),db:Session
 @reviews_router.patch("/{i}")
 def review_update(i:str,data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    r=_item(db,models.Review,user,i); c=get_child(db,user,r.child_id,True);was_published=r.status=='published'
+    r=_item(db,models.Review,user,i); c=get_child(db,user,r.child_id,True)
+    from ..services.clinical_history import require_version
+    db.refresh(r); require_version(r,data.get('expected_version'));was_published=r.status=='published'
     if "review_type" in data: r.review_type=req_str(data,"review_type",1,20)
     if "text_observations" in data: r.text_observations=req_str(data,"text_observations",1,10000)
     if "admin_notes" in data: r.admin_notes=opt_str(data,"admin_notes",10000)
@@ -544,7 +570,7 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         else:exists=db.query(models.TherapistProfile.user_id).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first() or db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first()
         if not exists:raise AppError(404,'NOT_FOUND','Media not found')
         db.rollback()  # Release the read connection before cloud-file I/O.
-        return FileResponse(resolve_media(category,key))
+        return CachedMediaResponse(category,key)
     cid=center_id_for(user)
     if category=="videos":
         v=db.query(models.Video).filter((models.Video.storage_key==str(p))|(models.Video.url==path)).first()
@@ -557,7 +583,7 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         if child:
             get_child(db,user,child.id)
             db.rollback()
-            return FileResponse(resolve_media(category,key))
+            return CachedMediaResponse(category,key)
         if not owner or center_id_for(owner)!=cid: raise AppError(404,"NOT_FOUND","Media not found")
         if user.role=="parent" and owner.id!=user.id:
             assigned=db.query(models.ChildTherapist).join(models.Child,models.Child.id==models.ChildTherapist.child_id).filter(models.ChildTherapist.therapist_id==owner.id,models.Child.parent_id==user.id,models.Child.deleted_at.is_(None)).first()
@@ -570,4 +596,4 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
     else:
         raise AppError(404,"NOT_FOUND","Media not found")
     db.rollback()
-    return FileResponse(resolve_media(category,key))
+    return CachedMediaResponse(category,key)

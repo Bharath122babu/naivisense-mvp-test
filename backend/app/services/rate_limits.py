@@ -25,13 +25,13 @@ def _redis_count(key,window,seconds,increment):
         # Switching counter stores during an outage would reset the budget.
         raise AppError(503,'RATE_LIMIT_STORE_UNAVAILABLE','Request limiting is temporarily unavailable. Please retry.',retryable=True)
 
-def consume(db, key:str, limit:int, seconds:int=60):
+def consume(db, key:str, limit:int, seconds:int=60, *, durable:bool=False):
     def exceeded():
         wait=seconds-int(time.time())%seconds
         raise AppError(429,'RATE_LIMITED','Usage limit reached. Please wait before trying again.',
             details={'retry_after':wait},retryable=True)
     window=(int(time.time())//seconds)*(seconds//60) if seconds>=60 else int(time.time())//seconds
-    count=_redis_count(key,window,seconds,True)
+    count=None if durable else _redis_count(key,window,seconds,True)
     if count is not None:
         if count>limit:exceeded()
         return

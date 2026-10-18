@@ -23,7 +23,7 @@ def ai_budget(request:Request,user=Depends(get_current_user)):
         try:
             consume(db,'ai:user:'+user.id,s.ai_user_per_minute)
             consume(db,'ai:centre:'+cid,s.ai_centre_per_minute)
-            consume(db,'ai:day:'+cid,s.ai_centre_per_day,86400)
+            consume(db,'ai:day:'+cid,s.ai_centre_per_day,86400,durable=True)
         except AppError as error:
             if error.status_code!=429:raise
             raise AppError(429,'AI_QUOTA_EXCEEDED','AI usage limit reached. Please wait before trying again.',retryable=True)

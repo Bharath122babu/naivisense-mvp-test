@@ -10,9 +10,9 @@ from app.schema_version import CURRENT_REVISION
 
 def legacy_schema(engine,create=True):
     metadata=sa.MetaData()
-    added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'}}
+    added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'}}
     for table in Base.metadata.sorted_tables:
-        if table.name in {'invitations','centre_code_sequences','session_feedback','session_change_requests','session_note_drafts','ai_leases','centre_join_requests','resource_revisions'}:continue
+        if table.name in {'invitations','centre_code_sequences','session_feedback','session_change_requests','session_note_drafts','ai_leases','centre_join_requests','resource_revisions','clinical_revisions'}:continue
         columns=[column._copy() for column in table.columns if column.name not in added.get(table.name,set())]
         sa.Table(table.name,metadata,*columns)
     if create:metadata.create_all(engine)
@@ -119,7 +119,8 @@ def test_membership_upgrade_preserves_existing_accounts_and_children(tmp_path):
     engine=sa.create_engine('sqlite:///'+str(tmp_path/'membership-upgrade.db'))
     metadata=sa.MetaData()
     for table in Base.metadata.sorted_tables:
-        if table.name not in {'centre_join_requests','resource_revisions'}:table.to_metadata(metadata)
+        if table.name not in {'centre_join_requests','resource_revisions','clinical_revisions'}:
+            sa.Table(table.name,metadata,*[col._copy() for col in table.columns if not (table.name in {'goals','reviews'} and col.name=='version')])
     metadata.create_all(engine)
     now=datetime.now(timezone.utc)
     with engine.begin() as db:
