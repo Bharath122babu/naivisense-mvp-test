@@ -137,6 +137,6 @@ without reset/bypass, and a verified free-plan budget. Implementation is in prog
 
 - [x] Goal/review edit conflicts, encrypted clinical revisions/access audits and provider transaction boundaries verified.
 - [x] Scoped session paging/navigation, durable daily quota, independent delivery lanes and bounded media cache verified.
-- [ ] In progress: push verified source and record real PostgreSQL/Redis CI evidence.
+- [x] Verified source pushed; PostgreSQL 16/17/18 + Redis (377 each), Flutter, signed Android, recovery and packaging CI passed.
 
 See docs/RELIABILITY_IMPLEMENTATION_2026-10-18.md. Multi-centre/caregiver redesign is deferred; live deployment is separate.

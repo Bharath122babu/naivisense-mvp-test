@@ -29,3 +29,9 @@ Verification commands/evidence will be recorded as implementation progresses. Mi
 Local evidence: full backend run 360 passed / 16 external PostgreSQL/Redis cases skipped; 35 final targeted boundary/storage/Google/retry tests passed after the final adjustments. Flutter full suite 781 passed; final affected-widget suite 74 passed. Flutter analysis has no errors or warnings (132 existing informational lints). Schema audit covers 47 tables; frontend route audit reports 117 calls, 190 backend routes, zero unmatched calls. Real PostgreSQL/Redis and Android/container checks run in GitHub CI after push; live deployment/real phone/real provider acceptance are not inferred from local tests.
 
 Stale-form protection in this increment is enforced for goal/review PATCH contracts. Extending expected-version contracts to other editor types should follow their DTO/editor migration; their change history is already recorded for ORM writes. Direct SQL maintenance/imports bypass ORM history and require separately controlled operational auditing.
+
+## Final CI evidence
+
+Code commit `a0b0bef20c474abcb8e71dbf91098710915f32dc` passed the [full trusted branch pipeline](https://github.com/Bharath122babu/naivisense-mvp-test/actions/runs/39083018120). PostgreSQL 16/17/18 with real Redis each passed all 377 tests with zero failures/errors/skips. The SQLite job passed 361 tests with 16 explicitly external cases skipped. Flutter analysis/tests/web, signed ARM32/ARM64 Android build and signature verification, production-container/encrypted recovery rehearsal, and APK/source-ZIP verification/packaging all passed. Tagged release delivery was correctly skipped on this feature branch.
+
+[PR #3](https://github.com/Bharath122babu/naivisense-mvp-test/pull/3) contains the code and its scope limits. The subsequent documentation-only commit records these completed results; it changes no tested application code. No live deployment or database migration was performed.

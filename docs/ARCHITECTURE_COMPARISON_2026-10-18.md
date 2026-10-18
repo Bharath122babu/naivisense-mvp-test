@@ -2,6 +2,8 @@
 
 Reviewed 18 October 2026. This is a source review, with isolated behaviour probes, against established operational open-source systems. It is not a claim that every screen, endpoint, provider or deployment has been exhaustively tested.
 
+Subsequent approved corrections and final CI evidence are recorded in `docs/RELIABILITY_IMPLEMENTATION_2026-10-18.md`. Findings below describe the audited baseline, not the later corrected source.
+
 ## Scope and conclusion
 
 NaiviSense source: `9deed46951d1ad9608f92cc07d91aa75c2684acf`, branch `cache/resource-coordination`, [draft PR #3](https://github.com/Bharath122babu/naivisense-mvp-test/pull/3). Nineteen principal backend/Flutter files read for this comparison match that Git commit after accounting for line endings. The Git staging checkout was clean. Other supporting models, contracts, UI consumers and tests were also inspected.
