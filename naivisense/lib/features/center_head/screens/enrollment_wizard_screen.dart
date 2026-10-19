@@ -10,15 +10,13 @@ import 'package:naivisense/features/center_head/widgets/compact_enrollment_field
 import 'package:naivisense/features/center_head/widgets/enrollment_section_card.dart';
 import 'package:naivisense/features/center_head/widgets/field_label.dart';
 import 'package:naivisense/features/center_head/widgets/horizontal_options.dart';
-import 'package:naivisense/features/center_head/widgets/schedule_picker.dart';
-import 'package:naivisense/features/center_head/widgets/section_title.dart';
+import 'package:naivisense/features/center_head/widgets/child_enrollment_goals_step.dart';
 import 'package:naivisense/features/center_head/widgets/selectable_card_group.dart';
 import 'package:naivisense/features/center_head/widgets/severity_card.dart';
 import 'package:naivisense/features/center_head/widgets/step4_availability.dart'
     show kSlotDayNames;
-import 'package:naivisense/features/center_head/widgets/step_indicator2.dart';
-import 'package:naivisense/features/center_head/widgets/step_navigation_buttons2.dart';
-import 'package:naivisense/features/center_head/widgets/therapist_dropdown.dart';
+import 'package:naivisense/features/center_head/widgets/step_indicator.dart';
+import 'package:naivisense/features/center_head/widgets/step_navigation_buttons.dart';
 import 'package:naivisense/features/center_head/widgets/two_column_row.dart';
 import 'package:naivisense/shared/widgets/app_toast.dart';
 import '../../../core/theme/app_colors.dart';
@@ -1665,462 +1663,96 @@ class _EnrollmentWizardScreenState
     );
   }
 
-  // Focus areas selected in Step 6 that also have a backend therapist type
-  // to assign (see `_therapyTypeMap`) — the rest stay selectable as focus
-  // areas but get no therapist-assignment picker.
-  List<String> get _assignableTherapyTargets =>
-      _therapyTargets.where(_therapyTypeMap.containsKey).toList();
-
   Widget _buildStep6() {
-    final ui = Responsive(context);
-    final therapists = ref.watch(therapistsProvider);
-
-    final gap = ui.sh(ui.isMobile ? 14 : 18);
-
-    return EnrollmentSectionCard(
-      title: 'Goals, Targets & Consent',
-      icon: Icons.flag_outlined,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const FieldLabel(text: 'Therapy Focus Areas *'),
-
-          SizedBox(height: ui.sh(8)),
-
-          SelectableCardGroup(
-            options: _therapyTargetOpts,
-            selected: _therapyTargets,
-            validator: _therapyTargets.isEmpty
-                ? 'Select at least one therapy focus area'
-                : null,
-            onTap: (v) {
-              setState(() {
-                if (_therapyTargets.contains(v)) {
-                  _therapyTargets.remove(v);
-                  _therapistAssignments.remove(v);
-                  _therapistSchedules.remove(v);
-                } else {
-                  _therapyTargets.add(v);
-                }
-              });
-            },
-          ),
-
-          SizedBox(height: gap),
-
-          if (_assignableTherapyTargets.isNotEmpty) ...[
-            const SectionTitle(
-              text: 'Assign Therapists',
-              icon: Icons.psychology_outlined,
+    return ChildEnrollmentGoalsStep(
+      therapyTargets: _therapyTargets,
+      therapyTargetOpts: _therapyTargetOpts,
+      therapyTypeMap: _therapyTypeMap,
+      therapistAssignments: _therapistAssignments,
+      therapistSchedules: _therapistSchedules,
+      goalPriorities: _goalPriorities,
+      goalOpts: _goalOpts,
+      timeline: _timeline,
+      consentByCtr: _consentByCtr,
+      consentGiven: _consentGiven,
+      allowExternalAi: _allowExternalAi,
+      onTherapyTargetToggled: (v) {
+        setState(() {
+          if (_therapyTargets.contains(v)) {
+            _therapyTargets.remove(v);
+            _therapistAssignments.remove(v);
+            _therapistSchedules.remove(v);
+          } else {
+            _therapyTargets.add(v);
+          }
+        });
+      },
+      onTherapistChanged: (target, value) {
+        setState(() {
+          _therapistAssignments[target] = value;
+          _therapistSchedules.putIfAbsent(
+            target,
+            () => const ScheduleEntry(
+              enrollmentMode: 'offline',
+              days: [],
+              fromTime: '09:00',
+              toTime: '10:00',
             ),
-
-            SizedBox(height: gap),
-
-            therapists.when(
-              loading: () => const LinearProgressIndicator(),
-
-              error: (e, _) => Text(
-                'Failed to load therapists: $e',
-                style: TextStyle(
-                  color: AppColors.softCoral,
-                  fontSize: ui.ssp(13),
-                ),
-              ),
-
-              data: (list) => Column(
-                children: _assignableTherapyTargets.map((target) {
-                  final sched = _therapistSchedules[target];
-
-                  return Container(
-                    margin: EdgeInsets.only(bottom: gap),
-                    padding: EdgeInsets.all(ui.sw(12)),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(ui.sRadius(6)),
-                      border: Border.all(color: AppColors.divider),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ui.isMobile
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    target,
-                                    style: TextStyle(
-                                      fontSize: ui.ssp(14),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-
-                                  SizedBox(height: ui.sh(10)),
-
-                                  TherapistDropdown(
-                                    therapists: list,
-                                    value: _therapistAssignments[target],
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _therapistAssignments[target] = value;
-
-                                        _therapistSchedules.putIfAbsent(
-                                          target,
-                                          () => const ScheduleEntry(
-                                            enrollmentMode: 'offline',
-                                            days: [],
-                                            fromTime: '09:00',
-                                            toTime: '10:00',
-                                          ),
-                                        );
-                                      });
-                                    },
-                                  ),
-                                ],
-                              )
-                            : Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 220,
-                                    child: Text(
-                                      target,
-                                      style: TextStyle(
-                                        fontSize: ui.ssp(14),
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-
-                                  SizedBox(width: gap),
-
-                                  Expanded(
-                                    child: TherapistDropdown(
-                                      therapists: list,
-                                      value: _therapistAssignments[target],
-                                      onChanged: (value) {
-                                        setState(() {
-                                          _therapistAssignments[target] = value;
-
-                                          _therapistSchedules.putIfAbsent(
-                                            target,
-                                            () => const ScheduleEntry(
-                                              enrollmentMode: 'offline',
-                                              days: [],
-                                              fromTime: '09:00',
-                                              toTime: '10:00',
-                                            ),
-                                          );
-                                        });
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                        if (_therapistAssignments[target] != null) ...[
-                          SizedBox(height: gap),
-
-                          SchedulePicker(
-                            target: target,
-                            schedule: sched,
-                            required: _therapistAssignments[target] != null,
-                            dayLabels: _dayLabels,
-                            dayFullNames: _dayFullNames,
-                            onChanged: (days, fromTime, toTime) {
-                              final current = _therapistSchedules[target];
-
-                              setState(() {
-                                _therapistSchedules[target] = ScheduleEntry(
-                                  enrollmentMode:
-                                      current?.enrollmentMode ?? 'offline',
-                                  days: days,
-                                  fromTime: fromTime ?? '09:00',
-                                  toTime: toTime ?? '10:00',
-                                );
-                              });
-                            },
-                          ),
-
-                          SizedBox(height: gap),
-
-                          DropdownButtonFormField<String>(
-                            value: sched?.enrollmentMode ?? 'offline',
-                            decoration: InputDecoration(
-                              labelText: 'Enrollment Mode',
-                              prefixIcon: const Icon(
-                                Icons.video_settings_outlined,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  ui.sRadius(6),
-                                ),
-                              ),
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'offline',
-                                child: Text('Offline'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'online',
-                                child: Text('Online'),
-                              ),
-                            ],
-                            onChanged: (value) {
-                              if (value == null) return;
-
-                              final current = _therapistSchedules[target];
-                              if (current == null) return;
-
-                              setState(() {
-                                _therapistSchedules[target] = ScheduleEntry(
-                                  enrollmentMode: value,
-                                  days: current.days,
-                                  fromTime: current.fromTime,
-                                  toTime: current.toTime,
-                                );
-                              });
-                            },
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-
-            SizedBox(height: gap),
-          ],
-          FormField<bool>(
-            validator: (_) {
-              final available = therapists.asData?.value;
-              if (therapists.isLoading) return 'Wait for therapists to load';
-              if (available == null) return 'Load therapists before submitting';
-              if (!_therapistAssignments.entries.any(
-                (entry) =>
-                    _therapyTypeMap.containsKey(entry.key) &&
-                    available.any((u) => u.id == entry.value),
-              )) {
-                return 'Assign at least one therapist to a therapy focus area';
-              }
-              return null;
-            },
-            builder: (field) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (field.hasError)
-                  Text(
-                    field.errorText!,
-                    style: const TextStyle(color: AppColors.softCoral),
-                  ),
-                if (therapists.hasError)
-                  TextButton(
-                    onPressed: () => ref.invalidate(therapistsProvider),
-                    child: const Text('Retry therapists'),
-                  ),
-                if (therapists.asData?.value.isEmpty == true)
-                  const Text('Enroll a therapist before enrolling a child.'),
-              ],
-            ),
-          ),
-          const FieldLabel(text: 'Top Priority Goals (Maximum 3)'),
-
-          SizedBox(height: ui.sh(8)),
-
-          SelectableCardGroup(
-            options: _goalOpts,
-            selected: _goalPriorities,
-            validator: _goalPriorities.isEmpty
-                ? 'Select at least one goal'
-                : null,
-            onTap: (v) {
-              setState(() {
-                if (_goalPriorities.contains(v)) {
-                  _goalPriorities.remove(v);
-                } else if (_goalPriorities.length < 3) {
-                  _goalPriorities.add(v);
-                }
-              });
-            },
-          ),
-
-          SizedBox(height: gap),
-
-          HorizontalOptions(
-            title: 'Expected Therapy Timeline',
-            icon: Icons.schedule_outlined,
-            children: [
-              SizedBox(
-                width: ui.isMobile ? double.infinity : 420,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${_timeline.round()} months',
-                      style: TextStyle(
-                        fontSize: ui.ssp(14),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-
-                    Slider(
-                      value: _timeline,
-                      min: 1,
-                      max: 24,
-                      divisions: 23,
-                      activeColor: AppColors.primaryBlue,
-                      onChanged: (value) {
-                        setState(() {
-                          _timeline = value;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          Divider(height: ui.sh(24)),
-
-          // const SectionTitle(
-          //   text: 'Consent Record',
-          //   icon: Icons.verified_user_outlined,
-          // ),
-          SizedBox(height: gap),
-          HorizontalOptions(
-            title: 'Consent Information',
-            icon: Icons.verified_user_outlined,
-            children: [
-              SizedBox(
-                width: ui.isMobile ? double.infinity : 320,
-                child: DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: _consentByCtr.text.isEmpty
-                      ? null
-                      : _consentByCtr.text,
-                  decoration: InputDecoration(
-                    labelText: 'Consent Given By *',
-                    prefixIcon: const Icon(Icons.person_outline),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(ui.sRadius(6)),
-                    ),
-                  ),
-                  hint: const Text('Select'),
-                  items: [
-                    if (_consentByCtr.text.isNotEmpty &&
-                        !const [
-                          'Mother',
-                          'Father',
-                          'Guardian',
-                          'Grandparent',
-                          'Other',
-                        ].contains(_consentByCtr.text))
-                      DropdownMenuItem(
-                        value: _consentByCtr.text,
-                        child: Text(_consentByCtr.text),
-                      ),
-                    const DropdownMenuItem(
-                      value: 'Mother',
-                      child: Text('Mother'),
-                    ),
-                    DropdownMenuItem(value: 'Father', child: Text('Father')),
-                    DropdownMenuItem(
-                      value: 'Guardian',
-                      child: Text('Guardian'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Grandparent',
-                      child: Text('Grandparent'),
-                    ),
-                    DropdownMenuItem(value: 'Other', child: Text('Other')),
-                  ],
-                  onChanged: (value) {
-                    setState(() {
-                      _consentByCtr.text = value ?? '';
-                    });
-                  },
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please select who gave consent';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-            ],
-          ),
-
-          // `CheckboxListTile` paints its own background/ink splash on the
-          // nearest `Material` ancestor — that's the Scaffold's own
-          // Material (`AppColors.background`), one color removed from the
-          // `EnrollmentSectionCard` container this actually sits inside
-          // (`AppColors.surface`). Flutter's own debug check
-          // ("ListTile background color or ink splashes may be invisible")
-          // flags exactly this mismatch. Wrapping in a `Material` matching
-          // the card's real background gives it the right surface to paint
-          // on.
-          Material(
-            color: AppColors.surface,
-            child: CheckboxListTile(
-              value: _consentGiven,
-              contentPadding: EdgeInsets.zero,
-              activeColor: AppColors.primaryBlue,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                'I confirm that informed consent has been obtained.',
-                style: TextStyle(
-                  fontSize: ui.ssp(13),
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              onChanged: (value) {
-                setState(() {
-                  _consentGiven = value ?? false;
-                });
-              },
-            ),
-          ),
-
-          Material(
-            color: AppColors.surface,
-            child: CheckboxListTile(
-              value: _allowExternalAi,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text(
-                'Guardian allows child information to be sent to the external AI provider for plan assistance (optional).',
-              ),
-              onChanged: (value) =>
-                  setState(() => _allowExternalAi = value ?? false),
-            ),
-          ),
-          if (!_consentGiven)
-            Padding(
-              padding: EdgeInsets.only(left: ui.sw(12)),
-              child: Text(
-                'Consent is required before enrollment.',
-                style: TextStyle(
-                  color: AppColors.softCoral,
-                  fontSize: ui.ssp(12),
-                ),
-              ),
-            ),
-        ],
-      ),
+          );
+        });
+      },
+      onScheduleChanged: (target, days, fromTime, toTime) {
+        final current = _therapistSchedules[target];
+        setState(() {
+          _therapistSchedules[target] = ScheduleEntry(
+            enrollmentMode: current?.enrollmentMode ?? 'offline',
+            days: days,
+            fromTime: fromTime ?? '09:00',
+            toTime: toTime ?? '10:00',
+          );
+        });
+      },
+      onEnrollmentModeChanged: (target, value) {
+        final current = _therapistSchedules[target];
+        if (current == null) return;
+        setState(() {
+          _therapistSchedules[target] = ScheduleEntry(
+            enrollmentMode: value,
+            days: current.days,
+            fromTime: current.fromTime,
+            toTime: current.toTime,
+          );
+        });
+      },
+      onGoalPriorityToggled: (v) {
+        setState(() {
+          if (_goalPriorities.contains(v)) {
+            _goalPriorities.remove(v);
+          } else if (_goalPriorities.length < 3) {
+            _goalPriorities.add(v);
+          }
+        });
+      },
+      onTimelineChanged: (value) {
+        setState(() {
+          _timeline = value;
+        });
+      },
+      onConsentByChanged: (value) {
+        setState(() {
+          _consentByCtr.text = value ?? '';
+        });
+      },
+      onConsentGivenChanged: (value) {
+        setState(() {
+          _consentGiven = value ?? false;
+        });
+      },
+      onAllowExternalAiChanged: (value) {
+        setState(() {
+          _allowExternalAi = value ?? false;
+        });
+      },
     );
   }
-
-  static const _dayLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  static const _dayFullNames = [
-    'Sun',
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-  ];
 }

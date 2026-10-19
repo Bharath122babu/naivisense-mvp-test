@@ -13,13 +13,14 @@ class StepNavigationButtons extends StatelessWidget {
 
   const StepNavigationButtons({
     super.key,
-    required this.step,
-    required this.totalSteps,
+    int? step,
+    int? currentStep,
+    this.totalSteps = 6,
     required this.loading,
     required this.onBack,
     required this.onNext,
-    this.finalLabel = 'Enroll Therapist',
-  });
+    this.finalLabel = 'Submit',
+  }) : step = (step ?? currentStep) ?? 0;
 
   @override
   Widget build(BuildContext context) {
