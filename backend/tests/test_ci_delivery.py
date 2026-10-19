@@ -15,9 +15,26 @@ import prepare_android_ci as android
 import promote_production as promotion
 import stage_release
 import remote_release
+from verify_staging_capacity import response_allowed
 from app.schema_version import CURRENT_REVISION
 
 SHA='a'*40
+
+
+@pytest.mark.parametrize('kind,status,error,accepted',[
+    ('ai',409,{'code':'AI_CONTEXT_CHANGED','retryable':True},True),
+    ('ai',409,{'code':'AI_CONTEXT_CHANGED','retryable':False},False),
+    ('ai',409,{'code':'EDIT_CONFLICT','retryable':True},False),
+    ('ai',409,{'code':'CHILD_AMBIGUOUS','retryable':True},False),
+    ('write',409,{'code':'AI_CONTEXT_CHANGED','retryable':True},False),
+    ('ai',500,{'code':'AI_CONTEXT_CHANGED','retryable':True},False),
+    ('ai',503,{'code':'AI_BUSY','retryable':True},True),
+    ('ai',429,{'code':'AI_QUOTA_EXCEEDED','retryable':True},True),
+    ('ai',503,{'code':'AI_CONTEXT_CHANGED','retryable':True},False),
+    ('read',200,{},True),
+])
+def test_capacity_allows_only_explicit_ai_safety_and_overload_contracts(kind,status,error,accepted):
+    assert response_allowed(kind,status,error) is accepted
 
 
 def evidence():

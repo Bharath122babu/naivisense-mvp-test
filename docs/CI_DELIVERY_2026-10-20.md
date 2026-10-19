@@ -19,6 +19,10 @@ manual dispatch. It verifies:
    failures, correct socket audience/delivery, bounded simulated AI concurrency
    and read/write p95 at or below two seconds. This is isolated CI evidence, not
    live-host capacity or real Gemini latency/quality acceptance.
+   Reports retain every HTTP status and separately count explicit retryable AI
+   quota/busy/context-change rejections. Concurrent edits must reject outdated
+   AI answers; only the exact `409 AI_CONTEXT_CHANGED` retryable contract is an
+   expected safety response. Other conflicts and server failures fail the gate.
 5. Restricted Docker runtime, encrypted backup/restore, real image promotion and
    deliberately failed public-health-check rollback in disposable CI projects.
 6. One stable **CI quality gate** fails if any required result is failed,
@@ -123,6 +127,9 @@ pretend that transition has occurred.
   signing separation, invalid endpoints, artifact tampering/path traversal,
   migration refusal, backup-before-switch ordering, wrong release identity and
   failed-promotion rollback.
+- Verify real packaged archives through the same bounded deployment extractor,
+  and reproduce a concurrent clinical edit that rejects a stale AI answer and
+  permits a fresh request after the edit.
 - Full Docker CI exercises successful promotion and injected failure using
   distinct immutable image labels, checks preserved data, then restores and
   verifies the encrypted backup in a separate project.
