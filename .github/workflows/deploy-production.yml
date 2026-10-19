@@ -68,9 +68,13 @@ jobs:
           set -euo pipefail
           test "$(gh api repos/Bharath122babu/naivisense-mvp-test/git/ref/heads/main --jq .object.sha)" = "$RELEASE_COMMIT"
           opts=(-i "$RUNNER_TEMP/deploy.key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$RUNNER_TEMP/known_hosts")
+          # The preceding preflight rejects shell syntax in all deployment parameters.
+          # shellcheck disable=SC2029
           ssh "${opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_ROOT/private' && install -d -m 700 '$DEPLOY_ROOT/incoming'"
           scp "${opts[@]}" release-bundle/NaiviSense-source.zip "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_ROOT/incoming/$RELEASE_COMMIT.zip"
           checksum=$(sha256sum release-bundle/NaiviSense-source.zip | cut -d' ' -f1)
+          # Commit/checksum are verified hex strings; root was validated above.
+          # shellcheck disable=SC2029
           ssh "${opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "python3 - --root '$DEPLOY_ROOT' --commit '$RELEASE_COMMIT' --sha256 '$checksum'" < tools/remote_release.py
       - name: Remove runner SSH material
         if: always()
