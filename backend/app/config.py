@@ -20,6 +20,7 @@ def _database_url() -> str:
 
 @dataclass(frozen=True)
 class Settings:
+    release_commit: str = field(default_factory=lambda: os.getenv('RELEASE_COMMIT',''))
     app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "NaiviSense API"))
     environment: str = field(default_factory=lambda: os.getenv("ENVIRONMENT", "development"))
     public_test_mode: bool = field(default_factory=lambda: _bool("PUBLIC_TEST_MODE", False))
@@ -189,7 +190,10 @@ class Settings:
 
 @lru_cache
 def get_settings() -> Settings:
+    import re
     s=Settings()
+    if s.release_commit and not re.fullmatch('[0-9a-f]{40}',s.release_commit):
+        raise RuntimeError('RELEASE_COMMIT must be a full lowercase Git commit SHA')
     s.validate_database_budget()
     if s.media_storage_backend not in SUPPORTED_MEDIA_BACKENDS:
         raise RuntimeError('MEDIA_STORAGE_BACKEND must be local or vercel_blob')

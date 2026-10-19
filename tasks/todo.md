@@ -150,3 +150,15 @@ See docs/RELIABILITY_IMPLEMENTATION_2026-10-18.md. Multi-centre/caregiver redesi
 - [x] Verify source `97ac8a8` in complete CI: PostgreSQL 16/17/18 + Redis (390 each, no skips), Flutter, signed Android, recovery and APK/source packaging passed. Live deployment remains separate.
 
 Evidence: docs/EXTERNAL_REVIEW_VALIDATION_2026-10-19.md.
+
+## CI and production-delivery corrections — 20 October 2026
+
+- [x] Add an exact-commit merge/deployment verifier and stable fail-closed CI quality gate.
+- [x] Make reusable capacity smoke/acceptance workloads mandatory before release packaging.
+- [x] Pin workflow actions, validate workflow expressions and enable action-update PRs.
+- [x] Separate production/MVP signing and endpoint profiles; configure the retained production signing key privately in GitHub.
+- [x] Add verified source transfer, locked Docker promotion, encrypted pre-switch backup, exact release health checks and same-schema rollback.
+- [ ] Complete full CI including real Docker promotion/rollback and the sustained capacity gate.
+- [ ] Activate delivery on a real durable production host and final origin; the current sleeping MVP remains a test host. GitHub server-side merge enforcement remains unavailable on the existing private/free plan.
+
+Design, evidence and external requirements: docs/CI_DELIVERY_2026-10-20.md.

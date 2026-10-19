@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--apk', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--commit', default='local-uncommitted')
+    parser.add_argument('--profile',choices=['mvp','production'],default='mvp')
     args = parser.parse_args()
     files = []
     for path, source in ((args.source, True), (args.apk, False)):
@@ -45,7 +46,7 @@ def main():
         path.with_name(path.name + '.sha256').write_text(f'{checksum}  {path.name}\n')
         files.append({'name': path.name, 'bytes': path.stat().st_size, 'sha256': checksum, 'archive_entries': entries})
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps({'commit': args.commit, 'files': files}, indent=2) + '\n')
+    args.output.write_text(json.dumps({'commit': args.commit, 'profile':args.profile,'files': files}, indent=2) + '\n')
     print(json.dumps({'verified': True, 'files': files}))
 
 
