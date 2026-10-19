@@ -117,7 +117,7 @@ def test_change_events_are_transactional_and_tenant_scoped(client,family):
             created_by=family['parent']['_id'],created_by_role='parent',category='behavior',description=marker))
         db.commit()
         payloads=[json.loads(decrypt_secret(row.payload_encrypted)) for row in db.query(models.Job).filter(models.Job.dedupe_key.like('data-change:%')) if row.payload_encrypted!=before.get(row.id)]
-        assert payloads and all(p['event']=='dataChanged' and p['data']=={} for p in payloads)
+        assert payloads and all(p['event']=='dataChanged' and set(p['data'])=={'centerId','childId','resource','revision'} for p in payloads)
         allowed={row.id for row in db.query(models.User).filter_by(center_id=family['center']['id'])}|{family['center']['id']}
         assert {p['user_id'] for p in payloads}<=allowed
         assert other['parent']['_id'] not in {p['user_id'] for p in payloads}

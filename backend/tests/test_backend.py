@@ -307,7 +307,7 @@ def test_review_update_rejects_cross_child_video_linkage(client):
     try:
         v=models.Video(center_id=x['center']['id'],child_id=c2.json()['_id'],uploaded_by=x['therapist']['_id'],uploaded_by_role='therapist',title='Other child',url='/z',storage_key='/tmp/z',visibility='internal');db.add(v);db.commit();vid=v.id
     finally: db.close()
-    r=client.patch(f"/api/v1/reviews/{review.json()['_id']}",headers=x['T'],json={'video_ids':[vid]})
+    r=client.patch(f"/api/v1/reviews/{review.json()['_id']}",headers=x['T'],json={'video_ids':[vid],'expected_version':review.json()['version']})
     assert r.status_code==422
 
 

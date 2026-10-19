@@ -23,6 +23,22 @@ class SessionHubButton extends StatelessWidget {
   );
 }
 
+class SessionHistoryButton extends StatelessWidget {
+  final String childId;
+  const SessionHistoryButton({super.key, required this.childId});
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: () => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SessionHub(childId: childId, initialTab: 3),
+      ),
+    ),
+    icon: const Icon(Icons.history),
+    label: const Text('Browse all sessions'),
+  );
+}
+
 class SessionHub extends ConsumerStatefulWidget {
   final String? childId;
   final int initialTab;

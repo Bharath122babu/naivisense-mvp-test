@@ -31,12 +31,14 @@ def enqueue(db,kind,payload,key):
     else:statement=statement.on_conflict_do_nothing(index_elements=['dedupe_key'])
     db.execute(statement)
 
-def claim(job_id=None):
+def claim(job_id=None,lane=None):
     now=datetime.now(timezone.utc)
     owner=secrets.token_hex(16)
     with SessionLocal() as db:
         eligible=or_(and_(models.Job.status=='pending',models.Job.available_at<=now),and_(models.Job.status=='processing',models.Job.lease_until<now))
         query=db.query(models.Job.id).filter(eligible)
+        if lane=='realtime':query=query.filter(models.Job.kind=='realtime')
+        elif lane=='integrations':query=query.filter(models.Job.kind!='realtime')
         if job_id:query=query.filter(models.Job.id==job_id)
         priority=case((models.Job.kind=='account_email',0),(models.Job.kind=='calendar',1),else_=2)
         ident=query.order_by(priority,models.Job.available_at,models.Job.id).limit(1).scalar()
@@ -68,14 +70,20 @@ def finish(job,error=None):
         else:row.status='done';row.error_code=None
         db.commit()
 
-def _calendar(payload):
+def _calendar(payload, *, guard=None):
     from .google_calendar import create_event,update_event,delete_event
     from ..serializers import iso
     with SessionLocal() as db:
         session=db.get(models.Session,payload['session_id'])
         if not session or session.calendar_version!=payload['version']:return
+        # A direct user deletion disables synchronization until a new intent.
+        if session.calendar_sync_status=='disabled' and not session.calendar_event_id:return
+        profile=db.get(models.CenterProfile,session.center_id)
+        connection=profile.google_refresh_token_encrypted if profile else None
         version=session.calendar_version
         event_id=session.calendar_event_id or 'ns'+session.id
+        from .provider_boundary import release_read
+        release_read(db)
         if session.mode!='online' or session.status=='cancelled':
             if session.calendar_event_id:delete_event(db,session.center_id,event_id)
             values={'calendar_event_id':None,'meeting_link':None,'calendar_provider':None,'calendar_sync_status':'disabled'}
@@ -88,13 +96,20 @@ def _calendar(payload):
             if not link:raise AppError(502,'MEETING_LINK_PENDING','The meeting provider has not created the link yet',retryable=True)
             values={'calendar_event_id':event_id,'meeting_link':link,'calendar_provider':'google','calendar_sync_status':'synced'}
             values['calendar_synced_at']=datetime.now(timezone.utc)
+        db.expire_all()
+        if guard:guard.revalidate(db)
+        current=db.get(models.CenterProfile,session.center_id)
+        if session.mode=='online' and (not current or current.google_refresh_token_encrypted!=connection):
+            raise AppError(409,'GOOGLE_CONNECTION_CHANGED','Calendar connection changed during synchronization',retryable=True)
         changed=db.execute(update(models.Session).where(models.Session.id==session.id,models.Session.calendar_version==version).values(**values)).rowcount
         if not changed:
             # Reconcile again if an edit committed during the provider call,
             # including when another worker already finished the newer intent.
-            db.expire(session);db.refresh(session)
-            enqueue(db,'calendar',{'session_id':session.id,'version':session.calendar_version},'calendar:'+session.id)
-            session.calendar_sync_status='pending'
+            latest=db.get(models.Session,session.id)
+            if not latest:return
+            if latest.calendar_sync_status=='disabled' and not latest.calendar_event_id:return
+            enqueue(db,'calendar',{'session_id':latest.id,'version':latest.calendar_version},'calendar:'+latest.id)
+            latest.calendar_sync_status='pending'
             db.commit()
             return
         child=db.get(models.Child,session.child_id)
@@ -126,6 +141,8 @@ def _sync_dispatch(kind,payload):
                 if expires<=datetime.now(timezone.utc):return
                 if purpose=='verify' and user.is_verified:return
                 if purpose=='invite' and user.password_hash!='!invite':return
+            from .provider_boundary import release_read
+            release_read(db)
             if not send_account_email(payload['to'],payload['subject'],payload['body']):
                 raise AppError(503,'EMAIL_DELIVERY_FAILED','Email delivery is unavailable',retryable=True)
         return
@@ -153,9 +170,25 @@ def _sync_dispatch(kind,payload):
         return
     raise AppError(500,'UNKNOWN_JOB','Unsupported job type')
 
-async def run_once(job_id=None):
-    job=await run_in_threadpool(claim,job_id)
+def renew(job):
+    with SessionLocal() as db:
+        changed=db.execute(update(models.Job).where(models.Job.id==job['id'],models.Job.owner==job['owner'],
+            models.Job.status=='processing').values(lease_until=datetime.now(timezone.utc)+timedelta(minutes=2))).rowcount
+        db.commit()
+        return bool(changed)
+
+async def _heartbeat(job):
+    while True:
+        await asyncio.sleep(30)
+        try:
+            if not await run_in_threadpool(renew,job):return
+        except Exception as error:
+            log_event('JOB_LEASE_RENEW_FAILED',error=error,component='jobs',job_kind=job['kind'])
+
+async def run_once(job_id=None,lane=None):
+    job=await run_in_threadpool(claim,job_id,lane)
     if not job:return False
+    heartbeat=asyncio.create_task(_heartbeat(job))
     try:
         payload=json.loads(decrypt_secret(job['encoded']))
         if job['kind']=='realtime':
@@ -168,24 +201,27 @@ async def run_once(job_id=None):
     except Exception as error:
         await run_in_threadpool(finish,job,error)
     else:await run_in_threadpool(finish,job)
+    finally:
+        heartbeat.cancel()
+        await asyncio.gather(heartbeat,return_exceptions=True)
     return True
 
-async def worker(stop):
+async def worker(stop,lane="integrations"):
     cleaned_at=None
     reminded_at=None
     while not stop.is_set():
         try:
             now=datetime.now(timezone.utc)
-            if reminded_at is None or now-reminded_at>timedelta(minutes=1):
+            if lane!="realtime" and (reminded_at is None or now-reminded_at>timedelta(minutes=1)):
                 def reminders():
                     from .session_reminders import sweep
                     with SessionLocal() as db:sweep(db)
                 await run_in_threadpool(reminders)
                 reminded_at=now
-            if cleaned_at is None or now-cleaned_at>timedelta(hours=1):
+            if lane!="realtime" and (cleaned_at is None or now-cleaned_at>timedelta(hours=1)):
                 await run_in_threadpool(cleanup)
                 cleaned_at=now
-            if await run_once():continue
+            if await run_once(lane=lane):continue
         except Exception as error:
             log_event('JOB_WORKER_FAILED',error=error,component='jobs')
         try:await asyncio.wait_for(stop.wait(),timeout=1)

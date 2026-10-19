@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:naivisense/core/constants/app_constants.dart';
 import 'package:naivisense/data/services/api_service.dart';
+import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:naivisense/data/models/session.dart';
 import 'api_error_handling_test.dart' as support;
 
@@ -16,6 +18,84 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({
       AppConstants.keyAccessToken: 'synthetic-access',
     });
+  });
+
+  test(
+    'identical in-flight reads combine, completed reads are not cached',
+    () async {
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      var calls = 0;
+      final api = ApiService(
+        client: support.client(
+          support.Adapter((options) async {
+            calls++;
+            if (!started.isCompleted) started.complete();
+            await gate.future;
+            return support.jsonBody({'count': calls}, 200);
+          }),
+        ),
+      );
+      final first = api.get('/children/one', params: {'a': 1, 'b': 2});
+      await started.future;
+      final second = api.get('/children/one', params: {'b': 2, 'a': 1});
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      gate.complete();
+      await Future.wait([first, second]);
+      expect(calls, 1);
+      await api.get('/children/one', params: {'a': 1, 'b': 2});
+      expect(calls, 2);
+    },
+  );
+
+  test('mutation boundary does not reuse an older in-flight read', () async {
+    final gate = Completer<void>();
+    final started = Completer<void>();
+    var reads = 0;
+    final api = ApiService(
+      client: support.client(
+        support.Adapter((options) async {
+          if (options.method == 'GET') {
+            reads++;
+            if (reads == 1) {
+              started.complete();
+              await gate.future;
+            }
+          }
+          return support.jsonBody({}, 200);
+        }),
+      ),
+    );
+    final old = api.get('/children/one');
+    await started.future;
+    await api.patch('/children/one', data: {'name': 'Changed'});
+    await api.get('/children/one');
+    expect(reads, 2);
+    gate.complete();
+    await old;
+  });
+
+  test('account switch never shares or returns an earlier account read', () async {
+    final gate = Completer<void>();
+    final started = Completer<void>();
+    var reads = 0;
+    final api = ApiService(client: support.client(support.Adapter((options) async {
+      reads++;
+      if (reads == 1) {
+        started.complete();
+        await gate.future;
+      }
+      return support.jsonBody({}, 200);
+    })));
+    final old = api.get('/children');
+    final rejected = expectLater(old, throwsA(isA<AppException>().having((e) => e.code, 'code', 'ACCOUNT_CHANGED')));
+    await started.future;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(AppConstants.keyUserId, 'other-user');
+    await api.get('/children');
+    expect(reads, 2);
+    gate.complete();
+    await rejected;
   });
 
   test(

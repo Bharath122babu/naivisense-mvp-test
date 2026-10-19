@@ -54,20 +54,23 @@ def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], ma
     size=0
     head=b""
     try:
-        with path.open("wb") as out:
-            while True:
-                chunk=file.file.read(1024*1024)
-                if not chunk: break
-                if len(head)<32: head=(head+chunk)[:32]
-                size+=len(chunk)
-                if size>limit:
-                    raise AppError(413,"FILE_TOO_LARGE",f"File exceeds {limit} bytes")
-                out.write(chunk)
-        if size==0 or not _signature_matches(file.content_type or "",head):
-            raise AppError(415,"INVALID_FILE_SIGNATURE","Uploaded file content does not match its declared type")
-        from . import blob_storage
-        if blob_storage.enabled():
-            blob_storage.upload(path, category, file.content_type)
+        from .media_cache import writing
+        with writing(path,min(limit,file.size or limit)) as touch:
+            with path.open("wb") as out:
+                while True:
+                    chunk=file.file.read(1024*1024)
+                    if not chunk: break
+                    if len(head)<32: head=(head+chunk)[:32]
+                    size+=len(chunk)
+                    if size>limit:
+                        raise AppError(413,"FILE_TOO_LARGE",f"File exceeds {limit} bytes")
+                    out.write(chunk)
+                touch()
+            if size==0 or not _signature_matches(file.content_type or "",head):
+                raise AppError(415,"INVALID_FILE_SIGNATURE","Uploaded file content does not match its declared type")
+            from . import blob_storage
+            if blob_storage.enabled():
+                blob_storage.upload(path, category, file.content_type)
     except Exception:
         path.unlink(missing_ok=True)
         raise
@@ -113,7 +116,8 @@ def resolve_media(category:str,key:str)->Path:
     p=media_path(category,key)
     from . import blob_storage
     if not p.is_file() and blob_storage.enabled():
-        blob_storage.fetch(category,key,p)
+        from .media_cache import pinned
+        with pinned(category,key) as cached:return cached
     if not p.is_file():
         raise AppError(404,'NOT_FOUND','Media not found')
     return p
@@ -128,4 +132,6 @@ def delete_media_file(path:Path):
     from . import blob_storage
     if blob_storage.enabled():
         blob_storage.delete(category,key)
-    path.unlink(missing_ok=True)
+    from .media_cache import _lock
+    with _lock(root,str(path.resolve())):
+        path.unlink(missing_ok=True)

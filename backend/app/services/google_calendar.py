@@ -10,6 +10,7 @@ from ..errors import AppError
 from .. import models
 from ..security import encrypt_secret, decrypt_secret
 from ..serializers import iso
+from .provider_boundary import release_read
 
 settings=get_settings()
 AUTH="https://accounts.google.com/o/oauth2/v2/auth"; TOKEN="https://oauth2.googleapis.com/token"; CAL="https://www.googleapis.com/calendar/v3"; USERINFO="https://openidconnect.googleapis.com/v1/userinfo"
@@ -56,6 +57,7 @@ def consume_state(db,state):
 def exchange_code(db:Session, code:str, state:str)->str:
     claims=consume_state(db,state);center_id=claims['center_id'];p=db.get(models.CenterProfile,center_id)
     if not p: raise AppError(404,"NOT_FOUND","Center not found")
+    release_read(db)
     try:
         with httpx.Client(timeout=20) as c:
             r=c.post(TOKEN,data={"code":code,"client_id":settings.google_client_id,"client_secret":settings.google_client_secret,"redirect_uri":settings.google_redirect_uri,"grant_type":"authorization_code"})
@@ -79,7 +81,7 @@ def exchange_code(db:Session, code:str, state:str)->str:
                     if identity.get('email_verified') is True:email=identity.get('email')
         except (httpx.HTTPError,ValueError):
             pass
-    db.expire_all()
+    db.rollback()
     row=db.query(models.SystemSetting).filter_by(center_id=center_id,key=ATTEMPT_KEY).first()
     value=dict(row.value) if row else {}
     if value.get('nonce_hash')!=hashlib.sha256(claims['nonce'].encode()).hexdigest() or value.get('invalidated'):
@@ -111,7 +113,11 @@ def disconnect(db,center_id):
     return {'connected':False,'revocation_confirmed':revoked}
 
 def _access_token(profile:models.CenterProfile)->str:
-    rt=decrypt_secret(profile.google_refresh_token_encrypted)
+    encrypted=profile.google_refresh_token_encrypted
+    center_id=profile.user_id
+    db=object_session(profile)
+    rt=decrypt_secret(encrypted)
+    if db:release_read(db)
     if not rt: raise AppError(409,"GOOGLE_NOT_CONNECTED","Google Calendar is not connected for this center")
     with httpx.Client(timeout=20) as c:
         r=c.post(TOKEN,data={"refresh_token":rt,"client_id":settings.google_client_id,"client_secret":settings.google_client_secret,"grant_type":"refresh_token"})
@@ -119,9 +125,11 @@ def _access_token(profile:models.CenterProfile)->str:
             try:disconnected=r.json().get('error')=='invalid_grant'
             except ValueError:disconnected=False
             if disconnected:
-                profile.google_refresh_token_encrypted=None;profile.google_connected_at=None;profile.google_email=None
-                db=object_session(profile)
-                if db:db.commit()
+                if db:
+                    db.execute(update(models.CenterProfile).where(models.CenterProfile.user_id==center_id,
+                        models.CenterProfile.google_refresh_token_encrypted==encrypted).values(
+                        google_refresh_token_encrypted=None,google_connected_at=None,google_email=None))
+                    db.commit()
                 raise AppError(409,'GOOGLE_DISCONNECTED','Google Calendar was disconnected. Reconnect it from centre settings.')
         if r.status_code>=400: raise AppError(502,"GOOGLE_UPSTREAM_ERROR","Could not refresh Google access token",retryable=True)
         return r.json()["access_token"]

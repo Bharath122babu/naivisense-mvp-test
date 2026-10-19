@@ -34,7 +34,7 @@ def _venv_python() -> Path:
 
 def _requirements_digest() -> str:
     h = hashlib.sha256()
-    for name in ("requirements.txt",):
+    for name in ("requirements.lock",):
         h.update((BACKEND / name).read_bytes())
     return h.hexdigest()
 
@@ -51,7 +51,7 @@ def ensure_python_env() -> None:
     installed = STAMP.read_text().strip() if STAMP.exists() else ""
     if installed != digest:
         print("[setup] Installing backend dependencies...")
-        subprocess.check_call([str(py), "-m", "pip", "install", "-r", str(BACKEND / "requirements.txt")])
+        subprocess.check_call([str(py), "-m", "pip", "install", "-r", str(BACKEND / "requirements.lock")])
         STAMP.write_text(digest)
     env = os.environ.copy()
     env["NAIVISENSE_LOCAL_VENV"] = "1"

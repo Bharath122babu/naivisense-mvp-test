@@ -7,6 +7,7 @@ import 'package:naivisense/features/center_head/providers/enrollment_provider.da
 import 'package:naivisense/features/therapist/providers/therapist_provider.dart';
 import 'package:naivisense/providers/socket_event_provider.dart';
 import 'package:naivisense/providers/socket_provider.dart';
+import 'package:naivisense/data/services/resource_cache.dart';
 
 class FakeSocket extends io.Socket {
   FakeSocket(Map<String, dynamic> options)
@@ -51,6 +52,7 @@ class FakeSocket extends io.Socket {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'listeners survive first handshake failure and resync on reconnect',
     () async {
@@ -142,8 +144,14 @@ void main() {
         overrides: [
           socketServiceProvider.overrideWithValue(service),
           therapistSessionsProvider.overrideWith((ref) async {
-            reads++;
-            return [];
+            return resourceRead(
+              ref,
+              resource: 'sessions',
+              load: () async {
+                reads++;
+                return [];
+              },
+            );
           }),
         ],
       );
@@ -162,14 +170,21 @@ void main() {
       transport.restoreConnection();
       await handshake;
       await container.read(therapistSessionsProvider.future);
+      await Future<void>.delayed(const Duration(milliseconds: 550));
       final initialReads = reads;
       final editor = container.read(enrollmentProvider.notifier);
-      transport.emitEvent(['dataChanged', {}]);
+      final event = {
+        'resource': 'sessions',
+        'childId': 'one',
+        'centerId': 'centre',
+        'revision': 1,
+      };
+      transport.emitEvent(['dataChanged', event]);
       for (var i = 0; i < 8; i++) {
-        transport.emitEvent(['dataChanged', {}]);
+        transport.emitEvent(['dataChanged', event]);
       }
       expect(reads, initialReads);
-      await Future<void>.delayed(const Duration(milliseconds: 2100));
+      await Future<void>.delayed(const Duration(milliseconds: 550));
       await container.read(therapistSessionsProvider.future);
       expect(reads, initialReads + 1);
       expect(
@@ -178,6 +193,7 @@ void main() {
       );
       transport.disconnect();
       transport.restoreConnection();
+      await Future<void>.delayed(const Duration(milliseconds: 550));
       await container.read(therapistSessionsProvider.future);
       expect(reads, initialReads + 2);
       container.read(socketEventHandlerProvider).dispose();

@@ -16,6 +16,30 @@ final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
 
 class ApiService {
   late final Dio _dio;
+  final Map<String, Future<Response<dynamic>>> _pendingReads = {};
+  int _readGeneration = 0;
+  int _accountGeneration = 0;
+
+  /// Separate reads on opposite sides of a mutation or account change.
+  void invalidatePendingReads({bool accountChanged = false}) {
+    _readGeneration++;
+    if (accountChanged) _accountGeneration++;
+    _pendingReads.clear();
+  }
+
+  Future<String?> _readAccount(String path) async {
+    try {
+      return await StorageService.instance.getUserId();
+    } catch (_) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        error: const AppException(
+          'Your saved session could not be accessed. Please restart the app and sign in again.',
+          code: 'SESSION_STORAGE_ERROR',
+        ),
+      );
+    }
+  }
 
   ApiService({Dio? client, Dio? refreshClient}) {
     _dio =
@@ -47,6 +71,46 @@ class ApiService {
   }
 
   Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? params,
+  }) async {
+    final accountGeneration = _accountGeneration;
+    final user = await _readAccount(path);
+    final key = jsonEncode([
+      user,
+      _readGeneration,
+      '$T',
+      path,
+      _canonical(params),
+    ]);
+    final pending = _pendingReads.putIfAbsent(
+      key,
+      () => _get<dynamic>(path, params: params),
+    );
+    try {
+      final result = await pending;
+      if (user != await _readAccount(path) || accountGeneration != _accountGeneration) {
+        throw const AppException(
+          'The signed-in account changed. Open this screen again.',
+          code: 'ACCOUNT_CHANGED',
+        );
+      }
+      return Response<T>(
+        data: result.data as T?,
+        headers: result.headers,
+        statusCode: result.statusCode,
+        statusMessage: result.statusMessage,
+        requestOptions: result.requestOptions,
+        redirects: result.redirects,
+        isRedirect: result.isRedirect,
+        extra: result.extra,
+      );
+    } finally {
+      if (identical(_pendingReads[key], pending)) _pendingReads.remove(key);
+    }
+  }
+
+  Future<Response<T>> _get<T>(
     String path, {
     Map<String, dynamic>? params,
   }) async {
@@ -85,15 +149,25 @@ class ApiService {
     return result;
   }
 
+  Future<Response<T>> _mutate<T>(Future<Response<T>> Function() send) async {
+    invalidatePendingReads();
+    try {
+      return await send();
+    } finally {
+      invalidatePendingReads();
+    }
+  }
+
   Future<Response<T>> post<T>(String path, {dynamic data}) =>
-      _post<T>(path, data);
+      _mutate(() => _post<T>(path, data));
   Future<Response<T>> put<T>(String path, {dynamic data}) =>
-      _dio.put<T>(path, data: data);
+      _mutate(() => _dio.put<T>(path, data: data));
   Future<Response<T>> patch<T>(String path, {dynamic data}) =>
-      _dio.patch<T>(path, data: data);
-  Future<Response<T>> delete<T>(String path) => _dio.delete<T>(path);
+      _mutate(() => _dio.patch<T>(path, data: data));
+  Future<Response<T>> delete<T>(String path) =>
+      _mutate(() => _dio.delete<T>(path));
   Future<Response<T>> postForm<T>(String path, FormData data) =>
-      _post<T>(path, data);
+      _mutate(() => _post<T>(path, data));
 
   static bool _slowRequest(String path) =>
       path.startsWith('/ai/') ||

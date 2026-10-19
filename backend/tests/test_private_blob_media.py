@@ -106,6 +106,43 @@ def test_interrupted_cloud_download_never_becomes_a_readable_cache_file(tmp_path
     assert not target.exists() and not list(target.parent.glob('.download-*'))
 
 
+def test_cloud_transfers_do_not_hold_a_database_connection(client, private_store, monkeypatch):
+    from app.db import engine
+    family=bootstrap(client,'Short media transaction')
+    real_upload=blob_storage.upload
+    real_fetch=blob_storage.fetch
+    def put(*args,**kwargs):
+        assert engine.pool.checkedout()==0
+        return real_upload(*args,**kwargs)
+    def get(*args,**kwargs):
+        assert engine.pool.checkedout()==0
+        return real_fetch(*args,**kwargs)
+    monkeypatch.setattr(blob_storage,'upload',put)
+    monkeypatch.setattr(blob_storage,'fetch',get)
+    video=upload(client,family)
+    storage.media_path('videos',video['url'].rsplit('/',1)[-1]).unlink()
+    assert client.get(video['url'],headers=family['P']).content==VIDEO
+
+
+def test_permissions_are_rechecked_after_provider_upload(client, private_store, monkeypatch):
+    family=bootstrap(client,'Upload reassignment')
+    parent=client.post('/api/v1/users/parents',headers=family['H'],json={
+        'name':'Replacement guardian','phone':'+919012349876','password':'strongpass123'}).json()
+    real_upload=blob_storage.upload
+    def changed_access(*args,**kwargs):
+        real_upload(*args,**kwargs)
+        with SessionLocal() as db:
+            db.get(models.Child,family['child']['_id']).parent_id=parent['_id'];db.commit()
+    monkeypatch.setattr(blob_storage,'upload',changed_access)
+    response=client.post('/api/v1/videos',headers=family['P'],
+        data={'title':'Uncommitted upload','child_id':family['child']['_id']},
+        files={'video':('clip.mp4',VIDEO,'video/mp4')})
+    assert response.status_code==403,response.text
+    with SessionLocal() as db:
+        assert db.query(models.Video).filter_by(child_id=family['child']['_id']).count()==0
+        assert db.query(models.Job).filter_by(kind='file_orphan',status='pending').count()>0
+
+
 @pytest.mark.parametrize('key',['../escape.mp4','bad\\path.mp4','bad\x00key.mp4','a'*256,'.'])
 def test_invalid_media_keys_are_rejected_before_filesystem_or_cloud_access(key):
     with pytest.raises(AppError) as local:

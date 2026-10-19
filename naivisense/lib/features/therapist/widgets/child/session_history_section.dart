@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../sessions/session_hub.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/features/therapist/providers/therapist_provider.dart';
@@ -117,6 +118,7 @@ class _SessionHistorySectionState extends ConsumerState<SessionHistorySection> {
                   },
                 ),
                 ?showMoreButton,
+                SessionHistoryButton(childId: widget.child.id),
               ],
             );
           }
@@ -168,6 +170,7 @@ class _SessionHistorySectionState extends ConsumerState<SessionHistorySection> {
                 ),
               ),
               ?showMoreButton,
+                SessionHistoryButton(childId: widget.child.id),
             ],
           );
         },

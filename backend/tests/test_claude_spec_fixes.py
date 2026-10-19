@@ -99,12 +99,12 @@ def test_failed_jobs_are_reported_without_poisoning_readiness(client,family,monk
     assert exc.value.code=='JOB_DELIVERY_UNHEALTHY'
     with SessionLocal() as db:db.query(models.Job).delete();db.commit()
 
-def test_routine_reads_do_not_write_access_audits(client,family):
+def test_session_reads_record_sensitive_access_audits(client,family):
     with SessionLocal() as db:before=db.query(models.AuditEvent).count()
     for _ in range(12):assert client.get('/api/v1/sessions',headers=family['T']).status_code==200
-    with SessionLocal() as db:assert db.query(models.AuditEvent).count()==before
+    with SessionLocal() as db:assert db.query(models.AuditEvent).count()==before+12
     client.get('/api/v1/children/'+family['child']['_id'],headers=family['T'])
-    with SessionLocal() as db:assert db.query(models.AuditEvent).count()==before+1
+    with SessionLocal() as db:assert db.query(models.AuditEvent).count()==before+13
 
 @pytest.mark.parametrize('field,value',[('status','banana'),('status','x'*60),('severity','banana'),('priority','banana'),('resolution_note','x'*5001)])
 def test_alert_write_bounds_are_enforced_before_database(client,family,field,value):

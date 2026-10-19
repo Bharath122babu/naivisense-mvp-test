@@ -157,18 +157,27 @@ def update_me(data:UserWrite=Body(...),actor=Depends(get_current_user),db:Sessio
     actor.name=req_str(data,"name",2,100); db.commit(); return user_dict(actor)
 
 @router.post("/me/photo")
-def photo(photo:UploadFile=File(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
+def photo(request:Request,photo:UploadFile=File(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     old=actor.photo_url
+    db.rollback()
     path,url=save_upload_sync(photo,category="photos",allowed={"image/jpeg":".jpg","image/png":".png"},max_bytes=5*1024*1024)
+    actor=get_current_user(request,request.headers.get('authorization'),db)
+    if actor.photo_url!=old:raise AppError(409,'PHOTO_CHANGED','Your photo changed during upload. Refresh before trying again')
     actor.photo_url=url; enqueue_replaced_media(db,old)
     return commit_upload(db,path,lambda: user_dict(actor))
 
 @router.post("/therapists/{user_id}/{doc_type}")
-def therapist_doc(user_id:str,doc_type:str,file:UploadFile=File(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
+def therapist_doc(request:Request,user_id:str,doc_type:str,file:UploadFile=File(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     if doc_type not in {"photo","degree","identity"}: raise AppError(422,"VALIDATION_ERROR","docType must be photo, degree, or identity")
     u=ensure_same_center_user(db,actor,user_id,STAFF_ROLES); p=db.get(models.TherapistProfile,u.id)
     old=u.photo_url if doc_type=="photo" else p.degree_certificate_url if doc_type=="degree" else p.identity_proof_url
+    db.rollback()
     path,url=save_upload_sync(file,category="documents",allowed=SAFE_DOC,max_bytes=10*1024*1024)
+    actor=get_current_user(request,request.headers.get('authorization'),db)
+    if actor.role!='center_head':raise AppError(403,'FORBIDDEN','Centre approval is required')
+    u=ensure_same_center_user(db,actor,user_id,STAFF_ROLES);p=db.get(models.TherapistProfile,u.id)
+    current=u.photo_url if doc_type=='photo' else p.degree_certificate_url if doc_type=='degree' else p.identity_proof_url
+    if current!=old:raise AppError(409,'DOCUMENT_CHANGED','This document changed during upload. Refresh before trying again')
     if doc_type=="photo": u.photo_url=url
     elif doc_type=="degree": p.degree_certificate_url=url
     else: p.identity_proof_url=url

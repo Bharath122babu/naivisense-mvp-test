@@ -29,8 +29,8 @@ def contract(name,*classes,overrides=None):
 
 AlertWrite=contract('AlertWrite',models.Alert,overrides={'status':(Literal['open','seen','in_progress','resolved','dismissed'],None),'severity':(Literal['low','medium','high','critical'],None),'priority':(Literal['low','normal','high','urgent'],None),'childId':(str,None)})
 ConcernWrite=contract('ConcernWrite',models.Concern,overrides={'status':(Literal['open','in_progress','resolved'],None),'childId':(str,None)})
-GoalWrite=contract('GoalWrite',models.Goal,overrides={'status':(Literal['proposed','accepted','active','completed','archived'],None),'childId':(str,None)})
-ReviewWrite=contract('ReviewWrite',models.Review,overrides={'status':(Literal['draft','published','archived'],None),'childId':(str,None)})
+GoalWrite=contract('GoalWrite',models.Goal,overrides={'status':(Literal['proposed','accepted','active','completed','archived'],None),'childId':(str,None),'expected_version':(StrictInt|None,None)})
+ReviewWrite=contract('ReviewWrite',models.Review,overrides={'status':(Literal['draft','published','archived'],None),'childId':(str,None),'expected_version':(StrictInt|None,None)})
 NotificationWrite=contract('NotificationWrite',models.Notification)
 DietRequestWrite=contract('DietRequestWrite',models.DietRequest,overrides={'status':(Literal['requested','accepted','in_progress','completed','rejected'],None),'childId':(str,None)})
 AttendanceWrite=contract('AttendanceWrite',models.Attendance,overrides={'status':(Literal['present','absent','late'],None),'attendance_id':(str,None),'id':(str,None),'location':(dict,None)})

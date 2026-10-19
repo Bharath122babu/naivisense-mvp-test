@@ -57,12 +57,13 @@ def main():
         for index, role in enumerate(roles)
     }
     center = accounts["center_head"]
-    _, registered = call(base, "POST", "/api/v1/auth/register", {
+    _, registered = call(base, "POST", "/api/v1/users/center-heads", {
         "name": "Demo Center Head", "phone": center["phone"], "password": center["password"],
-        "role": "center_head", "center_name": "NaiviSense Demo Center",
+        "center_name": "NaiviSense Demo Center",
     })
-    center_token = registered["accessToken"]
-    created = {"center_head": registered["user"]["_id"]}
+    _, center_login = call(base, "POST", "/api/v1/auth/login", center)
+    center_token = center_login["accessToken"]
+    created = {"center_head": center_login["user"]["_id"]}
 
     for role in roles[1:]:
         endpoint = (
@@ -90,6 +91,12 @@ def main():
         status, login = call(base, "POST", "/api/v1/auth/login", credentials)
         if status != 200 or login["user"]["role"] != role:
             raise RuntimeError(f"Demo login verification failed for {role}")
+        if login["user"].get("must_change_password"):
+            password = secrets.token_urlsafe(18)
+            _, login = call(base, "POST", "/api/v1/auth/change-password", {
+                "current_password": credentials["password"], "new_password": password,
+            }, login["accessToken"])
+            credentials["password"] = password
         status, me = call(base, "GET", "/api/v1/auth/me", token=login["accessToken"])
         if status != 200 or me["role"] != role:
             raise RuntimeError(f"Authenticated v1 verification failed for {role}")

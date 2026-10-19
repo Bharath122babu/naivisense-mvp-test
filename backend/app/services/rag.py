@@ -87,6 +87,13 @@ def ingest(
         metadata_json=metadata or {},
         mime_type="text/plain",
     )
+    from .provider_boundary import release_read
+    actor=db.get(models.User,uploaded_by)
+    guard=None
+    if actor:
+        from .provider_boundary import ProviderGuard
+        guard=ProviderGuard.capture(db,actor)
+    release_read(db)
     client = embedder or GeminiClient()
     deadline=time.monotonic()+90
     embeddings = []
@@ -104,6 +111,7 @@ def ingest(
             )
         embeddings.append(emb)
 
+    if guard:guard.revalidate(db)
     # Provider calls finish before opening a write transaction (SQLite/shared leases).
     db.add(doc)
     db.flush()
@@ -153,6 +161,8 @@ def retrieve(
         # Unlabelled legacy documents remain clinical; only explicit caregiver guidance is eligible.
         eligible=eligible.filter(models.KnowledgeChunk.metadata_json['audience'].as_string()=='parent')
     if eligible.first() is None:return []
+    from .provider_boundary import release_read
+    release_read(db)
     q = (embedder or GeminiClient()).embed(f"task: search result | query: {query.strip()}")
     if len(q) != settings.gemini_embedding_dimensions:
         raise AppError(502, "EMBEDDING_DIMENSION_MISMATCH", "Embedding provider returned an unexpected vector dimension", retryable=True)

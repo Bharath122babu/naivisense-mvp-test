@@ -332,7 +332,7 @@ void main() {
       // screen at once) — no need to scroll it into view first any more.
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Session History'), findsOneWidget);
+      expect(find.textContaining('Recent sessions'), findsOneWidget);
       expect(find.text('Alert History'), findsOneWidget);
     });
 

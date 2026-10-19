@@ -8,12 +8,15 @@ from ..security import decrypt_secret
 from ..config import get_settings
 
 def send_center_email(db:Session,center_id:str,to_email:str,subject:str,body:str)->bool:
+    from .provider_boundary import release_read
     # Public tenants cannot make the API connect to arbitrary SMTP hosts.
     if get_settings().production_like:
+        release_read(db)
         return send_account_email(to_email,subject,body)
     p=db.get(models.CenterProfile,center_id)
     if not p or not p.smtp_host or not p.smtp_user or not p.smtp_password_encrypted or not to_email: return False
     msg=EmailMessage(); msg["From"]=p.smtp_user; msg["To"]=to_email; msg["Subject"]=subject; msg.set_content(body)
+    release_read(db)
     try:
         password=decrypt_secret(p.smtp_password_encrypted)
         if p.smtp_secure:

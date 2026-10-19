@@ -114,6 +114,8 @@ def test_registration_document_is_available_to_review_without_clinical_access(cl
     assert uploaded.status_code==200,uploaded.text
     signed=uploaded.json()['registration_doc_url_signed']
     assert client.get(signed).status_code==200
+    assert client.get(uploaded.json()['registration_doc_url'],headers=head).status_code==200
+    assert client.get(uploaded.json()['registration_doc_url'],headers=admin).status_code==200
     listing=client.get('/api/v1/admin/centres',headers=admin,params={'status':'pending'}).json()
     row=next(x for x in listing if x['_id']==data['user']['_id'])
     assert row['registration_doc_url_signed']

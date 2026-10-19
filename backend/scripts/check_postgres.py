@@ -21,5 +21,6 @@ with engine.connect() as db:
     if get_settings().production_like:
         assert db.execute(text('SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname=current_user')).scalar_one() is False
         assert db.execute(text("SELECT has_table_privilege(current_user,'audit_events','DELETE')")).scalar_one() is False
+        assert db.execute(text("SELECT has_table_privilege(current_user,'clinical_revisions','UPDATE') OR has_table_privilege(current_user,'clinical_revisions','DELETE')")).scalar_one() is False
         assert db.execute(text("SELECT has_table_privilege(current_user,'alembic_version','UPDATE')")).scalar_one() is False
 print('PostgreSQL migrations, tables, pgvector and configured role checks passed')

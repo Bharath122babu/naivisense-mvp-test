@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/notification.dart';
@@ -6,9 +7,15 @@ import '../../../data/services/error_handler_service.dart';
 
 /// `GET /notifications` — the caller's own inbox (server-scoped, no
 /// filter params exist).
-final notificationsListProvider = FutureProvider<List<NotificationModel>>(
-  (ref) => ref.read(notificationsRepositoryProvider).getNotifications(),
-);
+final notificationsListProvider =
+    FutureProvider.autoDispose<List<NotificationModel>>(
+      (ref) => resourceRead(
+        ref,
+        resource: 'notifications',
+        load: () =>
+            ref.read(notificationsRepositoryProvider).getNotifications(),
+      ),
+    );
 
 class ComposeNotificationState {
   final bool loading;

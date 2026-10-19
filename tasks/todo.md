@@ -113,3 +113,40 @@ No production acceptance claimed; no purchases authorized or made.
 - [ ] Verify real email, on-call alert delivery, always-available app hosting and deployed rollback; owner supplies Calendar access and performs physical-phone acceptance.
 
 Evidence and explicit service dependencies: `docs/MANAGED_DATA_DEPLOYMENT_2026-10-17.md`.
+
+## Final caching and resource protection plan — 17 October 2026
+
+Specification: `docs/CACHE_AND_RESOURCE_PROTECTION_PLAN_2026-10-17.md`.
+Objective: targeted fresh reads, bounded PostgreSQL/media work, shared admission
+without reset/bypass, and a verified free-plan budget. Implementation is in progress.
+
+- [x] Recheck current source, reproduce duplicate media fills and verify focused access/realtime tests; consolidate the final specification.
+- [ ] Establish policy/metrics and regressions; replace broad refreshes with resource revisions, freshness fallback, read deduplication and paging.
+  - [x] Transactional resource revisions/outbox, 63 scoped read providers, foreground/reconnect recovery and account-safe in-flight GET combining; full Flutter and PostgreSQL 16/17/18 + Redis checks passed on the first candidate.
+  - [ ] Explicit paging/search interfaces and hosted workload telemetry. Preserve complete existing lists until the UI contract is ready.
+- [ ] Bound deployment-wide database admission/pools/timeouts and release connections around external calls.
+  - [x] Implement bounded per-worker request admission/write headroom, summed pool budgets, finite pool waits and transaction-local statement/lock timeouts.
+  - [x] Split video/photo/document upload validation around cloud I/O and recheck access; release read connections before media downloads.
+  - [ ] Split remaining AI/RAG/Calendar/mail phases; idle-transaction termination remains opt-in until those paths are safe. Reverify final candidate after this guard change.
+- [ ] Add safe media miss combining, bounded local eviction and verified upstream ranges.
+- [ ] Implement shared token buckets, security/daily budgets and fair bounded jobs; validate owned Redis consent/quota before an explicit backend-mode cutover.
+- [ ] Stage versioned public CDN delivery and verify privacy/old-client compatibility.
+- [ ] Pass PostgreSQL/Redis/Flutter/mixed outage and capacity gates, then update matching Git, ZIP and signed test APK.
+
+## Approved architecture corrections — 18 October 2026
+
+- [x] Goal/review edit conflicts, encrypted clinical revisions/access audits and provider transaction boundaries verified.
+- [x] Scoped session paging/navigation, durable daily quota, independent delivery lanes and bounded media cache verified.
+- [x] Verified source pushed; PostgreSQL 16/17/18 + Redis (377 each), Flutter, signed Android, recovery and packaging CI passed.
+
+See docs/RELIABILITY_IMPLEMENTATION_2026-10-18.md. Multi-centre/caregiver redesign is deferred; live deployment is separate.
+
+## External review verification — 19 October 2026
+
+- [x] Check each supplied claim against current source and reproduce relevant failures.
+- [x] Fix settings reloads, media authorization/CORS, demo onboarding, scoped AI names/usage, Calendar linkage, settings/payment validation and locked local dependencies.
+- [x] Preserve clinical edit/history, media cache and external-provider transaction protections.
+- [x] Complete backend tests (374 passed, 16 infrastructure-dependent skips), route/schema audits and focused regressions.
+- [x] Verify source `97ac8a8` in complete CI: PostgreSQL 16/17/18 + Redis (390 each, no skips), Flutter, signed Android, recovery and APK/source packaging passed. Live deployment remains separate.
+
+Evidence: docs/EXTERNAL_REVIEW_VALIDATION_2026-10-19.md.

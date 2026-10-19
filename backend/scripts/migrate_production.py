@@ -29,7 +29,7 @@ def configure_runtime_role(conn,password,role_name='naivisense_app'):
     conn.execute(sql.SQL('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}').format(role))
     conn.execute(sql.SQL('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}').format(role))
     conn.execute(sql.SQL('REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {}').format(role))
-    conn.execute(sql.SQL('REVOKE UPDATE, DELETE ON audit_events FROM {}').format(role))
+    conn.execute(sql.SQL('REVOKE UPDATE, DELETE ON audit_events, clinical_revisions FROM {}').format(role))
 
 
 def main():

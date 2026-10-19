@@ -90,6 +90,8 @@ def _ai_context(db,user,c,kind):
     return base
 
 def _draft(db,user,c,kind):
+    from ..services.provider_boundary import ProviderGuard,release_read
+    guard=ProviderGuard.capture(db,user,c)
     ctx=_ai_context(db,user,c,kind)
     if kind=="home":
         system="You are a clinical planning assistant. Produce conservative caregiver home activities grounded only in supplied child context and retrieved knowledge. Never diagnose or prescribe medication. Output JSON only."
@@ -97,7 +99,9 @@ def _draft(db,user,c,kind):
     else:
         system="You are a nutrition planning assistant supporting pediatric therapy. Use supplied allergy/feeding context and retrieved knowledge. Do not diagnose, prescribe medication, or invent allergies. Output JSON only."
         prompt=f"Context: {ctx}\nReturn a diet-plan JSON object with title,description,start_date,end_date,general_guidelines,dos,donts,safety (guideline objects), caregiver_instructions, notes, and meals. Meals need meal_id,name,description,meal_time,scheduled_time,calories_approx,foods,instructions,frequency,days_of_week. Create a 4-week draft requiring clinician approval."
+    release_read(db)
     started=time.perf_counter();client=GeminiClient();content=client.generate_json(system,prompt)
+    user,c=guard.revalidate(db)
     validated=_validate_home(content,c.id) if kind=="home" else _validate_diet(content)
     structured={k:(v.isoformat() if isinstance(v,datetime) else v) for k,v in validated.items()}
     d=models.AiDraft(center_id=c.center_id,child_id=c.id,generated_by=user.id,type=f"{kind}_plan",status="pending",content="",structured_content=structured,model_used=client.model);db.add(d);db.flush()

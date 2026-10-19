@@ -88,6 +88,14 @@ class RateBucket(Base):
     window: Mapped[int]=mapped_column(Integer, primary_key=True)
     count: Mapped[int]=mapped_column(Integer, nullable=False, default=1)
 
+class ResourceRevision(Base):
+    """Invalidation versions, committed atomically with business writes."""
+    __tablename__='resource_revisions'
+    center_id: Mapped[str]=mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    child_id: Mapped[str]=mapped_column(String(24), primary_key=True, default='')
+    resource: Mapped[str]=mapped_column(String(32), primary_key=True)
+    revision: Mapped[int]=mapped_column(Integer, nullable=False, default=1)
+
 class AuditEvent(Base, IdTsMixin):
     __tablename__="audit_events"
     actor_id: Mapped[str|None]=mapped_column(String(24), nullable=True, index=True)
@@ -95,6 +103,18 @@ class AuditEvent(Base, IdTsMixin):
     action: Mapped[str]=mapped_column(String(80), index=True)
     target_id: Mapped[str|None]=mapped_column(String(24), nullable=True)
     details: Mapped[dict]=mapped_column(JSONType, default=dict)
+
+class ClinicalRevision(Base, IdTsMixin):
+    __tablename__='clinical_revisions'
+    __table_args__=(Index('ix_clinical_revision_record','center_id','resource','resource_id','created_at'),)
+    center_id: Mapped[str]=mapped_column(String(24))
+    child_id: Mapped[str|None]=mapped_column(String(24),nullable=True)
+    actor_id: Mapped[str|None]=mapped_column(String(24),nullable=True)
+    resource: Mapped[str]=mapped_column(String(40))
+    resource_id: Mapped[str]=mapped_column(String(24))
+    operation: Mapped[str]=mapped_column(String(12))
+    changed_fields: Mapped[list]=mapped_column(JSONType,default=list)
+    snapshot_encrypted: Mapped[str]=mapped_column(Text)
 
 class CenterProfile(Base):
     __tablename__="center_profiles"
@@ -419,6 +439,8 @@ class Concern(Base, IdTsMixin):
     resolved_by: Mapped[str|None]=mapped_column(String(24), ForeignKey("users.id", ondelete="SET NULL"), nullable=True); resolution: Mapped[str|None]=mapped_column(Text, nullable=True); resolved_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
 
 class Goal(Base, IdTsMixin):
+    version: Mapped[int]=mapped_column(Integer, default=1, server_default="1", nullable=False)
+    __mapper_args__={"version_id_col": version}
     __tablename__="goals"
     center_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     child_id: Mapped[str]=mapped_column(String(24), ForeignKey("children.id", ondelete="CASCADE"), index=True); created_by: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="RESTRICT"))
@@ -426,6 +448,8 @@ class Goal(Base, IdTsMixin):
     accepted_by: Mapped[str|None]=mapped_column(String(24), ForeignKey("users.id", ondelete="SET NULL"), nullable=True); accepted_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True); target_date: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
 
 class Review(Base, IdTsMixin):
+    version: Mapped[int]=mapped_column(Integer, default=1, server_default="1", nullable=False)
+    __mapper_args__={"version_id_col": version}
     __tablename__="reviews"
     center_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="CASCADE"), index=True); child_id: Mapped[str]=mapped_column(String(24), ForeignKey("children.id", ondelete="CASCADE"), index=True); review_type: Mapped[str]=mapped_column(String(20)); created_by: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="RESTRICT"))
     period_start: Mapped[datetime]=mapped_column(DateTime(timezone=True)); period_end: Mapped[datetime]=mapped_column(DateTime(timezone=True)); text_observations: Mapped[str]=mapped_column(Text); admin_notes: Mapped[str|None]=mapped_column(Text, nullable=True); video_ids: Mapped[list]=mapped_column(JSONType, default=list); assessment_id: Mapped[str|None]=mapped_column(String(24), ForeignKey("assessments.id", ondelete="SET NULL"), nullable=True); status: Mapped[str]=mapped_column(String(20), default="draft")

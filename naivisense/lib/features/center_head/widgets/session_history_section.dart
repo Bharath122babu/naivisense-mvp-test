@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../sessions/session_hub.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/date_utils.dart';
 import 'package:naivisense/data/models/child.dart';
@@ -68,10 +69,11 @@ class _SessionHistorySectionState extends State<SessionHistorySection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          title: 'Session History (${list.length})',
+          title: 'Recent sessions (${list.length} shown)',
           icon: Icons.history,
         ),
 
+        SessionHistoryButton(childId: widget.child.id),
         r.gapH(12, tablet: 14, desktop: 16),
 
         widget.sessions.when(

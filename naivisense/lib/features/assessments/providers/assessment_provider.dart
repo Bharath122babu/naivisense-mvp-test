@@ -1,28 +1,43 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/assessment.dart';
 import '../../../data/repositories/assessments_repository.dart';
 import '../../../data/services/error_handler_service.dart';
 
-final childAssessmentsProvider =
-    FutureProvider.family<List<AssessmentModel>, String>((ref, childId) async {
-      try {
-        return await ref
-            .read(assessmentsRepositoryProvider)
-            .getAssessments(childId);
-      } catch (e) {
-        throw ErrorHandlerService.handle(e);
-      }
-    });
+final childAssessmentsProvider = FutureProvider.autoDispose
+    .family<List<AssessmentModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'assessments',
+        childId: childId,
+        load: () async {
+          try {
+            return await ref
+                .read(assessmentsRepositoryProvider)
+                .getAssessments(childId);
+          } catch (e) {
+            throw ErrorHandlerService.handle(e);
+          }
+        },
+      ),
+    );
 
-final assessmentDetailProvider = FutureProvider.family<AssessmentModel, String>(
-  (ref, id) async {
-    try {
-      return await ref.read(assessmentsRepositoryProvider).getAssessment(id);
-    } catch (e) {
-      throw ErrorHandlerService.handle(e);
-    }
-  },
-);
+final assessmentDetailProvider = FutureProvider.autoDispose
+    .family<AssessmentModel, String>(
+      (ref, id) => resourceRead(
+        ref,
+        resource: 'assessments',
+        load: () async {
+          try {
+            return await ref
+                .read(assessmentsRepositoryProvider)
+                .getAssessment(id);
+          } catch (e) {
+            throw ErrorHandlerService.handle(e);
+          }
+        },
+      ),
+    );
 
 class AssessmentSubmitState {
   final bool loading;

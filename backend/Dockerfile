@@ -7,8 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN groupadd --system naivisense && useradd --system --gid naivisense --create-home naivisense
 WORKDIR /app
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.lock
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app

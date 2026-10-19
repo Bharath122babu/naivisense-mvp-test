@@ -15,6 +15,10 @@ def require_active_centre(db,user,request=None):
         if user.role=='center_head' and ((path=='/api/v1/centre' and request.method in {'GET','PATCH'}) or
                 (path=='/api/v1/centre/registration-doc' and request.method=='POST')):
             return
+        # Pending applicants can review their own proof without clinical access.
+        if (user.role=='center_head' and request.method=='GET' and profile and
+                path==profile.registration_doc_url and path.startswith('/api/v1/media/documents/')):
+            return
     if status!='active':
         raise AppError(403,'CENTRE_NOT_ACTIVE','Your centre is not active',details={'status':status,'reason':profile.status_reason if profile else None})
 

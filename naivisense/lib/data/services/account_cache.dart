@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'resource_cache.dart';
+import 'api_service.dart';
 import '../repositories/children_repository.dart';
 import '../../features/center_head/providers/center_head_provider.dart';
 import '../../features/center_head/providers/enrollment_provider.dart';
@@ -15,6 +17,8 @@ import '../../features/assessments/providers/assessment_provider.dart';
 
 /// Refresh cached reads while preserving in-progress edit and upload state.
 void invalidateAccountReads(Ref ref) {
+  ref.read(resourceCacheProvider).reset();
+  ref.read(apiServiceProvider).invalidatePendingReads(accountChanged: true);
   ref.invalidate(childAssessmentsProvider);
   ref.invalidate(assessmentDetailProvider);
   ref.invalidate(childByIdProvider);

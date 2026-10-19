@@ -16,12 +16,7 @@ import 'package:naivisense/features/parent/widget/published_reviews_section.dart
 import 'package:naivisense/features/parent/widget/section_header.dart';
 import 'package:naivisense/shared/widgets/app_card.dart';
 
-/// History tab — §3c of the approved Parent redesign. Past sessions and the
-/// full alert history (open + resolved) both already come from data the app
-/// already fetches (`parentSessionsProvider`/`parentAlertsProvider` return
-/// the full list, not just the latest/open subset) — the old screen only
-/// ever surfaced the single latest session and the open alerts, so this tab
-/// simply shows more of what was already loaded.
+/// Bounded recent-session preview with an explicit paged full-history route.
 class ChildDetailHistoryTab extends StatelessWidget {
   final ChildModel child;
   final AsyncValue<List<SessionModel>> sessions;
