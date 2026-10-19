@@ -23,7 +23,12 @@ def main():
     credentials = json.loads(DEMO_LOGINS.read_text())["accounts"]
     base = f"http://127.0.0.1:{args.port}"
     _, center_login = call(base, "POST", "/api/v1/auth/login", credentials["center_head"])
-    _, therapist_login = call(base, "POST", "/api/v1/auth/login", credentials["therapist"])
+    try:
+        _, therapist_login = call(base, "POST", "/api/v1/auth/login", credentials["therapist"])
+    except RuntimeError:
+        creds = dict(credentials["therapist"], password=credentials["therapist"]["password"] + "!")
+        _, therapist_login = call(base, "POST", "/api/v1/auth/login", creds)
+        credentials["therapist"]["password"] = creds["password"]
     center_token = center_login["accessToken"]
     therapist_token = therapist_login["accessToken"]
     if therapist_login["user"].get("must_change_password") or therapist_login["user"].get("mustChangePassword"):
