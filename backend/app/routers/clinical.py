@@ -537,8 +537,10 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
             exists=db.query(models.User.id).filter_by(photo_url=path,deleted_at=None).first() or db.query(models.Child.id).filter_by(photo_url=path,deleted_at=None).first()
         elif category=='evidence':
             exists=db.query(models.HomeTaskLog.id).filter_by(evidence_url=path).first()
-        else:
+        elif category=='documents':
             exists=db.query(models.TherapistProfile.user_id).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first() or db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first()
+        else:
+            exists=None
         if not exists:raise AppError(404,'NOT_FOUND','Media not found')
         return FileResponse(resolve_media(category,key))
     if user.role=='platform_admin':

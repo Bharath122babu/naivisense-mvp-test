@@ -2,7 +2,7 @@
 import hashlib,hmac,re,time
 from ..config import get_settings
 
-PATTERN=re.compile(r'^/api/v1/media/(photos|videos|documents)/[a-f0-9]{24,64}\.[a-z0-9]+$')
+PATTERN=re.compile(r'^/api/v1/media/(photos|videos|documents|evidence)/[a-f0-9]{24,64}\.[a-z0-9]+$')
 
 def _signature(path,expires):
     key=hashlib.sha256((get_settings().jwt_access_secret+'|media-capability-v1').encode()).digest()

@@ -191,14 +191,24 @@ async def worker(stop):
         try:await asyncio.wait_for(stop.wait(),timeout=1)
         except asyncio.TimeoutError:pass
 
-def cleanup():
+def cleanup(batch_size: int = 1000):
     now=datetime.now(timezone.utc)
     with SessionLocal() as db:
-        db.execute(delete(models.CentreJoinRequest).where(models.CentreJoinRequest.expires_at<now))
-        db.execute(delete(models.SessionNoteDraft).where(models.SessionNoteDraft.updated_at<now-timedelta(days=7)))
-        db.execute(delete(models.Operation).where(models.Operation.expires_at<now,or_(models.Operation.status=='done',models.Operation.lease_until<now)))
-        db.execute(delete(models.Job).where(models.Job.status=='done',models.Job.updated_at<now-timedelta(days=7)))
-        db.execute(delete(models.Job).where(models.Job.status=='failed',models.Job.updated_at<now-timedelta(days=30)))
-        # All application counters use one-minute windows; keep five minutes.
-        db.execute(delete(models.RateBucket).where(models.RateBucket.window<int(now.timestamp())//60-2880))
-        db.commit()
+        try:
+            db.execute(delete(models.CentreJoinRequest).where(models.CentreJoinRequest.expires_at<now))
+            db.execute(delete(models.SessionNoteDraft).where(models.SessionNoteDraft.updated_at<now-timedelta(days=7)))
+            expired_ops=db.query(models.Operation.id).filter(models.Operation.expires_at<now,or_(models.Operation.status=='done',models.Operation.lease_until<now)).limit(batch_size).all()
+            if expired_ops:
+                db.execute(delete(models.Operation).where(models.Operation.id.in_([x[0] for x in expired_ops])))
+            db.execute(delete(models.Job).where(models.Job.status=='done',models.Job.updated_at<now-timedelta(days=7)))
+            db.execute(delete(models.Job).where(models.Job.status=='failed',models.Job.updated_at<now-timedelta(days=30)))
+            cutoff_window=int(now.timestamp())//60-2880
+            expired_buckets=db.query(models.RateBucket.key,models.RateBucket.window).filter(models.RateBucket.window<cutoff_window).limit(batch_size).all()
+            if expired_buckets:
+                for k,w in expired_buckets:
+                    db.query(models.RateBucket).filter_by(key=k,window=w).delete()
+            db.commit()
+        except Exception as error:
+            db.rollback()
+            log_event('CLEANUP_FAILED',error=error,component='jobs')
+            raise

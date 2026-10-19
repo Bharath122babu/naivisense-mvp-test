@@ -5,7 +5,7 @@ from ..config import get_settings
 from ..errors import AppError
 from .ai_limits import provider_slot
 
-settings=get_settings()
+
 BASE="https://generativelanguage.googleapis.com/v1beta"
 
 def _check_status(status):
@@ -17,8 +17,9 @@ def _check_status(status):
 
 class GeminiClient:
     def __init__(self, api_key:str|None=None, model:str|None=None):
-        self.api_key=api_key or settings.gemini_api_key
-        self.model=model or settings.gemini_model
+        s = get_settings()
+        self.api_key=api_key or s.gemini_api_key
+        self.model=model or s.gemini_model
         self.usage={}
     def _key(self):
         if not self.api_key: raise AppError(503,"AI_NOT_CONFIGURED","Gemini API key is not configured")
@@ -64,9 +65,10 @@ class GeminiClient:
         except AppError: raise
         except Exception: raise AppError(502,"AI_UPSTREAM_ERROR","Gemini returned an invalid response",retryable=True)
     def embed(self, text:str, timeout:float=30.0) -> list[float]:
-        model=settings.gemini_embedding_model
+        s = get_settings()
+        model=s.gemini_embedding_model
         url=f"{BASE}/models/{model}:embedContent"
-        payload={"model":f"models/{model}","content":{"parts":[{"text":text}]},"output_dimensionality":settings.gemini_embedding_dimensions}
+        payload={"model":f"models/{model}","content":{"parts":[{"text":text}]},"output_dimensionality":s.gemini_embedding_dimensions}
         try:
             with provider_slot(), httpx.Client(timeout=timeout) as c:
                 r=c.post(url,headers={"x-goog-api-key":self._key(),"Content-Type":"application/json"},json=payload)

@@ -6,9 +6,13 @@ from fastapi import UploadFile
 from ..config import get_settings
 from ..errors import AppError
 
-settings=get_settings()
 SAFE_VIDEO={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov"}
 SAFE_DOC={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png"}
+
+def __getattr__(name: str):
+    if name == "settings":
+        return get_settings()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _signature_matches(content_type: str, head: bytes) -> bool:
@@ -35,8 +39,9 @@ async def save_upload(file:UploadFile, *, category:str, allowed:dict[str,str], m
 def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], max_bytes:int|None=None)->tuple[str,str]:
     if file.content_type not in allowed:
         raise AppError(415,"UNSUPPORTED_MEDIA_TYPE","File type is not allowed")
-    limit=max_bytes or settings.upload_max_bytes
-    folder=Path(settings.upload_dir)/category
+    s=get_settings()
+    limit=max_bytes or s.upload_max_bytes
+    folder=Path(s.upload_dir)/category
     folder.mkdir(parents=True,exist_ok=True)
     key=f"{secrets.token_hex(16)}{allowed[file.content_type]}"
     path=folder/key
@@ -74,11 +79,11 @@ def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], ma
     return str(path.resolve()), f"/api/v1/media/{category}/{key}"
 
 
-def commit_upload(db,path,payload):
+def commit_upload(db,path,payload,status:int=200):
     from ..operations import commit_result
     try:
         db.flush()
-        return commit_result(db,payload())
+        return commit_result(db,payload(),status=status)
     except Exception:
         db.rollback()
         # The durable orphan job remains if immediate cleanup itself fails.
@@ -102,8 +107,9 @@ def media_path(category:str,key:str)->Path:
     """Validate the cache path without fetching bytes before authorization."""
     if category not in {"videos","documents","photos","evidence"} or not 1<=len(key)<=255 or any(ord(c)<32 or ord(c)==127 for c in key) or key=='.' or "/" in key or '\\' in key or ".." in key:
         raise AppError(404,"NOT_FOUND","Media not found")
-    p=(Path(settings.upload_dir)/category/key).resolve()
-    root=Path(settings.upload_dir).resolve()
+    upload_dir=get_settings().upload_dir
+    p=(Path(upload_dir)/category/key).resolve()
+    root=Path(upload_dir).resolve()
     if root not in p.parents:
         raise AppError(404,"NOT_FOUND","Media not found")
     return p
@@ -120,7 +126,8 @@ def resolve_media(category:str,key:str)->Path:
 
 
 def delete_media_file(path:Path):
-    root=Path(settings.upload_dir).resolve()
+    upload_dir=get_settings().upload_dir
+    root=Path(upload_dir).resolve()
     path=path.resolve()
     if root not in path.parents or len(path.relative_to(root).parts)!=2:
         raise AppError(400,'INVALID_STORAGE_PATH','File cleanup target is invalid')
