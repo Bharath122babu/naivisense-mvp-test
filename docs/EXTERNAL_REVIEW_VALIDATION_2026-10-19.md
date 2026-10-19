@@ -49,7 +49,18 @@ running public deployment or installed APK.
   The skipped cases require disposable PostgreSQL/Redis infrastructure; they
   are not counted as passing integration checks.
 - Focused architecture/AI/Calendar checks: 49 passed; final review/document-access
-  subset: 22 passed. PostgreSQL/Redis CI is pending on this source revision.
+  subset: 22 passed.
+- Final application source: `97ac8a8b4f0544572036aba774888a55bb8daf08`.
+- [Full branch CI](https://github.com/Bharath122babu/naivisense-mvp-test/actions/runs/39241343683)
+  passed: PostgreSQL 16/17/18 with real Redis each ran **390 tests, zero
+  failures/errors/skips**, verified from their downloaded JUnit XML reports.
+  Backend/dependency/API/schema checks, Flutter analysis/tests/web release,
+  signed Android build, encrypted container backup/restore and APK/source ZIP
+  verification/packaging all passed. Tagged release delivery was correctly
+  skipped for this feature branch; no deployment was performed.
+- [PR CI](https://github.com/Bharath122babu/naivisense-mvp-test/actions/runs/39241347483)
+  also passed on that application-source commit. The subsequent verification
+  receipt changes only this report and tasks/todo.md; application code is unchanged.
 
 Reference: Python documents default_factory as a zero-argument callable invoked
 when a field default is needed:

@@ -147,6 +147,6 @@ See docs/RELIABILITY_IMPLEMENTATION_2026-10-18.md. Multi-centre/caregiver redesi
 - [x] Fix settings reloads, media authorization/CORS, demo onboarding, scoped AI names/usage, Calendar linkage, settings/payment validation and locked local dependencies.
 - [x] Preserve clinical edit/history, media cache and external-provider transaction protections.
 - [x] Complete backend tests (374 passed, 16 infrastructure-dependent skips), route/schema audits and focused regressions.
-- [ ] Verify this source revision in PostgreSQL/Redis CI. Live deployment remains separate.
+- [x] Verify source `97ac8a8` in complete CI: PostgreSQL 16/17/18 + Redis (390 each, no skips), Flutter, signed Android, recovery and APK/source packaging passed. Live deployment remains separate.
 
 Evidence: docs/EXTERNAL_REVIEW_VALIDATION_2026-10-19.md.
