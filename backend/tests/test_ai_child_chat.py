@@ -189,8 +189,10 @@ def test_clinical_named_switch_discards_previous_child_history(client,family,pro
     assert both.status_code==422 and both.json()['error']['code']=='MULTIPLE_CHILDREN'
     with SessionLocal() as db:
         db.query(models.ChildTherapist).filter_by(child_id=second_id).delete();db.commit()
-    denied=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Review Synthetic Second Child'})
-    assert denied.status_code==403
+    safe=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Review Synthetic Second Child'})
+    assert safe.status_code==200
+    assert safe.json()['child_id']==family['child']['_id']
+    assert client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':second_id,'message':'Review'}).status_code==403
 
 
 def test_speech_transcript_keeps_parent_privacy_and_is_audited_as_text(client,family,provider):

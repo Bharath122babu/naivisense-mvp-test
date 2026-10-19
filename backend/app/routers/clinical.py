@@ -233,10 +233,12 @@ def payment_summary(user=Depends(require_roles("center_head")),db:Session=Depend
     q=db.query(models.Payment).filter_by(center_id=user.id); total=q.filter_by(status='paid').with_entities(func.coalesce(func.sum(models.Payment.amount_paise),0)).scalar(); pending=q.filter_by(status='pending').with_entities(func.coalesce(func.sum(models.Payment.amount_paise),0)).scalar(); return {"total_paid_paise":total,"total_pending_paise":pending,"total_refunded_paise":q.filter_by(status="refunded").with_entities(func.coalesce(func.sum(models.Payment.amount_paise),0)).scalar(),"count":q.count()}
 @payments_router.get("")
 def payment_list(parentId:str|None=None,childId:str|None=None,status:str|None=None,user=Depends(require_roles("center_head","parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    q=db.query(models.Payment).filter_by(center_id=center_id_for(user));
-    if user.role=="therapist":q=q.filter(child_scope(db,user,models.Payment.child_id))
-    if user.role=="parent":q=q.filter_by(parent_id=user.id)
-    elif parentId:q=q.filter_by(parent_id=parentId)
+    q=db.query(models.Payment).filter_by(center_id=center_id_for(user))
+    if user.role=="parent":
+        q=q.filter_by(parent_id=user.id)
+    elif parentId:
+        ensure_same_center_user(db,user,parentId,{"parent"})
+        q=q.filter_by(parent_id=parentId)
     if childId:get_child(db,user,childId);q=q.filter_by(child_id=childId)
     if status:q=q.filter_by(status=status)
     return [model_dict(x) for x in page.rows(q.order_by(models.Payment.created_at.desc()))]
@@ -430,8 +432,12 @@ def setting_get(key:str,user=Depends(require_roles("center_head")),db:Session=De
 def setting_put(key:str,data:dict=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     _setting_key(key)
     value=data.get('value',data)
-    if len(json.dumps(value,ensure_ascii=False).encode())>50*1024:raise AppError(422,'VALIDATION_ERROR','Setting value must be at most 50 KiB')
-    x=db.query(models.SystemSetting).filter_by(center_id=user.id,key=key).first() or models.SystemSetting(center_id=user.id,key=key,value={},updated_by=user.id);x.value=data.get("value",data);x.updated_by=user.id;db.add(x);db.commit();return model_dict(x)
+    if value is None or not isinstance(value,(dict,list,str,int,float,bool)):
+        raise AppError(422,'VALIDATION_ERROR','Setting value cannot be null')
+    if len(json.dumps(value,ensure_ascii=False).encode())>50*1024:
+        raise AppError(422,'VALIDATION_ERROR','Setting value must be at most 50 KiB')
+    x=db.query(models.SystemSetting).filter_by(center_id=user.id,key=key).first() or models.SystemSetting(center_id=user.id,key=key,value={},updated_by=user.id)
+    x.value=value;x.updated_by=user.id;db.add(x);db.commit();return model_dict(x)
 @settings_router.delete("/{key}",status_code=204)
 def setting_delete(key:str,user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     _setting_key(key)
@@ -527,20 +533,26 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
     user=None if signed else get_current_user(request,request.headers.get('authorization'),db)
     p=media_path(category,key)
     if signed:
-        if category=='videos':exists=db.query(models.Video.id).filter_by(storage_key=str(p)).first()
-        elif category=='photos':exists=db.query(models.User.id).filter_by(photo_url=path,deleted_at=None).first() or db.query(models.Child.id).filter_by(photo_url=path,deleted_at=None).first()
-        else:exists=db.query(models.TherapistProfile.user_id).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first() or db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first()
+        if category=='photos':
+            exists=db.query(models.User.id).filter_by(photo_url=path,deleted_at=None).first() or db.query(models.Child.id).filter_by(photo_url=path,deleted_at=None).first()
+        elif category=='evidence':
+            exists=db.query(models.HomeTaskLog.id).filter_by(evidence_url=path).first()
+        else:
+            exists=db.query(models.TherapistProfile.user_id).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first() or db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first()
         if not exists:raise AppError(404,'NOT_FOUND','Media not found')
         return FileResponse(resolve_media(category,key))
+    if user.role=='platform_admin':
+        if category=='documents' and db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first():
+            return FileResponse(resolve_media(category,key))
+        raise AppError(403,'FORBIDDEN','Platform administrators can only view centre registration documents')
     cid=center_id_for(user)
     if category=="videos":
         v=db.query(models.Video).filter((models.Video.storage_key==str(p))|(models.Video.url==path)).first()
         if not v or v.center_id!=cid:raise AppError(404,"NOT_FOUND","Media not found")
         video_get(v.id,user,db)
     elif category=="photos":
-        url=f"/api/v1/media/{category}/{key}"
-        owner=db.query(models.User).filter_by(photo_url=url).first()
-        child=db.query(models.Child).filter_by(photo_url=url,deleted_at=None).first()
+        owner=db.query(models.User).filter_by(photo_url=path).first()
+        child=db.query(models.Child).filter_by(photo_url=path,deleted_at=None).first()
         if child:
             get_child(db,user,child.id)
             return FileResponse(resolve_media(category,key))
@@ -549,10 +561,17 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
             assigned=db.query(models.ChildTherapist).join(models.Child,models.Child.id==models.ChildTherapist.child_id).filter(models.ChildTherapist.therapist_id==owner.id,models.Child.parent_id==user.id,models.Child.deleted_at.is_(None)).first()
             if not assigned:raise AppError(403,"FORBIDDEN","Media is not visible to this user")
     elif category=="documents":
-        url=f"/api/v1/media/{category}/{key}"
-        prof=db.query(models.TherapistProfile).filter((models.TherapistProfile.degree_certificate_url==url)|(models.TherapistProfile.identity_proof_url==url)).first()
+        center_doc=db.query(models.CenterProfile).filter_by(user_id=cid,registration_doc_url=path).first()
+        if center_doc:
+            if user.role!="center_head": raise AppError(403,"FORBIDDEN","Media is not visible to this user")
+            return FileResponse(resolve_media(category,key))
+        prof=db.query(models.TherapistProfile).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first()
         if not prof or prof.center_id!=cid: raise AppError(404,"NOT_FOUND","Media not found")
         if user.role!="center_head" and prof.user_id!=user.id: raise AppError(403,"FORBIDDEN","Media is not visible to this user")
+    elif category=="evidence":
+        log=db.query(models.HomeTaskLog).filter_by(center_id=cid,evidence_url=path).first()
+        if not log: raise AppError(404,"NOT_FOUND","Media not found")
+        get_child(db,user,log.child_id)
     else:
         raise AppError(404,"NOT_FOUND","Media not found")
     return FileResponse(resolve_media(category,key))

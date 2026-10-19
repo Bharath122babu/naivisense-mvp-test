@@ -64,12 +64,18 @@ def sync_upcoming(user=Depends(require_roles('center_head')),db:Session=Depends(
     return {'queued':len(sessions)}
 @router.post("/meet")
 def meet(data:dict=Body(...),user=Depends(require_roles("center_head","therapist")),db:Session=Depends(get_db,scope="function")):
+    from datetime import datetime, timezone
     sid=data.get("sessionId") or data.get("session_id")
     if not sid: raise AppError(422,"VALIDATION_ERROR","session_id is required")
     s=db.get(models.Session,sid)
     if not s or s.center_id!=center_id_for(user):raise AppError(404,"NOT_FOUND","Session not found")
     if user.role=="therapist" and s.therapist_id!=user.id: raise AppError(403,"FORBIDDEN","This is not your session")
-    e=create_event(db,s.center_id,summary=f"NaiviSense therapy session",start=s.scheduled_at,end=s.end_at,with_meet=True);s.meeting_link=e.get("hangoutLink");s.calendar_event_id=e.get("id");s.calendar_provider="google";db.commit();return {"meeting_link":s.meeting_link}
+    if s.calendar_event_id and s.meeting_link:
+        return {"meeting_link":s.meeting_link}
+    e=create_event(db,s.center_id,summary="NaiviSense therapy session",start=s.scheduled_at,end=s.end_at,with_meet=True)
+    s.meeting_link=e.get("hangoutLink");s.calendar_event_id=e.get("id");s.calendar_provider="google"
+    s.calendar_sync_status="synced";s.calendar_synced_at=datetime.now(timezone.utc)
+    db.commit();return {"meeting_link":s.meeting_link}
 @router.post("/calendar")
 def calendar_create(data:dict=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     cid=center_id_for(user);start=parse_dt(data.get("scheduledAt") or data.get("scheduled_at"),"scheduled_at");duration=int(bounded_num(data.get("durationMin") or data.get("duration_min") or 45,"duration_min",15,240,True));from datetime import timedelta
@@ -83,7 +89,11 @@ def calendar_update(data:dict=Body(...),user=Depends(require_roles("center_head"
 @router.delete("/calendar/{event_id}",status_code=204)
 def calendar_delete(event_id:str,user=Depends(require_roles("center_head","therapist")),db:Session=Depends(get_db,scope="function")):
     _calendar_permission(db,user,event_id)
-    delete_event(db,center_id_for(user),event_id);return None
+    delete_event(db,center_id_for(user),event_id)
+    db.query(models.Session).filter_by(center_id=center_id_for(user),calendar_event_id=event_id).update(
+        {"calendar_event_id":None,"meeting_link":None,"calendar_sync_status":"disabled"},synchronize_session=False)
+    db.commit()
+    return None
 
 def _calendar_permission(db,user,event_id):
     if user.role=="therapist":
