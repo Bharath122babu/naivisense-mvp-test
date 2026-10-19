@@ -72,6 +72,8 @@ Production refuses sandbox/tunnel/private/placeholder endpoints and missing
 signing configuration. It uses `com.naivisense.naivisense`, no MVP wake gateway,
 and no fallback to test signing. CI verifies the APK certificate and package ID,
 removes temporary key files, and labels the release manifest with its profile.
+Production signing secrets are supplied only to the production preparation step
+on main; MVP branch builds do not receive them.
 
 ## Production promotion workflow
 

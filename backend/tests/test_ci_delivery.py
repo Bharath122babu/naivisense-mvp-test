@@ -55,7 +55,8 @@ def test_merge_rejects_head_or_base_changes_before_mutation():
 
 @pytest.mark.parametrize('value',['https://localhost/api/v1','https://127.0.0.1/api/v1','https://10.0.0.2/api/v1',
     'https://sb-example.vercel.run/api/v1','https://example.trycloudflare.com/api/v1','http://care.example.com/api/v1',
-    'https://user:password@care.example.com/api/v1','https://care.example.com/api/v1?token=private'])
+    'https://user:password@care.example.com/api/v1','https://care.example.com/api/v1?token=private',
+    'https://care.example.com:abc/api/v1','https://care.example.com:0/api/v1'])
 def test_production_android_refuses_insecure_or_test_targets(value):
     with pytest.raises(ValueError):android.endpoint(value,production=True,api=True)
 

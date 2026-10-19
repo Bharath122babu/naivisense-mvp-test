@@ -12,6 +12,9 @@ def endpoint(value,*,production=False,api=False):
     host=(parsed.hostname or '').lower()
     if parsed.scheme!='https' or not host or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError('Android endpoints require explicit HTTPS origins without credentials')
+    try:port=parsed.port
+    except ValueError:raise ValueError('Invalid Android endpoint port') from None
+    if port is not None and not 1<=port<=65535:raise ValueError('Invalid Android endpoint port')
     if parsed.path.rstrip('/')!=('/api/v1' if api else ''):
         raise ValueError('Android endpoint path does not match its API/socket purpose')
     if host in {'localhost','::1'}:raise ValueError('Local Android endpoints are not releasable')
@@ -25,7 +28,14 @@ def endpoint(value,*,production=False,api=False):
 
 
 def property_value(value):
-    return ''.join('\\u%04x'%ord(c) if ord(c)>126 else '\\'+c if c in '\\:=#! ' else '\\n' if c=='\n' else '\\r' if c=='\r' else c for c in value)
+    result=[]
+    for char in value:
+        if ord(char)>126:
+            encoded=char.encode('utf-16-be')
+            result.extend('\\u'+encoded[i:i+2].hex() for i in range(0,len(encoded),2))
+        elif char in '\\:=#! ':result.append('\\'+char)
+        else:result.append({'\n':'\\n','\r':'\\r','\t':'\\t'}.get(char,char))
+    return ''.join(result)
 
 
 def prepare(env):
