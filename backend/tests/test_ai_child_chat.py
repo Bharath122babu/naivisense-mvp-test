@@ -189,7 +189,11 @@ def test_clinical_named_switch_discards_previous_child_history(client,family,pro
     assert both.status_code==422 and both.json()['error']['code']=='MULTIPLE_CHILDREN'
     with SessionLocal() as db:
         db.query(models.ChildTherapist).filter_by(child_id=second_id).delete();db.commit()
-    denied=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Review Synthetic Second Child'})
+    # Hidden names cannot switch context or reveal assignment through errors.
+    ignored=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Review Synthetic Second Child'})
+    assert ignored.status_code==200 and ignored.json()['child_id']==family['child']['_id']
+    assert provider[-1][1]['selected_child_name']==family['child']['name']
+    denied=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':second_id,'message':'Review progress'})
     assert denied.status_code==403
 
 

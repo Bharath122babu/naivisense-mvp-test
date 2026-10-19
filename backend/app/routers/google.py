@@ -52,24 +52,42 @@ def disconnect_calendar(user=Depends(require_roles('center_head')),db:Session=De
 @router.post('/sync-upcoming')
 def sync_upcoming(user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     from datetime import datetime,timezone
-    from ..services.jobs import enqueue
+    from .sessions import _queue_calendar
     profile=db.get(models.CenterProfile,user.id)
     if not profile or not profile.google_refresh_token_encrypted:raise AppError(409,'GOOGLE_NOT_CONNECTED','Connect Google Calendar first')
     sessions=db.query(models.Session).filter(models.Session.center_id==user.id,models.Session.status=='scheduled',
         models.Session.mode=='online',models.Session.scheduled_at>=datetime.now(timezone.utc)).all()
     for session in sessions:
-        session.calendar_version+=1;session.calendar_sync_status='pending'
-        enqueue(db,'calendar',{'session_id':session.id,'version':session.calendar_version},'calendar:'+session.id)
+        _queue_calendar(db,session)
     db.commit()
     return {'queued':len(sessions)}
 @router.post("/meet")
 def meet(data:dict=Body(...),user=Depends(require_roles("center_head","therapist")),db:Session=Depends(get_db,scope="function")):
+    from ..services.provider_boundary import ProviderGuard,release_read
+    from ..services.jobs import _calendar
     sid=data.get("sessionId") or data.get("session_id")
     if not sid: raise AppError(422,"VALIDATION_ERROR","session_id is required")
     s=db.get(models.Session,sid)
     if not s or s.center_id!=center_id_for(user):raise AppError(404,"NOT_FOUND","Session not found")
     if user.role=="therapist" and s.therapist_id!=user.id: raise AppError(403,"FORBIDDEN","This is not your session")
-    e=create_event(db,s.center_id,summary=f"NaiviSense therapy session",start=s.scheduled_at,end=s.end_at,with_meet=True);s.meeting_link=e.get("hangoutLink");s.calendar_event_id=e.get("id");s.calendar_provider="google";db.commit();return {"meeting_link":s.meeting_link}
+    from ..tenancy import get_child
+    child=get_child(db,user,s.child_id)
+    if s.mode!='online' or s.status!='scheduled':raise AppError(409,'INVALID_SESSION_STATE','Meet is available for scheduled online sessions')
+    if s.calendar_sync_status=='synced' and s.calendar_event_id and s.meeting_link:
+        return {'meeting_link':s.meeting_link}
+    if s.calendar_sync_status=='disabled':
+        from .sessions import _queue_calendar
+        _queue_calendar(db,s)
+        db.commit()
+    # Use the same deterministic event and version reconciliation as the outbox.
+    guard=ProviderGuard.capture(db,user,child)
+    version=s.calendar_version
+    release_read(db)
+    _calendar({'session_id':sid,'version':version},guard=guard)
+    current=db.get(models.Session,sid)
+    if not current or current.calendar_version!=version or current.calendar_sync_status!='synced':
+        raise AppError(409,'CALENDAR_CHANGED','Session changed during synchronization. Refresh and retry.',retryable=True)
+    return {'meeting_link':current.meeting_link}
 @router.post("/calendar")
 def calendar_create(data:dict=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     cid=center_id_for(user);start=parse_dt(data.get("scheduledAt") or data.get("scheduled_at"),"scheduled_at");duration=int(bounded_num(data.get("durationMin") or data.get("duration_min") or 45,"duration_min",15,240,True));from datetime import timedelta
@@ -82,8 +100,33 @@ def calendar_update(data:dict=Body(...),user=Depends(require_roles("center_head"
     body={k:v for k,v in data.items() if k in {"summary","description","start","end","attendees"}};return update_event(db,center_id_for(user),event_id,body)
 @router.delete("/calendar/{event_id}",status_code=204)
 def calendar_delete(event_id:str,user=Depends(require_roles("center_head","therapist")),db:Session=Depends(get_db,scope="function")):
+    from ..services.provider_boundary import ProviderGuard,release_read
+    from ..tenancy import get_child
     _calendar_permission(db,user,event_id)
-    delete_event(db,center_id_for(user),event_id);return None
+    cid=center_id_for(user)
+    linked=db.query(models.Session).filter_by(center_id=cid,calendar_event_id=event_id).all()
+    for session in linked:get_child(db,user,session.child_id)
+    guard=ProviderGuard.capture(db,user)
+    versions={s.id:s.calendar_version for s in linked}
+    profile=db.get(models.CenterProfile,cid)
+    connection=profile.google_refresh_token_encrypted if profile else None
+    release_read(db)
+    delete_event(db,cid,event_id)
+    guard.revalidate(db)
+    profile=db.get(models.CenterProfile,cid)
+    if not profile or profile.google_refresh_token_encrypted!=connection:
+        raise AppError(409,'GOOGLE_CONNECTION_CHANGED','Calendar connection changed during deletion',retryable=True)
+    for sid,version in versions.items():
+        session=db.query(models.Session).filter_by(id=sid).populate_existing().with_for_update().one_or_none()
+        if not session:continue
+        get_child(db,user,session.child_id)
+        if session.calendar_version!=version or session.calendar_event_id!=event_id:
+            raise AppError(409,'CALENDAR_CHANGED','Session changed during deletion. Refresh and retry.',retryable=True)
+        session.calendar_version+=1
+        session.calendar_event_id=None;session.meeting_link=None;session.calendar_provider=None
+        session.calendar_synced_at=None;session.calendar_sync_status='disabled'
+    db.commit()
+    return None
 
 def _calendar_permission(db,user,event_id):
     if user.role=="therapist":

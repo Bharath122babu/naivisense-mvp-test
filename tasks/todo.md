@@ -140,3 +140,13 @@ without reset/bypass, and a verified free-plan budget. Implementation is in prog
 - [x] Verified source pushed; PostgreSQL 16/17/18 + Redis (377 each), Flutter, signed Android, recovery and packaging CI passed.
 
 See docs/RELIABILITY_IMPLEMENTATION_2026-10-18.md. Multi-centre/caregiver redesign is deferred; live deployment is separate.
+
+## External review verification — 19 October 2026
+
+- [x] Check each supplied claim against current source and reproduce relevant failures.
+- [x] Fix settings reloads, media authorization/CORS, demo onboarding, scoped AI names/usage, Calendar linkage, settings/payment validation and locked local dependencies.
+- [x] Preserve clinical edit/history, media cache and external-provider transaction protections.
+- [x] Complete backend tests (374 passed, 16 infrastructure-dependent skips), route/schema audits and focused regressions.
+- [ ] Verify this source revision in PostgreSQL/Redis CI. Live deployment remains separate.
+
+Evidence: docs/EXTERNAL_REVIEW_VALIDATION_2026-10-19.md.

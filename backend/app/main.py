@@ -65,8 +65,6 @@ async def _runtime_lifespan(application: FastAPI):
             if 'calendar_version' not in columns:db.execute(text('ALTER TABLE sessions ADD COLUMN calendar_version INTEGER NOT NULL DEFAULT 0'))
         for index in models.Payment.__table__.indexes:
             if index.name in {"uq_payments_provider_order","uq_payments_provider_payment"}: index.create(bind=engine,checkfirst=True)
-        from .schema_compat import upgrade_local
-        upgrade_local(engine)
     stop=asyncio.Event()
     if manager:
         manager._redis_connect()
@@ -111,7 +109,6 @@ app.add_exception_handler(DataError,data_error_handler)
 app.add_exception_handler(OperationalError,database_error_handler)
 app.add_exception_handler(DatabaseTimeoutError,database_error_handler)
 app.add_exception_handler(httpx.HTTPError,upstream_error_handler)
-app.add_middleware(CORSMiddleware,allow_origins=settings.origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type","Accept","X-Request-ID","X-Naivisense-Client","Idempotency-Key"],expose_headers=["X-Request-ID","Retry-After","Idempotency-Replayed","X-Next-Offset","X-Page-Size"])
 app.add_middleware(BodyLimitMiddleware,max_bytes=settings.max_request_bytes,spool_dir=Path(settings.upload_dir)/'.request-spool',max_spools=settings.upload_concurrency)
 
 def _consume_request(key,limit):
@@ -221,6 +218,9 @@ async def hardening(request:Request,call_next):
     except AppError as error:
         request.state.request_id=uuid.uuid4().hex
         return _secure_response(await app_error_handler(request,error),request)
+
+# CORS wraps admission, CSRF and body-limit rejections as well as routes.
+app.add_middleware(CORSMiddleware,allow_origins=settings.origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type","Accept","X-Request-ID","X-Naivisense-Client","Idempotency-Key"],expose_headers=["X-Request-ID","Retry-After","Idempotency-Replayed","X-Next-Offset","X-Page-Size"])
 
 prefix=settings.api_prefix
 app.include_router(centre_router,prefix=prefix)

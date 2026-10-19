@@ -75,9 +75,18 @@ def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","
     guard=ProviderGuard.capture(db,user,get_child(db,user,data.get("child_id")))
     c,ctx,k=_child_prompt(db,user,data.get("child_id"),"therapy progress insights")
     release_read(db)
-    result=GeminiClient().generate_json("You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\n"+draft_instruction("insights"))
-    guard.revalidate(db)
-    return validate_draft("insights",result)
+    started=time.perf_counter();client=GeminiClient()
+    result=client.generate_json("You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\n"+draft_instruction("insights"))
+    user,c=guard.revalidate(db)
+    result=validate_draft("insights",result)
+    db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,
+        endpoint="/ai/insights",model=client.model,
+        input_tokens=int(client.usage.get("promptTokenCount",0)),
+        output_tokens=int(client.usage.get("candidatesTokenCount",0)),
+        latency_ms=int((time.perf_counter()-started)*1000),
+        redacted_request={"child_id":c.id,"task":"therapy progress insights"},
+        response_summary="Insights generated; clinical content omitted from telemetry"))
+    return commit_result(db,result)
 
 GENS={
 "therapy-plan":("therapy_plan","therapy plan","Create a structured therapy-plan draft with goals, interventions, frequency, measurable outcomes, safety and review criteria.",{"therapist","center_head","lead_therapist"}),
@@ -240,8 +249,10 @@ def clinical_child_by_name(name:str,user=Depends(require_roles('center_head','th
 
 
 def _clinical_message_child(db,user,data):
-    # Match only complete child names in this centre; get_child still enforces assignment.
-    centre_children=db.query(models.Child).filter_by(center_id=center_id_for(user),deleted_at=None).all()
+    # Candidate names are access-scoped; do not hydrate private clinical JSON.
+    centre_children=db.query(models.Child.id,models.Child.name).filter(
+        models.Child.center_id==center_id_for(user),models.Child.deleted_at.is_(None),
+        child_scope(db,user,models.Child.id)).all()
     matches=[c for c in centre_children if re.search(r'(?<!\w)'+re.escape(c.name.strip())+r'(?!\w)',data.message,re.IGNORECASE)]
     if len({c.name.casefold() for c in matches})>1:
         raise AppError(422,'MULTIPLE_CHILDREN','Ask about one child at a time so records cannot be mixed')
