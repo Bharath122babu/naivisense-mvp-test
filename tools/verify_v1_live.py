@@ -26,6 +26,14 @@ def main():
     _, therapist_login = call(base, "POST", "/api/v1/auth/login", credentials["therapist"])
     center_token = center_login["accessToken"]
     therapist_token = therapist_login["accessToken"]
+    if therapist_login["user"].get("must_change_password") or therapist_login["user"].get("mustChangePassword"):
+        new_pass = credentials["therapist"]["password"] + "!"
+        _, changed = call(base, "POST", "/api/v1/auth/change-password", {
+            "current_password": credentials["therapist"]["password"],
+            "new_password": new_pass,
+        }, token=therapist_token)
+        therapist_token = changed["accessToken"]
+        credentials["therapist"]["password"] = new_pass
     therapist_id = therapist_login["user"]["_id"]
     suffix = secrets.randbelow(100_000_000)
     checks = []
