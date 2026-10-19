@@ -284,11 +284,20 @@ jobs:
       - run: mv dist/app-release.apk dist/NaiviSense.apk
       - run: python tools/package_release.py --output dist/NaiviSense-source.zip
       - name: Verify archives and write release checksums
-        env: {RELEASE_COMMIT: '${{ github.sha }}'}
-        run: >-
-          python tools/release_manifest.py --source dist/NaiviSense-source.zip
-          --apk dist/NaiviSense.apk --output dist/release-manifest.json --commit "$RELEASE_COMMIT"
-          --profile "${{ inputs.android_profile || 'mvp' }}"
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+          ANDROID_PROFILE: ${{ inputs.android_profile || 'mvp' }}
+        run: |
+          python tools/release_manifest.py --source dist/NaiviSense-source.zip \
+            --apk dist/NaiviSense.apk --output dist/release-manifest.json --commit "$RELEASE_COMMIT" \
+            --profile "$ANDROID_PROFILE"
+          python - <<'PY'
+          import os,sys
+          sys.path.insert(0,'tools')
+          from stage_release import stage
+          stage('dist',os.environ['RELEASE_COMMIT'],'verified-package-source',profile=os.environ['ANDROID_PROFILE'])
+          print('Packaged source passed the deployment extractor')
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         with:
           name: naivisense-mvp-release

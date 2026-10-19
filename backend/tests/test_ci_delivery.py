@@ -75,10 +75,11 @@ def test_android_production_never_falls_back_to_mvp_signing(tmp_path):
     assert 'private-store' not in output and 'private-key' not in output
 
 
-def test_production_archive_verification_rejects_tampering_and_mvp(tmp_path):
+@pytest.mark.parametrize('prefix',['','NaiviSense-final/'])
+def test_production_archive_verification_rejects_tampering_and_mvp(tmp_path,prefix):
     bundle=tmp_path/'bundle';bundle.mkdir()
     with ZipFile(bundle/'NaiviSense-source.zip','w') as z:
-        for path in ('Dockerfile.production','docker-compose.production.yml','tools/promote_production.py','backend/requirements.lock'):z.writestr(path,'reviewed source')
+        for path in ('Dockerfile.production','docker-compose.production.yml','tools/promote_production.py','backend/requirements.lock'):z.writestr(prefix+path,'reviewed source')
     with ZipFile(bundle/'NaiviSense.apk','w') as z:
         for path in ('AndroidManifest.xml','classes.dex'):z.writestr(path,'verified APK fixture')
     manifest={'commit':SHA,'profile':'mvp','files':[]}
@@ -88,6 +89,8 @@ def test_production_archive_verification_rejects_tampering_and_mvp(tmp_path):
     with pytest.raises(ValueError,match='profile'):stage_release.stage(bundle,SHA,tmp_path/'out')
     manifest['profile']='production';receipt.write_text(json.dumps(manifest))
     assert stage_release.stage(bundle,SHA,tmp_path/'out')['source_verified']
+    assert (tmp_path/'out'/'Dockerfile.production').read_text()=='reviewed source'
+    assert not (tmp_path/'out'/'NaiviSense-final').exists()
     (bundle/'NaiviSense.apk').write_bytes(b'tampered')
     with pytest.raises(ValueError,match='size'):stage_release.stage(bundle,SHA,tmp_path/'other')
     assert not (tmp_path/'other').exists()

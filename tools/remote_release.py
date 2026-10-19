@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path,PurePosixPath
 import re
+import shutil
 import stat
 import subprocess
 from zipfile import ZipFile
@@ -21,13 +22,29 @@ def unpack(source,destination,checksum):
     with ZipFile(source) as archive:
         entries=archive.infolist();names=archive.namelist()
         if len(entries)>20000 or len(names)!=len(set(names)) or sum(e.file_size for e in entries)>2*1024**3:raise ValueError('Archive expansion is outside bounds')
+        # package_release.py wraps shareable archives in NaiviSense-final/.
+        # Normalize only that known wrapper, retaining all path/type checks.
+        prefix='NaiviSense-final/' if names and all(name.startswith('NaiviSense-final/') for name in names) else ''
+        normalized=[]
         for entry in entries:
             path=PurePosixPath(entry.filename)
             if path.is_absolute() or '..' in path.parts or '\\' in entry.filename or stat.S_ISLNK(entry.external_attr>>16):raise ValueError('Unsafe source archive')
-        required={'Dockerfile.production','tools/promote_production.py','backend/requirements.lock'}
-        if not required.issubset(names):raise ValueError('Source does not contain the deployment tools')
+            name=entry.filename[len(prefix):]
+            if not name and entry.is_dir():continue
+            relative=PurePosixPath(name)
+            if not relative.parts:raise ValueError('Unsafe source archive')
+            normalized.append((entry,relative))
+        paths=[str(path) for _,path in normalized]
+        if len(paths)!=len(set(paths)):raise ValueError('Duplicate normalized source paths')
+        required={'Dockerfile.production','docker-compose.production.yml','tools/promote_production.py','backend/requirements.lock'}
+        if not required.issubset(paths):raise ValueError('Source does not contain the deployment tools')
         destination.mkdir(mode=0o700)
-        archive.extractall(destination)
+        for entry,relative in normalized:
+            target=destination.joinpath(*relative.parts)
+            if entry.is_dir():target.mkdir(parents=True,exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with archive.open(entry) as original,target.open('xb') as output:shutil.copyfileobj(original,output)
     (destination/'.source-checksum').write_text(checksum)
 
 

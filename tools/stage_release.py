@@ -4,9 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import stat
-from zipfile import ZipFile
 from release_manifest import check_archive
+from remote_release import unpack
 
 
 def stage(bundle,commit,destination,*,profile='production'):
@@ -24,15 +23,8 @@ def stage(bundle,commit,destination,*,profile='production'):
         if checksum!=item['sha256']:raise ValueError('Release checksum mismatch')
         check_archive(path,source=item['name'].endswith('.zip'))
     if destination.exists():raise ValueError('Release extraction never overwrites an existing directory')
-    with ZipFile(bundle/'NaiviSense-source.zip') as archive:
-        entries=archive.infolist()
-        if len(entries)>20000 or sum(e.file_size for e in entries)>2*1024**3:raise ValueError('Source expansion exceeds its bound')
-        for entry in entries:
-            if stat.S_ISLNK(entry.external_attr>>16):raise ValueError('Source archives cannot contain symlinks')
-        required={'Dockerfile.production','docker-compose.production.yml','tools/promote_production.py','backend/requirements.lock'}
-        if not required.issubset(archive.namelist()):raise ValueError('Release is missing deployment inputs')
-        destination.mkdir(mode=0o700,parents=True)
-        archive.extractall(destination)
+    source_receipt=next(item for item in files if item['name']=='NaiviSense-source.zip')
+    unpack(bundle/'NaiviSense-source.zip',destination,source_receipt['sha256'])
     return {'commit':commit,'profile':profile,'source_verified':True}
 
 
