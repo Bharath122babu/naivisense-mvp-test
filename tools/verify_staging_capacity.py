@@ -124,12 +124,22 @@ def summary(values):
                                      for name, fraction in [('p50_ms',.5),('p95_ms',.95),('p99_ms',.99)]}, 'max_ms':round(max(values),1)}
 
 
+def response_allowed(kind,status,error):
+    if status in {200,201,204}:return True
+    # Concurrent clinical edits must invalidate an in-flight answer. This is a
+    # reported safety rejection, never permission to return stale care advice.
+    expected={429:'AI_QUOTA_EXCEEDED',503:'AI_BUSY',409:'AI_CONTEXT_CHANGED'}
+    return (kind=='ai' and isinstance(error,dict) and error.get('retryable') is True
+            and status in expected and error.get('code')==expected[status])
+
+
 async def workload(origin, actors, duration, interval):
     import socketio
     from app.db import SessionLocal
     from app import models
     from sqlalchemy import func
     latencies, route_latencies, statuses, failures = defaultdict(list), defaultdict(list), defaultdict(Counter), []
+    expected_rejections=Counter()
     sockets, socket_events = [], Counter()
     stop = asyncio.Event()
     max_leases = 0
@@ -139,13 +149,15 @@ async def workload(origin, actors, duration, interval):
         try:
             r = await client.request(method, path, headers=actor['headers'], **kwargs)
             statuses[kind][str(r.status_code)] += 1
-            allowed = {200, 201, 204}
-            if kind == 'ai':
-                code = (r.json().get('error') or {}).get('code') if r.status_code in {429,503} else None
-                if code in {'AI_BUSY','AI_QUOTA_EXCEEDED'}:
-                    allowed.add(r.status_code)
-            if r.status_code not in allowed:
-                failures.append({'kind':kind, 'status':r.status_code})
+            try:error=r.json().get('error',{}) if r.status_code>=400 else {}
+            except (ValueError,AttributeError):error={}
+            if not isinstance(error,dict):error={}
+            code=error.get('code')
+            if not isinstance(code,str) or not re.fullmatch('[A-Z_]{1,64}',code):code=None
+            if not response_allowed(kind,r.status_code,error):
+                failures.append({'kind':kind, 'status':r.status_code,'code':code})
+            elif r.status_code>=400:
+                expected_rejections[code]+=1
             return r
         except httpx.HTTPError as error:
             statuses[kind][type(error).__name__] += 1
@@ -249,6 +261,7 @@ async def workload(origin, actors, duration, interval):
               'requests':{kind:{**summary(values),'statuses':dict(statuses[kind])} for kind,values in latencies.items()},
               'routes':{route:summary(values) for route,values in route_latencies.items()},
               'runner':{'platform':platform.platform(),'logical_cpus':os.cpu_count()},
+              'expected_ai_rejections':dict(expected_rejections),
               'unexpected_failures':len(failures),'failure_samples':failures[:20],
               'ai_provider':'delayed local simulation; actual Gemini latency/cost/quality not tested',
               'scope':'Localhost CI PostgreSQL/Redis, synthetic records; not the live host or a physical phone.'}

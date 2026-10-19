@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 import backup_restore as backup
 import rollback_production
+import promote_production
 
 
 def redact(text, values):
@@ -25,7 +26,7 @@ def main():
                   'RECOVERY_SMTP_HOST': 'smtp.example.test', 'RECOVERY_SMTP_USER': 'ci@example.test',
                   'RECOVERY_SMTP_PASSWORD': secrets.token_hex(32), 'RECOVERY_SMTP_FROM': 'ci@example.test'}
         for name in ('POSTGRES_PASSWORD', 'RUNTIME_DB_PASSWORD', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET',
-                     'GOOGLE_OAUTH_STATE_SECRET', 'FIELD_ENCRYPTION_KEY'):
+                     'GOOGLE_OAUTH_STATE_SECRET', 'FIELD_ENCRYPTION_KEY','BACKUP_ENCRYPTION_KEY'):
             values[name] = secrets.token_hex(32)
         env_file.write_text(''.join(f'{name}={value}\n' for name, value in values.items()))
         hidden = [value for name, value in values.items() if any(marker in name for marker in ('PASSWORD', 'SECRET', 'KEY'))]
@@ -64,6 +65,21 @@ def main():
             # This mechanics rehearsal uses the same reviewed image; deployment
             # acceptance must separately check the actual previous release image.
             run(base + ['exec', '-T', '-e', 'NAIVISENSE_CI_OPERATIONS=true', 'api', 'python', 'scripts/ci_backup_data.py', 'verify'])
+            stage = 'rehearse verified promotion and failed-public-check rollback'
+            print('Operations stage: ' + stage, flush=True)
+            os.environ['NAIVISENSE_CI_PROMOTION']='true'
+            execute=lambda command: run(command).decode().strip()
+            def probe(_origin,expected):promote_production.readiness(base,expected,execute)
+            promote_production.promote(env_file,'naivisense-operations-ci','1'*40,execute=execute,probe=probe)
+            def failed_probe(*_):raise RuntimeError('Injected public readiness failure')
+            try:
+                promote_production.promote(env_file,'naivisense-operations-ci','2'*40,execute=execute,probe=failed_probe)
+            except RuntimeError as error:
+                if 'previous image was restored' not in str(error):raise
+            else:raise RuntimeError('Injected health failure did not block promotion')
+            promote_production.readiness(base,revision,execute)
+            run(base + ['exec', '-T', '-e', 'NAIVISENSE_CI_OPERATIONS=true', 'api', 'python', 'scripts/ci_backup_data.py', 'verify'])
+            os.environ.pop('NAIVISENSE_CI_PROMOTION',None)
             key = secrets.token_bytes(32)
             stage = 'create encrypted consistent backup'
             print('Operations stage: ' + stage, flush=True)

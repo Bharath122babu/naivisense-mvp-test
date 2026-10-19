@@ -232,7 +232,7 @@ app.include_router(workflow_router,prefix=prefix)
 app.include_router(knowledge_jobs_router,prefix=prefix)
 
 @app.get("/health")
-def health():return {"status":"ok","version":"2.0.0"}
+def health():return {"status":"ok","version":"2.0.0","release_commit":settings.release_commit or None}
 @app.get("/ready")
 def ready():
     try:
@@ -250,7 +250,7 @@ def ready():
         from .services.readiness import check_delivery,check_storage,failed_jobs
         delivery=check_delivery(app,settings)
         storage=check_storage(settings)
-        return {"status":"ready","database":"ok","revision":CURRENT_REVISION if engine.dialect.name=="postgresql" else "test-schema","realtime":"shared" if settings.redis_url else "single-worker","delivery":delivery,"storage":storage,"failed_jobs":failed_jobs()}
+        return {"status":"ready","database":"ok","revision":CURRENT_REVISION if engine.dialect.name=="postgresql" else "test-schema","release_commit":settings.release_commit or None,"realtime":"shared" if settings.redis_url else "single-worker","delivery":delivery,"storage":storage,"failed_jobs":failed_jobs()}
     except AppError:
         raise
     except Exception:

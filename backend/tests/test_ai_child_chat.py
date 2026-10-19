@@ -130,6 +130,29 @@ def test_provider_failure_leaves_no_orphan_message_and_can_retry(client,family,m
     with SessionLocal() as db:assert db.query(models.AiCall).filter_by(child_id=family['child']['_id']).count()==0
 
 
+def test_concurrent_note_edit_rejects_stale_ai_answer_and_allows_fresh_request(client,family,monkeypatch):
+    seed_care(client,family)
+    def editing_provider(self,*args,**kwargs):
+        with SessionLocal() as db:
+            session=db.query(models.Session).filter_by(child_id=family['child']['_id']).one()
+            session.notes={**session.notes,'notes':'Revised while AI was responding'}
+            db.commit()
+        return 'OUTDATED PROVIDER ANSWER'
+    monkeypatch.setattr(GeminiClient,'generate_text',editing_provider)
+    body={'child_name':family['child']['name'],'message':'Review progress'}
+    response=client.post('/api/v1/ai/chat',headers=family['T'],json=body)
+    assert response.status_code==409,response.text
+    assert response.json()['error']['code']=='AI_CONTEXT_CHANGED'
+    assert response.json()['error']['retryable'] is True
+    assert 'OUTDATED PROVIDER ANSWER' not in response.text
+    with SessionLocal() as db:
+        assert db.query(models.AiCall).filter_by(child_id=family['child']['_id']).count()==0
+    monkeypatch.setattr(GeminiClient,'generate_text',lambda *a,**k:'Fresh answer requiring clinical review.')
+    fresh=client.post('/api/v1/ai/chat',headers=family['T'],json=body)
+    assert fresh.status_code==200,fresh.text
+    assert fresh.json()['content']=='Fresh answer requiring clinical review.'
+
+
 def test_parent_knowledge_requires_explicit_caregiver_audience(client,family):
     class Embedder:
         def embed(self,*args,**kwargs):return [1.0]+[0.0]*767

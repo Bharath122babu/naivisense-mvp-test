@@ -1,4 +1,6 @@
 FROM python:3.13-slim
+ARG RELEASE_COMMIT=""
+ENV RELEASE_COMMIT=$RELEASE_COMMIT
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN groupadd --system naivisense && useradd --system --gid naivisense --create-home naivisense
 WORKDIR /app
