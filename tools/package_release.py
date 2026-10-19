@@ -10,16 +10,15 @@ import json
 import os
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT.parent / "NaiviSense-source.zip"
+OUTPUT = ROOT / "releases" / "NaiviSense-source.zip"
 ROOT_FILES = {
-    ".env.example", ".gitignore", "AUDIT_REPORT.md", "README.md", "CLAUDE.md",
-    "RAG_DIET_PLAN_KNOWLEDGE_BASE.md", "RAG_HOME_PLAN_KNOWLEDGE_BASE.md",
-    "docker-compose.yml", "naivisense_assessment_journey.svg",
+    ".env.example", ".gitignore", "README.md", "CLAUDE.md",
+    "docker-compose.yml",
     "start_local.bat", "start_local.sh", "start_tunnel.bat", "start_tunnel.sh",
     "start_prebuilt_local.bat", "start_prebuilt_tunnel.bat",
     "Dockerfile.production", "docker-compose.production.yml", ".dockerignore",
 }
-SOURCE_DIRS = {"backend", "docs", "naivisense", "tasks", "tools", "deploy", ".github"}
+SOURCE_DIRS = {"backend", "docs", "naivisense", "tools", "deploy", ".github"}
 SKIP_DIRS = {
     ".git", ".local", ".venv-local", ".venv", "venv", "__pycache__",
     ".pytest_cache", ".mypy_cache", ".ruff_cache", ".dart_tool",

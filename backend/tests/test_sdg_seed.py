@@ -13,7 +13,7 @@ from app.services.ai_context import chat_child_context
 
 
 def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(tmp_path):
-    data=json.loads((Path(__file__).parents[2]/'docs/synthetic/naivisense_seed.json').read_text())
+    data=json.loads((Path(__file__).parents[1]/'fixtures/naivisense_seed.json').read_text())
     engine=create_engine('sqlite:///'+(tmp_path/'seed.db').as_posix())
     Base.metadata.create_all(engine)
     try:
@@ -47,6 +47,6 @@ def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(
 
 
 def test_invalid_synthetic_seed_rejected_before_writes():
-    data=json.loads((Path(__file__).parents[2]/'docs/synthetic/naivisense_seed.json').read_text())
+    data=json.loads((Path(__file__).parents[1]/'fixtures/naivisense_seed.json').read_text())
     data['families'][0]['children'][0]['behaviour']['attendance_rate']=1.5
     with pytest.raises(ValueError,match='0..1'):validate_seed(data)

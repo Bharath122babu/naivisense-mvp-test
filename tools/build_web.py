@@ -9,7 +9,9 @@ from package_release import ROOT,input_fingerprint
 
 
 def main():
-    bundled=ROOT/'.local'/'flutter-sdk'/'bin'/('flutter.bat' if os.name=='nt' else 'flutter')
+    sdk=Path.home()/'.naivisense'/'toolchains'/'flutter-sdk'
+    if not sdk.is_dir():sdk=ROOT/'.local'/'flutter-sdk'
+    bundled=sdk/'bin'/('flutter.bat' if os.name=='nt' else 'flutter')
     flutter=str(bundled) if bundled.is_file() else shutil.which('flutter')
     if not flutter:raise SystemExit('Flutter is required to build the web release')
     before=input_fingerprint()
