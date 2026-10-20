@@ -84,7 +84,9 @@ def build_web(skip_build: bool) -> Path:
         if not (dist / "index.html").is_file():
             raise SystemExit("--no-build was used, but naivisense/build/web/index.html does not exist.")
         return dist
-    local_flutter = LOCAL / "flutter-sdk" / "bin" / ("flutter.bat" if os.name == "nt" else "flutter")
+    sdk = Path.home() / '.naivisense' / 'toolchains' / 'flutter-sdk'
+    if not sdk.is_dir(): sdk = LOCAL / 'flutter-sdk'
+    local_flutter = sdk / "bin" / ("flutter.bat" if os.name == "nt" else "flutter")
     flutter = shutil.which("flutter") or (str(local_flutter) if local_flutter.is_file() else None)
     if not flutter:
         raise SystemExit(

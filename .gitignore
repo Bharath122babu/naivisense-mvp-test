@@ -55,3 +55,9 @@ naivisense/ios/Flutter/Flutter.podspec
 .venv-local/
 backend/logs/
 node_modules/
+
+# Distributables and machine-specific assistant configuration
+releases/
+.agents/
+.claude/
+skills-lock.json
