@@ -90,6 +90,7 @@ class _EnrollmentWizardScreenState
   final _consentByCtr = TextEditingController();
   bool _consentGiven = false;
   bool _allowExternalAi = false;
+  String? _expectedEditVersion;
 
   static const _diagnosisOpts = [
     'ASD',
@@ -187,6 +188,7 @@ class _EnrollmentWizardScreenState
       final raw = await ref
           .read(childrenRepositoryProvider)
           .getChildRaw(widget.existingChildId!);
+      _expectedEditVersion = raw['updated_at'] as String?;
 
       _nameCtr.text = raw['name'] as String? ?? '';
       _nicknameCtr.text = raw['nickname'] as String? ?? '';
@@ -456,12 +458,33 @@ class _EnrollmentWizardScreenState
       },
     };
 
+    if (widget.isEditing && _expectedEditVersion != null) {
+      payload['expected_edit_version'] = _expectedEditVersion;
+    }
     final notifier = ref.read(enrollmentProvider.notifier);
     final ok = widget.isEditing
         ? await notifier.update(widget.existingChildId!, payload)
         : await notifier.submit(payload);
 
     if (ok && mounted) {
+      final warning = ref.read(enrollmentProvider).recurrenceWarning;
+      if (warning != null) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Child saved — booking needs attention'),
+            content: Text(warning),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Understood'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+      }
       if (widget.isEditing) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -533,6 +556,7 @@ class _EnrollmentWizardScreenState
             backgroundColor: AppColors.surface,
             elevation: 0,
             leading: IconButton(
+              tooltip: 'Close',
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context),
             ),
@@ -709,6 +733,7 @@ class _EnrollmentWizardScreenState
                     cursor: SystemMouseCursors.click,
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
+                      itemHeight: null,
                       initialValue: _gender.isEmpty ? null : _gender,
                       style: TextStyle(
                         fontSize: ui.ssp(14),
@@ -772,6 +797,7 @@ class _EnrollmentWizardScreenState
                       cursor: SystemMouseCursors.click,
                       child: DropdownButtonFormField<String>(
                         isExpanded: true,
+                        itemHeight: null,
                         initialValue: _gender.isEmpty ? null : _gender,
                         style: TextStyle(
                           fontSize: ui.ssp(14),
@@ -810,10 +836,11 @@ class _EnrollmentWizardScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           key: ValueKey(
             'parent-${parents.isLoading}-${parents.hasError}-${list.map((u) => u.id).join(',')}',
           ),
-          isExpanded: true,
           initialValue: available ? _parentId : null,
           style: TextStyle(fontSize: ui.ssp(14), color: AppColors.textPrimary),
           decoration: InputDecoration(
@@ -1490,6 +1517,7 @@ class _EnrollmentWizardScreenState
         children: [
           DropdownButtonFormField<String>(
             isExpanded: true,
+            itemHeight: null,
             initialValue: _caregiverCtr.text.isEmpty
                 ? null
                 : _caregiverCtr.text,
@@ -1845,6 +1873,8 @@ class _EnrollmentWizardScreenState
                           SizedBox(height: gap),
 
                           DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            itemHeight: null,
                             value: sched?.enrollmentMode ?? 'offline',
                             decoration: InputDecoration(
                               labelText: 'Enrollment Mode',
@@ -1998,6 +2028,7 @@ class _EnrollmentWizardScreenState
                 width: ui.isMobile ? double.infinity : 320,
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
+                  itemHeight: null,
                   initialValue: _consentByCtr.text.isEmpty
                       ? null
                       : _consentByCtr.text,

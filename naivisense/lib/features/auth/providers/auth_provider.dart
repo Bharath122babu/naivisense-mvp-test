@@ -9,6 +9,7 @@ import '../../../data/models/api/auth_requests.dart';
 import '../../../data/models/user.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/services/account_cache.dart';
+import '../../../data/services/api_service.dart';
 import '../../../data/services/error_handler_service.dart';
 import '../../../data/services/storage_service.dart';
 import '../../../providers/socket_provider.dart';
@@ -54,7 +55,13 @@ void _invalidateAccountScopedData(Ref ref) {
   ref.invalidate(raiseConcernProvider);
 }
 
-enum AuthStatus { unknown, authenticated, unauthenticated }
+enum AuthStatus {
+  unknown,
+  authenticated,
+  unauthenticated,
+  unavailable,
+  signOutPending,
+}
 
 class AuthState {
   final AuthStatus status;
@@ -93,7 +100,18 @@ class AuthState {
 class AuthNotifier extends AsyncNotifier<AuthState> {
   @override
   Future<AuthState> build() async {
+    ref.listen(revokedSessionProvider, (_, revoked) {
+      final current = state.valueOrNull;
+      if (revoked != null &&
+          current?.status == AuthStatus.authenticated &&
+          current?.user?.id == revoked.userId) {
+        unawaited(clearRevokedSession());
+      }
+    });
     try {
+      if (await StorageService.instance.isLogoutPending()) {
+        return const AuthState(status: AuthStatus.signOutPending);
+      }
       final storedToken = await StorageService.instance.getAccessToken();
       if (!kIsWeb && (storedToken == null || storedToken.isEmpty)) {
         return const AuthState(status: AuthStatus.unauthenticated);
@@ -101,12 +119,18 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       // getMe runs through the auth interceptor. If the stored access token
       // has expired, the interceptor performs one refresh and retries it.
       final user = await ref.read(authRepositoryProvider).getMe();
+      if (await StorageService.instance.isLogoutPending()) {
+        return const AuthState(status: AuthStatus.signOutPending);
+      }
       if (kIsWeb) {
         await StorageService.instance.saveTokens(access: '', refresh: '');
 
         await StorageService.instance.saveUserId(user.id);
       }
       final currentToken = await StorageService.instance.getAccessToken();
+      if (await StorageService.instance.isLogoutPending()) {
+        return const AuthState(status: AuthStatus.signOutPending);
+      }
       if (currentToken == null || currentToken.isEmpty) {
         return const AuthState(status: AuthStatus.unauthenticated);
       }
@@ -121,19 +145,24 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       );
     } catch (e) {
       final error = ErrorHandlerService.handle(e);
+      if (await StorageService.instance.isLogoutPending()) {
+        return const AuthState(status: AuthStatus.signOutPending);
+      }
       if (error.code == 'UNAUTHORIZED') {
         try {
           await StorageService.instance.clearAll();
         } catch (_) {
           return const AuthState(
-            status: AuthStatus.unauthenticated,
+            status: AuthStatus.unavailable,
             error:
                 'Your saved session could not be cleared. Please restart the app.',
           );
         }
       }
       return AuthState(
-        status: AuthStatus.unauthenticated,
+        status: error.code == 'UNAUTHORIZED'
+            ? AuthStatus.unauthenticated
+            : AuthStatus.unavailable,
         error: error.code == 'UNAUTHORIZED' ? null : error.message,
       );
     }
@@ -146,7 +175,11 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       // session can never reattach after logout/account switching.
       final storedToken = await StorageService.instance.getAccessToken();
       final storedUserId = await StorageService.instance.getUserId();
-      if (storedToken != token || storedUserId != userId) return;
+      if (storedToken != token ||
+          storedUserId != userId ||
+          await StorageService.instance.isLogoutPending()) {
+        return;
+      }
 
       final socketService = ref.read(socketServiceProvider);
       ref.read(socketEventHandlerProvider).initialize();
@@ -158,7 +191,9 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
 
       final currentToken = await StorageService.instance.getAccessToken();
       final currentUserId = await StorageService.instance.getUserId();
-      if (currentToken != token || currentUserId != userId) {
+      if (currentToken != token ||
+          currentUserId != userId ||
+          await StorageService.instance.isLogoutPending()) {
         socketService.disconnectIfSession(token: token, userId: userId);
         return;
       }
@@ -168,7 +203,13 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   }
 
   Future<void> login(String phone, String password) async {
-    state = const AsyncLoading();
+    if (state.valueOrNull?.status == AuthStatus.signOutPending ||
+        state.valueOrNull?.loading == true) {
+      return;
+    }
+    state = const AsyncData(
+      AuthState(status: AuthStatus.unauthenticated, loading: true),
+    );
 
     try {
       final auth = await ref
@@ -195,55 +236,6 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     }
   }
 
-  Future<void> register({
-    required String name,
-    required String centerName,
-    required String phone,
-    required String email,
-    required String password,
-  }) async {
-    state = const AsyncLoading();
-
-    try {
-      final auth = await ref
-          .read(authRepositoryProvider)
-          .register(
-            RegisterRequest(
-              name: name,
-              centerName: centerName,
-              phone: phone,
-              email: email,
-              password: password,
-            ),
-          );
-      if (auth.verificationRequired) {
-        state = const AsyncData(
-          AuthState(
-            status: AuthStatus.unauthenticated,
-            verificationRequired: true,
-          ),
-        );
-        return;
-      }
-      state = AsyncData(
-        AuthState(
-          status: AuthStatus.authenticated,
-          user: auth.user,
-          token: auth.accessToken,
-        ),
-      );
-      _invalidateAccountScopedData(ref);
-      unawaited(_connectRealtime(auth.accessToken, auth.user.id));
-    } catch (e) {
-      state = AsyncData(
-        AuthState(
-          status: AuthStatus.unauthenticated,
-          error: ErrorHandlerService.handle(e).message,
-        ),
-      );
-    }
-  }
-
   void updateUser(UserModel user) {
     final current = state.valueOrNull;
     if (current == null || current.status != AuthStatus.authenticated) return;
@@ -251,11 +243,20 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   }
 
   Future<void> clearRevokedSession() async {
+    state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
     ref.read(socketEventHandlerProvider).dispose();
     ref.read(socketServiceProvider).disconnect();
-    await StorageService.instance.clearAll();
-    state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
     _invalidateAccountScopedData(ref);
+    try {
+      await StorageService.instance.clearAll();
+    } catch (e) {
+      state = AsyncData(
+        AuthState(
+          status: AuthStatus.unavailable,
+          error: ErrorHandlerService.handle(e).message,
+        ),
+      );
+    }
   }
 
   Future<void> acceptInvitation(String token, String password) async {
@@ -296,35 +297,67 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       updateUser(await ref.read(authRepositoryProvider).getMe());
 
   Future<void> logoutEverywhere() async {
-    await ref.read(authRepositoryProvider).logoutEverywhere();
-    ref.read(socketEventHandlerProvider).dispose();
-    ref.read(socketServiceProvider).disconnect();
-    state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
-    _invalidateAccountScopedData(ref);
+    await _signOut(everywhere: true);
   }
 
-  Future<void> logout() async {
-    final current = state.valueOrNull;
+  Future<void> logout() => _signOut();
+
+  Future<void> _signOut({bool everywhere = false}) async {
+    if (state.valueOrNull?.status == AuthStatus.signOutPending &&
+        state.valueOrNull?.loading == true) {
+      return;
+    }
+    // Never restore clinical content when remote revocation is uncertain.
+    StorageService.instance.lockForSignOut();
+    state = const AsyncData(
+      AuthState(status: AuthStatus.signOutPending, loading: true),
+    );
     ref.read(socketEventHandlerProvider).dispose();
     ref.read(socketServiceProvider).disconnect();
+    _invalidateAccountScopedData(ref);
 
     try {
-      await ref.read(authRepositoryProvider).logout();
-    } catch (e) {
-      if (current != null) {
-        state = AsyncData(
-          current.copyWith(
-            error: 'Sign out failed. Check your connection and try again.',
-          ),
-        );
-        final token = current.token;
-        if (token != null && current.user != null)
-          unawaited(_connectRealtime(token, current.user!.id));
+      everywhere =
+          everywhere ||
+          await StorageService.instance.isLogoutEverywherePending();
+      await StorageService.instance.setLogoutPending(
+        true,
+        everywhere: everywhere,
+      );
+      if (everywhere) {
+        await ref.read(authRepositoryProvider).logoutEverywhere();
+      } else {
+        await ref.read(authRepositoryProvider).logout();
       }
+      await StorageService.instance.setLogoutPending(false);
+    } catch (e) {
+      final failure = ErrorHandlerService.handle(e);
+      if (failure.code == 'OTHER_SESSIONS_UNCONFIRMED') {
+        try {
+          await StorageService.instance.setLogoutPending(false);
+          state = AsyncData(
+            AuthState(
+              status: AuthStatus.unauthenticated,
+              error: failure.message,
+            ),
+          );
+          return;
+        } catch (cleanupError) {
+          // A failed local cleanup must retain an actionable privacy lock,
+          // rather than leaving the recovery screen permanently busy.
+          ErrorHandlerService.handle(cleanupError);
+        }
+      }
+      state = const AsyncData(
+        AuthState(
+          status: AuthStatus.signOutPending,
+          error:
+              'Account screens are locked. Server sign-out could not be confirmed. Check your connection and retry sign-out.',
+        ),
+      );
       return;
     }
     state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
-    _invalidateAccountScopedData(ref);
   }
 }
 

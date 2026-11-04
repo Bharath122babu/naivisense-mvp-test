@@ -81,22 +81,35 @@ const _therapists = [
 ];
 
 const _parents = [
-  UserModel(id: 'p1', name: 'Priya Sharma', phone: '98450 11223', role: 'parent'),
-  UserModel(id: 'p2', name: 'Kavitha Menon', phone: '98450 55667', role: 'parent'),
+  UserModel(
+    id: 'p1',
+    name: 'Priya Sharma',
+    phone: '98450 11223',
+    role: 'parent',
+  ),
+  UserModel(
+    id: 'p2',
+    name: 'Kavitha Menon',
+    phone: '98450 55667',
+    role: 'parent',
+  ),
 ];
 
 Future<void> _pumpScreenAt(
   WidgetTester tester,
   double width, {
   AsyncValue<List<ChildModel>> children = const AsyncValue.data(_children),
-  AsyncValue<List<TherapistOverview>> therapists = const AsyncValue.data(_therapists),
+  AsyncValue<List<TherapistOverview>> therapists = const AsyncValue.data(
+    _therapists,
+  ),
   AsyncValue<List<UserModel>> parents = const AsyncValue.data(_parents),
   AsyncValue<Map<String, dynamic>> paymentsSummary = const AsyncValue.data({
     'total_payments': 64,
     'pending_payments': 12,
     'total_collected_paise': 48200000,
   }),
-  AsyncValue<List<VerificationItem>> pendingVerifications = const AsyncValue.data([]),
+  AsyncValue<List<VerificationItem>> pendingVerifications =
+      const AsyncValue.data([]),
 }) async {
   tester.view.physicalSize = Size(width, 1600);
   tester.view.devicePixelRatio = 1.0;
@@ -106,15 +119,25 @@ Future<void> _pumpScreenAt(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        centreRecentSessionsProvider.overrideWith((ref) async => []),
         authProvider.overrideWith(_FakeAuthNotifier.new),
-        centerChildrenProvider.overrideWith((ref) async => children.valueOrNull ?? (throw children.error!)),
-        therapistsOverviewProvider.overrideWith((ref) async => therapists.valueOrNull ?? (throw therapists.error!)),
-        allParentsProvider.overrideWith((ref) async => parents.valueOrNull ?? (throw parents.error!)),
+        centerChildrenProvider.overrideWith(
+          (ref) async => children.valueOrNull ?? (throw children.error!),
+        ),
+        therapistsOverviewProvider.overrideWith(
+          (ref) async => therapists.valueOrNull ?? (throw therapists.error!),
+        ),
+        allParentsProvider.overrideWith(
+          (ref) async => parents.valueOrNull ?? (throw parents.error!),
+        ),
         centerPaymentsSummaryProvider.overrideWith(
-          (ref) async => paymentsSummary.valueOrNull ?? (throw paymentsSummary.error!),
+          (ref) async =>
+              paymentsSummary.valueOrNull ?? (throw paymentsSummary.error!),
         ),
         centerPendingVerificationsProvider.overrideWith(
-          (ref) async => pendingVerifications.valueOrNull ?? (throw pendingVerifications.error!),
+          (ref) async =>
+              pendingVerifications.valueOrNull ??
+              (throw pendingVerifications.error!),
         ),
       ],
       child: const MaterialApp(home: CenterHeadHomeScreen()),
@@ -144,32 +167,14 @@ void main() {
     });
   }
 
-  testWidgets(
-    'Dashboard at 768px (tablet): no NEW overflow from this task\'s '
-    'widgets — a pre-existing RenderFlex overflow in the untouched '
-    '`TherapistsSection` (verified via isolation: it reproduces with '
-    'TherapistsSection alone, unrelated to Header/Stats/QuickActions/'
-    'RecentActivity) is the only tolerated exception here, since fixing '
-    'Therapist management is explicitly a later, separate phase.',
-    (tester) async {
-      await _pumpScreenAt(tester, 768);
-      final exception = tester.takeException();
-      if (exception != null) {
-        expect(
-          exception.toString(),
-          contains('RenderFlex overflowed'),
-          reason:
-              'Only the known pre-existing TherapistsSection tablet '
-              'overflow is tolerated — any other exception is a real '
-              'regression from this task\'s changes.',
-        );
-      }
-      expect(find.text('Hi Lakshmi'), findsOneWidget);
-    },
-  );
+  testWidgets('Dashboard at 768px: no overflow', (tester) async {
+    await _pumpScreenAt(tester, 768);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Hi Lakshmi'), findsOneWidget);
+  });
 
   testWidgets(
-    'Mobile: the collapsible header shows the same date + greeting + tagline as tablet/desktop',
+    'Mobile header has one stable greeting and no duplicated hero tagline',
     (tester) async {
       await _pumpScreenAt(tester, 390);
       expect(tester.takeException(), isNull);
@@ -185,27 +190,34 @@ void main() {
       expect(find.text('Hi, Lakshmi'), findsWidgets);
       expect(
         find.text("Here's what's happening at your centre today."),
-        findsOneWidget,
+        findsNothing,
       );
     },
   );
 
-  testWidgets('Tablet/desktop: the gradient card keeps its full greeting (date + Hi + tagline), no stat row', (
-    tester,
-  ) async {
-    await _pumpScreenAt(tester, 1280);
-    expect(tester.takeException(), isNull);
-    expect(find.text('Hi Lakshmi'), findsOneWidget);
-    expect(
-      find.text("Here's what's happening at your centre today."),
-      findsOneWidget,
-    );
-    // Approved design: the Children/Therapists/Parents/Payments/
-    // Verifications stat row below the greeting is gone entirely.
-    final header = find.byType(GradientHeader);
-    expect(find.descendant(of: header, matching: find.text('Children')), findsNothing);
-    expect(find.descendant(of: header, matching: find.text('Payments pending')), findsNothing);
-  });
+  testWidgets(
+    'Tablet/desktop: the gradient card keeps its full greeting (date + Hi + tagline), no stat row',
+    (tester) async {
+      await _pumpScreenAt(tester, 1280);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hi Lakshmi'), findsOneWidget);
+      expect(
+        find.text("Here's what's happening at your centre today."),
+        findsOneWidget,
+      );
+      // Approved design: the Children/Therapists/Parents/Payments/
+      // Verifications stat row below the greeting is gone entirely.
+      final header = find.byType(GradientHeader);
+      expect(
+        find.descendant(of: header, matching: find.text('Children')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: header, matching: find.text('Payments pending')),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets(
     'Mobile: header shows no stat row at all, same as tablet/desktop',
@@ -226,17 +238,18 @@ void main() {
     },
   );
 
-  testWidgets('No FAB is present — the 3 enroll actions moved into Quick Actions', (
-    tester,
-  ) async {
-    await _pumpScreenAt(tester, 390);
-    expect(tester.takeException(), isNull);
-    expect(find.byType(FloatingActionButton), findsNothing);
-    expect(find.text('Quick Actions'), findsOneWidget);
-    expect(find.text('Enroll Therapist'), findsOneWidget);
-    expect(find.text('Register Parent'), findsOneWidget);
-    expect(find.text('Enroll Child'), findsOneWidget);
-  });
+  testWidgets(
+    'No FAB is present — the 3 enroll actions moved into Quick Actions',
+    (tester) async {
+      await _pumpScreenAt(tester, 390);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.text('Quick Actions'), findsOneWidget);
+      expect(find.text('Enroll Therapist'), findsOneWidget);
+      expect(find.text('Register Parent'), findsOneWidget);
+      expect(find.text('Enroll Child'), findsOneWidget);
+    },
+  );
 
   testWidgets('Recent Activity shows a clean empty state, not fake content', (
     tester,
@@ -244,7 +257,15 @@ void main() {
     await _pumpScreenAt(tester, 390);
     expect(tester.takeException(), isNull);
     expect(find.text('Recent Activity'), findsOneWidget);
-    expect(find.text('Activity history is not available yet'), findsOneWidget);
+    await tester.ensureVisible(find.text('Recent Activity'));
+    await tester.tap(find.text('Recent Activity'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'No sessions recorded yet. New bookings and outcomes will appear here.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('A loading children/therapists/parents state does not crash', (
@@ -258,12 +279,23 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          centreRecentSessionsProvider.overrideWith((ref) async => []),
           authProvider.overrideWith(_FakeAuthNotifier.new),
-          centerChildrenProvider.overrideWith((ref) => Completer<List<ChildModel>>().future),
-          therapistsOverviewProvider.overrideWith((ref) => Completer<List<TherapistOverview>>().future),
-          allParentsProvider.overrideWith((ref) => Completer<List<UserModel>>().future),
-          centerPaymentsSummaryProvider.overrideWith((ref) => Completer<Map<String, dynamic>>().future),
-          centerPendingVerificationsProvider.overrideWith((ref) => Completer<List<VerificationItem>>().future),
+          centerChildrenProvider.overrideWith(
+            (ref) => Completer<List<ChildModel>>().future,
+          ),
+          therapistsOverviewProvider.overrideWith(
+            (ref) => Completer<List<TherapistOverview>>().future,
+          ),
+          allParentsProvider.overrideWith(
+            (ref) => Completer<List<UserModel>>().future,
+          ),
+          centerPaymentsSummaryProvider.overrideWith(
+            (ref) => Completer<Map<String, dynamic>>().future,
+          ),
+          centerPendingVerificationsProvider.overrideWith(
+            (ref) => Completer<List<VerificationItem>>().future,
+          ),
         ],
         child: const MaterialApp(home: CenterHeadHomeScreen()),
       ),
@@ -286,12 +318,23 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          centreRecentSessionsProvider.overrideWith((ref) async => []),
           authProvider.overrideWith(_FakeAuthNotifier.new),
-          centerChildrenProvider.overrideWith((ref) async => throw Exception('network error')),
-          therapistsOverviewProvider.overrideWith((ref) async => throw Exception('network error')),
-          allParentsProvider.overrideWith((ref) async => throw Exception('network error')),
-          centerPaymentsSummaryProvider.overrideWith((ref) async => throw Exception('network error')),
-          centerPendingVerificationsProvider.overrideWith((ref) async => throw Exception('network error')),
+          centerChildrenProvider.overrideWith(
+            (ref) async => throw Exception('network error'),
+          ),
+          therapistsOverviewProvider.overrideWith(
+            (ref) async => throw Exception('network error'),
+          ),
+          allParentsProvider.overrideWith(
+            (ref) async => throw Exception('network error'),
+          ),
+          centerPaymentsSummaryProvider.overrideWith(
+            (ref) async => throw Exception('network error'),
+          ),
+          centerPendingVerificationsProvider.overrideWith(
+            (ref) async => throw Exception('network error'),
+          ),
         ],
         child: const MaterialApp(home: CenterHeadHomeScreen()),
       ),
@@ -312,24 +355,25 @@ void main() {
   // away via the mobile drawer/management tabs.
 
   Widget headerAt(double width) => MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: width,
-            child: GradientHeader(
-              name: 'Lakshmi Menon',
-              children: const AsyncValue.data(_children),
-              therapists: const AsyncValue.data(_therapists),
-              parents: const AsyncValue.data(_parents),
-              paymentsSummary: const AsyncValue.data({'pending_payments': 3}),
-              pendingVerifications: const AsyncValue.data([]),
-            ),
-          ),
+    home: Scaffold(
+      body: SizedBox(
+        width: width,
+        child: GradientHeader(
+          name: 'Lakshmi Menon',
+          children: const AsyncValue.data(_children),
+          therapists: const AsyncValue.data(_therapists),
+          parents: const AsyncValue.data(_parents),
+          paymentsSummary: const AsyncValue.data({'pending_payments': 3}),
+          pendingVerifications: const AsyncValue.data([]),
         ),
-      );
+      ),
+    ),
+  );
 
   void expectNoStatRowShown(WidgetTester tester) {
     final header = find.byType(GradientHeader);
-    Finder within(String text) => find.descendant(of: header, matching: find.text(text));
+    Finder within(String text) =>
+        find.descendant(of: header, matching: find.text(text));
     expect(within('Children'), findsNothing);
     expect(within('Therapists'), findsNothing);
     expect(within('Parents'), findsNothing);
@@ -337,37 +381,54 @@ void main() {
     expect(within('Verifications pending'), findsNothing);
   }
 
-  testWidgets('Mobile: same date + greeting + tagline as tablet/desktop, no stat row, no scroll', (tester) async {
-    tester.view.physicalSize = const Size(390, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'Mobile: same date + greeting + tagline as tablet/desktop, no stat row, no scroll',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(headerAt(390));
-    expect(tester.takeException(), isNull);
-    expectNoStatRowShown(tester);
-    expect(
-      find.descendant(of: find.byType(GradientHeader), matching: find.text('Hi Lakshmi')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: find.byType(GradientHeader), matching: find.text("Here's what's happening at your centre today.")),
-      findsOneWidget,
-    );
+      await tester.pumpWidget(headerAt(390));
+      expect(tester.takeException(), isNull);
+      expectNoStatRowShown(tester);
+      expect(
+        find.descendant(
+          of: find.byType(GradientHeader),
+          matching: find.text('Hi Lakshmi'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(GradientHeader),
+          matching: find.text("Here's what's happening at your centre today."),
+        ),
+        findsOneWidget,
+      );
 
-    expect(find.byType(SingleChildScrollView), findsNothing);
-    // No boxed stat cards on mobile anymore.
-    expect(
-      find.descendant(of: find.byType(GradientHeader), matching: find.byIcon(Icons.payments_outlined)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: find.byType(GradientHeader), matching: find.byIcon(Icons.fact_check_outlined)),
-      findsNothing,
-    );
-  });
+      expect(find.byType(SingleChildScrollView), findsNothing);
+      // No boxed stat cards on mobile anymore.
+      expect(
+        find.descendant(
+          of: find.byType(GradientHeader),
+          matching: find.byIcon(Icons.payments_outlined),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(GradientHeader),
+          matching: find.byIcon(Icons.fact_check_outlined),
+        ),
+        findsNothing,
+      );
+    },
+  );
 
-  testWidgets('Tablet: no stat row — just date/greeting/tagline', (tester) async {
+  testWidgets('Tablet: no stat row — just date/greeting/tagline', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(768, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -377,7 +438,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expectNoStatRowShown(tester);
     expect(
-      find.descendant(of: find.byType(GradientHeader), matching: find.text('Hi Lakshmi')),
+      find.descendant(
+        of: find.byType(GradientHeader),
+        matching: find.text('Hi Lakshmi'),
+      ),
       findsOneWidget,
     );
   });
@@ -394,7 +458,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expectNoStatRowShown(tester);
     expect(
-      find.descendant(of: find.byType(GradientHeader), matching: find.text('Hi Lakshmi')),
+      find.descendant(
+        of: find.byType(GradientHeader),
+        matching: find.text('Hi Lakshmi'),
+      ),
       findsOneWidget,
     );
   });
@@ -434,42 +501,47 @@ void main() {
     expect(childTapped, isTrue);
   });
 
-  testWidgets('Quick action cards stack in a single content-sized column on mobile (no fixed-aspect-ratio grid)', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'Quick action cards stack in a single content-sized column on mobile (no fixed-aspect-ratio grid)',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: QuickActionsSection(
-            onEnrollTherapist: () {},
-            onRegisterParent: () {},
-            onEnrollChild: () {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: QuickActionsSection(
+              onEnrollTherapist: () {},
+              onRegisterParent: () {},
+              onEnrollChild: () {},
+            ),
           ),
         ),
-      ),
-    );
-    expect(tester.takeException(), isNull);
-    // Mobile no longer uses a fixed-`childAspectRatio` GridView (that's
-    // what caused a RenderFlex overflow when a subtitle wrapped to 2
-    // lines) — cards stack in a plain, content-sized Column instead.
-    expect(find.byType(GridView), findsNothing);
-    // Each card's leading icon sits at the same fixed left padding
-    // regardless of its label's length, so comparing icon positions (not
-    // label text, whose width varies) confirms a single left-aligned
-    // column, stacked top to bottom in order.
-    final therapistIcon = tester.getTopLeft(find.byIcon(Icons.psychology_outlined));
-    final parentIcon = tester.getTopLeft(find.byIcon(Icons.family_restroom));
-    final childIcon = tester.getTopLeft(find.byIcon(Icons.person_add_outlined));
-    expect(therapistIcon.dx, parentIcon.dx);
-    expect(parentIcon.dx, childIcon.dx);
-    expect(therapistIcon.dy, lessThan(parentIcon.dy));
-    expect(parentIcon.dy, lessThan(childIcon.dy));
-  });
+      );
+      expect(tester.takeException(), isNull);
+      // Mobile no longer uses a fixed-`childAspectRatio` GridView (that's
+      // what caused a RenderFlex overflow when a subtitle wrapped to 2
+      // lines) — cards stack in a plain, content-sized Column instead.
+      expect(find.byType(GridView), findsNothing);
+      // Each card's leading icon sits at the same fixed left padding
+      // regardless of its label's length, so comparing icon positions (not
+      // label text, whose width varies) confirms a single left-aligned
+      // column, stacked top to bottom in order.
+      final therapistIcon = tester.getTopLeft(
+        find.byIcon(Icons.psychology_outlined),
+      );
+      final parentIcon = tester.getTopLeft(find.byIcon(Icons.family_restroom));
+      final childIcon = tester.getTopLeft(
+        find.byIcon(Icons.person_add_outlined),
+      );
+      expect(therapistIcon.dx, parentIcon.dx);
+      expect(parentIcon.dx, childIcon.dx);
+      expect(therapistIcon.dy, lessThan(parentIcon.dy));
+      expect(parentIcon.dy, lessThan(childIcon.dy));
+    },
+  );
 
   testWidgets('Quick action cards use 3 columns on desktop', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -488,22 +560,43 @@ void main() {
         ),
       ),
     );
-    final grid = tester.widget<GridView>(find.byType(GridView));
-    final delegate = grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 3);
+    expect(tester.takeException(), isNull);
+    final therapist = tester.getTopLeft(find.byIcon(Icons.psychology_outlined));
+    final parent = tester.getTopLeft(find.byIcon(Icons.family_restroom));
+    final child = tester.getTopLeft(find.byIcon(Icons.person_add_outlined));
+    expect(therapist.dy, parent.dy);
+    expect(parent.dy, child.dy);
+    expect(therapist.dx, lessThan(parent.dx));
+    expect(parent.dx, lessThan(child.dx));
   });
 
   // -- RecentActivitySection in isolation ----------------------------------
 
-  testWidgets('RecentActivitySection always shows the empty state (no fake data source exists)', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: RecentActivitySection())),
-    );
-    expect(tester.takeException(), isNull);
-    expect(find.text('Activity history is not available yet'), findsOneWidget);
-  });
+  testWidgets(
+    'RecentActivitySection always shows the empty state (no fake data source exists)',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            centreRecentSessionsProvider.overrideWith((ref) async => []),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: RecentActivitySection(initiallyExpanded: true),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'No sessions recorded yet. New bookings and outcomes will appear here.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   // -- Mobile management section: tabbed, not 3 stacked sections -----------
   // Was a long scroll to reach Parents/Children with all 3 full sections
@@ -514,37 +607,51 @@ void main() {
   // doesn't just stack the 3 sections directly).
 
   group('Mobile: Therapists/Parents/Children are one tabbed panel', () {
-    testWidgets('Mobile renders the tabbed panel, not 3 separately-stacked sections', (tester) async {
-      await _pumpScreenAt(tester, 390);
-      expect(tester.takeException(), isNull);
+    testWidgets(
+      'Mobile renders the tabbed panel, not 3 separately-stacked sections',
+      (tester) async {
+        await _pumpScreenAt(tester, 390);
+        expect(tester.takeException(), isNull);
 
-      expect(find.byType(CenterHeadManagementTabs), findsOneWidget);
-      // The 3 sections are still there (mounted inside the tabs panel),
-      // just not as 3 independent top-level entries in the scroll list —
-      // there is exactly one of each, owned by the tabs panel.
-      expect(find.byType(TherapistsSection), findsOneWidget);
-      expect(find.byType(ParentsSection, skipOffstage: false), findsNothing);
-      expect(find.byType(ChildrenSection, skipOffstage: false), findsNothing);
-    });
+        expect(find.byType(CenterHeadManagementTabs), findsOneWidget);
+        // The 3 sections are still there (mounted inside the tabs panel),
+        // just not as 3 independent top-level entries in the scroll list —
+        // there is exactly one of each, owned by the tabs panel.
+        expect(find.byType(TherapistsSection), findsOneWidget);
+        expect(find.byType(ParentsSection, skipOffstage: false), findsNothing);
+        expect(find.byType(ChildrenSection, skipOffstage: false), findsNothing);
+      },
+    );
 
     testWidgets('Therapists is the default tab on mobile', (tester) async {
       await _pumpScreenAt(tester, 390);
-      expect(find.text('Therapists'), findsWidgets); // stat tile label + tab chip
+      expect(
+        find.text('Therapists'),
+        findsWidgets,
+      ); // stat tile label + tab chip
       expect(find.byType(TherapistsSection), findsOneWidget);
     });
 
-    testWidgets('Tapping the Parents tab on the real dashboard swaps the visible section', (tester) async {
-      await _pumpScreenAt(tester, 390);
+    testWidgets(
+      'Tapping the Parents tab on the real dashboard swaps the visible section',
+      (tester) async {
+        await _pumpScreenAt(tester, 390);
 
-      await tester.tap(find.textContaining('Parents ·'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('Parents ·'));
+        await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(find.byType(ParentsSection, skipOffstage: false), findsOneWidget);
-      expect(find.byType(ChildrenSection, skipOffstage: false), findsNothing);
-    });
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byType(ParentsSection, skipOffstage: false),
+          findsOneWidget,
+        );
+        expect(find.byType(ChildrenSection, skipOffstage: false), findsNothing);
+      },
+    );
 
-    testWidgets('Desktop keeps its own management tabs panel unchanged', (tester) async {
+    testWidgets('Desktop keeps its own management tabs panel unchanged', (
+      tester,
+    ) async {
       await _pumpScreenAt(tester, 1280);
       expect(tester.takeException(), isNull);
       expect(find.byType(CenterHeadManagementTabs), findsOneWidget);

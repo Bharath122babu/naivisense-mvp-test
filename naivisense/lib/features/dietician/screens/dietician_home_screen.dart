@@ -43,6 +43,7 @@ class DieticianHomeScreen extends ConsumerWidget {
             actions: [
               const AccountMenu(),
               IconButton(
+                tooltip: 'Sign out',
                 icon: Icon(Icons.logout, size: isMobile ? 22 : 26),
                 onPressed: () => ref.read(authProvider.notifier).logout(),
               ),

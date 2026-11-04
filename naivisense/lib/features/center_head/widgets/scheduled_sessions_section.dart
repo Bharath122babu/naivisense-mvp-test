@@ -137,7 +137,7 @@ class _ScheduleRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  therapist.therapyType,
+                  therapist.therapyLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

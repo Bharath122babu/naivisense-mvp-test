@@ -26,10 +26,11 @@ import psycopg
 from psycopg import sql
 from backup_restore import (FILES,backup_key,encrypt_stream,decrypt_stream,
     digest,manifest_mac,verify_bundle)
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
+from app.media_catalog import MEDIA,references as media_references
 
 IMAGE='pgvector/pgvector:pg18'
-LIMIT=128*1024*1024
-MEDIA=re.compile(r'/api/v1/media/(videos|photos|documents|evidence)/([a-f0-9]{32}\.(?:mp4|mov|webm|pdf|jpg|png))')
+LIMIT=128*1024*1024  # Default CI allowance; not a production capacity claim.
 PHASE='initialization'
 DIAGNOSTIC_AAD=b'naivisense-managed-recovery-diagnostic-v1'
 
@@ -38,6 +39,12 @@ def phase(value):
     global PHASE
     PHASE=value
     print('Managed recovery phase: '+value,flush=True)
+
+
+def capacity_limit():
+    value=int(os.environ.get('MANAGED_BACKUP_MAX_BYTES',str(LIMIT)))
+    if value<=0:raise ValueError('Managed backup capacity must be positive')
+    return value
 
 
 def stream_command(command,path,key,aad,*,restore=False):
@@ -77,8 +84,9 @@ def inventory(db):
         for (row,) in rows:
             value=json.dumps(json.loads(row),sort_keys=True,separators=(',',':'),ensure_ascii=False)
             encoded.append(value)
-            if table not in {'jobs','audit_events','operations','ai_calls'}:
-                media.update('/'.join(match) for match in MEDIA.findall(value))
+            record=json.loads(row)
+            if table not in {'jobs','audit_events','operations','ai_calls'} and not (table=='media_assets' and record.get('state')=='deleted'):
+                media.update(media_references(record))
         report[table]={'rows':len(rows),'sha256':hashlib.sha256('\n'.join(sorted(encoded)).encode()).hexdigest()}
     if 'alembic_version' not in report:raise ValueError('A migrated application database is required')
     return report,sorted(media)
@@ -106,7 +114,7 @@ def write_media(target,references):
                 size=0;checksum=hashlib.sha256()
                 for chunk in download:
                     size+=len(chunk);total+=len(chunk)
-                    if total>LIMIT:raise ValueError('Backup exceeds the bounded free artifact allowance; configure a larger independent destination')
+                    if total>capacity_limit():raise ValueError('Backup exceeds its configured capacity; configure a larger independent destination')
                     content.write(chunk);checksum.update(chunk)
                 if not size or download.metadata.size is not None and size!=download.metadata.size:
                     raise ValueError('Media backup is incomplete')
@@ -148,7 +156,7 @@ def create(output,key):
             metadata={'field_encryption_key':field,'database_inventory':tables,'media_inventory':media,'source_postgres_major':db.info.server_version//10000}
             with (output/FILES[2]).open('xb') as target:
                 encrypt_stream(io.BytesIO(json.dumps(metadata).encode()),target,key,(backup_id+FILES[2]).encode())
-    if sum((output/name).stat().st_size for name in FILES)>LIMIT:raise ValueError('Encrypted bundle exceeds its free artifact allowance')
+    if sum((output/name).stat().st_size for name in FILES)>capacity_limit():raise ValueError('Encrypted bundle exceeds its configured capacity')
     manifest={'version':1,'backup_id':backup_id,'created_at':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),'files':{name:digest(output/name) for name in FILES}}
     manifest['authentication']=manifest_mac(manifest,key);(output/'manifest.json').write_text(json.dumps(manifest,indent=2))
     phase('encrypted_bundle_authentication');verify_bundle(output,key)

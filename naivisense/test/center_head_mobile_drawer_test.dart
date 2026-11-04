@@ -1,3 +1,4 @@
+import 'package:naivisense/features/center_head/widgets/recent_activity_section.dart';
 // Coverage for the Centre Head Dashboard's mobile navigation menu: the
 // separate `AppBar` is gone on mobile entirely — its one real function
 // (opening the drawer) now lives in `_MobileTopBar`, a plain bar fixed
@@ -30,7 +31,12 @@ class _FakeAuthNotifier extends AuthNotifier {
   Future<AuthState> build() async {
     return const AuthState(
       status: AuthStatus.authenticated,
-      user: UserModel(id: 'ch1', name: 'Lakshmi Menon', phone: '98450 00110', role: 'center_head'),
+      user: UserModel(
+        id: 'ch1',
+        name: 'Lakshmi Menon',
+        phone: '98450 00110',
+        role: 'center_head',
+      ),
     );
   }
 }
@@ -48,13 +54,18 @@ Future<void> _pumpAt(WidgetTester tester, double width) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        centreRecentSessionsProvider.overrideWith((ref) async => []),
         googleCalendarRepositoryProvider.overrideWithValue(FakeCalendar()),
         authProvider.overrideWith(_FakeAuthNotifier.new),
         centerChildrenProvider.overrideWith((ref) async => _children),
         therapistsOverviewProvider.overrideWith((ref) async => _therapists),
         allParentsProvider.overrideWith((ref) async => _parents),
-        centerPaymentsSummaryProvider.overrideWith((ref) async => {'pending_payments': 0}),
-        centerPendingVerificationsProvider.overrideWith((ref) async => const <VerificationItem>[]),
+        centerPaymentsSummaryProvider.overrideWith(
+          (ref) async => {'pending_payments': 0},
+        ),
+        centerPendingVerificationsProvider.overrideWith(
+          (ref) async => const <VerificationItem>[],
+        ),
       ],
       child: const MaterialApp(home: CenterHeadHomeScreen()),
     ),
@@ -64,137 +75,147 @@ Future<void> _pumpAt(WidgetTester tester, double width) async {
 
 void main() {
   group('Mobile (390px) — menu icon lives in a fixed top bar, outside the header', () {
-    testWidgets('There is no separate AppBar; the menu icon sits outside the gradient header', (
-      tester,
-    ) async {
-      await _pumpAt(tester, 390);
-      expect(tester.takeException(), isNull);
+    testWidgets(
+      'There is no separate AppBar; the menu icon sits outside the gradient header',
+      (tester) async {
+        await _pumpAt(tester, 390);
+        expect(tester.takeException(), isNull);
 
-      expect(find.byType(AppBar), findsNothing);
-      expect(find.byIcon(Icons.menu), findsOneWidget);
-      // Fixed top bar, not folded back into the scrolling purple card.
-      expect(
-        find.descendant(of: find.byType(GradientHeader), matching: find.byIcon(Icons.menu)),
-        findsNothing,
-      );
-    });
+        expect(find.byType(AppBar), findsNothing);
+        expect(find.byIcon(Icons.menu), findsOneWidget);
+        // Fixed top bar, not folded back into the scrolling purple card.
+        expect(
+          find.descendant(
+            of: find.byType(GradientHeader),
+            matching: find.byIcon(Icons.menu),
+          ),
+          findsNothing,
+        );
+      },
+    );
 
-    testWidgets('The centre head\'s first name lives in the collapsible header, never the full name (no AppBar-title duplication)', (
-      tester,
-    ) async {
-      await _pumpAt(tester, 390);
-      expect(tester.takeException(), isNull);
+    testWidgets(
+      'The centre head\'s first name lives in the collapsible header, never the full name (no AppBar-title duplication)',
+      (tester) async {
+        await _pumpAt(tester, 390);
+        expect(tester.takeException(), isNull);
 
-      // "Hi, Lakshmi" (first name only) lives inside the mobile collapsible
-      // header — the old AppBar title showing the full name alongside it
-      // is gone. The header itself mounts two copies of that text (an
-      // expanded-state one and a collapsed-state one for the scroll
-      // crossfade, one always faded to invisible via Opacity), so
-      // findsWidgets — not findsOneWidget — is the correct assertion
-      // here; `GradientHeader` (the plain, single-copy widget, whose own
-      // greeting has no comma) is tablet/desktop only now, not present
-      // on mobile at all.
-      expect(find.text('Hi, Lakshmi'), findsWidgets);
-      expect(find.text('Lakshmi Menon'), findsNothing);
-      expect(find.byType(GradientHeader), findsNothing);
-    });
+        // "Hi, Lakshmi" (first name only) lives inside the mobile collapsible
+        // header — the old AppBar title showing the full name alongside it
+        // is gone. The header itself mounts two copies of that text (an
+        // expanded-state one and a collapsed-state one for the scroll
+        // crossfade, one always faded to invisible via Opacity), so
+        // findsWidgets — not findsOneWidget — is the correct assertion
+        // here; `GradientHeader` (the plain, single-copy widget, whose own
+        // greeting has no comma) is tablet/desktop only now, not present
+        // on mobile at all.
+        expect(find.text('Hi, Lakshmi'), findsWidgets);
+        expect(find.text('Lakshmi Menon'), findsNothing);
+        expect(find.byType(GradientHeader), findsNothing);
+      },
+    );
 
-    testWidgets('Scrolling the page collapses the header without breaking the menu icon or overflowing', (
-      tester,
-    ) async {
-      await _pumpAt(tester, 390);
+    testWidgets(
+      'Scrolling the page collapses the header without breaking the menu icon or overflowing',
+      (tester) async {
+        await _pumpAt(tester, 390);
 
-      // Drag well past the header's full expanded-to-collapsed range
-      // (172 - 58 = 114px) so it's fully collapsed, not mid-transition.
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-      await tester.pump();
+        // Drag well past the header's full expanded-to-collapsed range
+        // (172 - 58 = 114px) so it's fully collapsed, not mid-transition.
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+        await tester.pump();
 
-      expect(tester.takeException(), isNull);
-      // The pinned header is still there, still showing the greeting
-      // (now in its collapsed, single-line form) — it never scrolls
-      // out of view or disappears.
-      expect(find.text('Hi, Lakshmi'), findsWidgets);
+        expect(tester.takeException(), isNull);
+        // The pinned header is still there, still showing the greeting
+        // (now in its collapsed, single-line form) — it never scrolls
+        // out of view or disappears.
+        expect(find.text('Hi, Lakshmi'), findsWidgets);
 
-      // The menu icon is still exactly where a real tap would land —
-      // its own `Scaffold.of(context).openDrawer()` callback (captured
-      // from the sliver delegate's own `build` context) still works
-      // after the header has reflowed to its collapsed layout.
-      await tester.tap(find.byIcon(Icons.menu));
-      await tester.pumpAndSettle();
+        // The menu icon is still exactly where a real tap would land —
+        // its own `Scaffold.of(context).openDrawer()` callback (captured
+        // from the sliver delegate's own `build` context) still works
+        // after the header has reflowed to its collapsed layout.
+        await tester.tap(find.byIcon(Icons.menu));
+        await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(find.byType(Drawer), findsOneWidget);
-    });
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Drawer), findsOneWidget);
+      },
+    );
 
-    testWidgets('The collapsed "Hi {name}" does not drift once it has faded in', (
-      tester,
-    ) async {
-      await _pumpAt(tester, 390);
+    testWidgets(
+      'The collapsed "Hi {name}" does not drift once it has faded in',
+      (tester) async {
+        await _pumpAt(tester, 390);
 
-      // The collapsed-state greeting is font size 16 (vs. 24 for the
-      // expanded-state one) — a widget predicate on that distinguishes
-      // the two "Hi, Lakshmi" Texts that are both always mounted.
-      Finder collapsedGreeting() => find.byWidgetPredicate(
-            (w) => w is Text && w.data == 'Hi, Lakshmi' && w.style?.fontSize == 16,
-          );
+        // The collapsed-state greeting is font size 16 (vs. 24 for the
+        // expanded-state one) — a widget predicate on that distinguishes
+        // the two "Hi, Lakshmi" Texts that are both always mounted.
+        Finder collapsedGreeting() => find.byWidgetPredicate(
+          (w) =>
+              w is Text && w.data == 'Hi, Lakshmi' && w.style?.fontSize == 21,
+        );
 
-      // Partial collapse — past the halfway point where it starts fading
-      // in (opacity > 0), but short of fully collapsed. `pumpAndSettle`
-      // (not a single `pump`) so the drag's residual fling velocity has
-      // finished animating before the position is measured — otherwise
-      // this would be reading a mid-flight frame, not the rest state.
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -80));
-      await tester.pumpAndSettle();
-      final midY = tester.getCenter(collapsedGreeting()).dy;
+        // Partial collapse — past the halfway point where it starts fading
+        // in (opacity > 0), but short of fully collapsed. `pumpAndSettle`
+        // (not a single `pump`) so the drag's residual fling velocity has
+        // finished animating before the position is measured — otherwise
+        // this would be reading a mid-flight frame, not the rest state.
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -80));
+        await tester.pumpAndSettle();
+        final midY = tester.getCenter(collapsedGreeting()).dy;
 
-      // Fully collapsed — well past the header's 172-58=114px range.
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -220));
-      await tester.pumpAndSettle();
-      final finalY = tester.getCenter(collapsedGreeting()).dy;
+        // Fully collapsed — well past the header's 172-58=114px range.
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -220));
+        await tester.pumpAndSettle();
+        final finalY = tester.getCenter(collapsedGreeting()).dy;
 
-      expect(tester.takeException(), isNull);
-      // Regression check for a real bug: centering this text within the
-      // header's full (still-shrinking) height made it keep sliding
-      // upward for the rest of the scroll even after it had already
-      // faded fully in. It must hold the same vertical position — level
-      // with the menu icon — from the moment it starts appearing.
-      expect(finalY, closeTo(midY, 0.5));
-    });
+        expect(tester.takeException(), isNull);
+        // Regression check for a real bug: centering this text within the
+        // header's full (still-shrinking) height made it keep sliding
+        // upward for the rest of the scroll even after it had already
+        // faded fully in. It must hold the same vertical position — level
+        // with the menu icon — from the moment it starts appearing.
+        expect(finalY, closeTo(midY, 0.5));
+      },
+    );
 
-    testWidgets('The drawer is capped at half the screen width, not almost the whole screen', (
-      tester,
-    ) async {
-      await _pumpAt(tester, 390);
+    testWidgets(
+      'The drawer leaves a dismissal margin without squeezing navigation labels',
+      (tester) async {
+        await _pumpAt(tester, 390);
 
-      await tester.tap(find.byIcon(Icons.menu));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.menu));
+        await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      final drawer = tester.widget<Drawer>(find.byType(Drawer));
-      expect(drawer.width, 195); // half of the 390px test viewport
-    });
+        expect(tester.takeException(), isNull);
+        final drawer = tester.widget<Drawer>(find.byType(Drawer));
+        expect(drawer.width, 358); // 32px dismissal margin on a 390px phone
+      },
+    );
 
-    testWidgets('Tapping the menu icon opens the drawer with every option visible', (
-      tester,
-    ) async {
-      await _pumpAt(tester, 390);
+    testWidgets(
+      'Tapping the menu icon opens the drawer with every option visible',
+      (tester) async {
+        await _pumpAt(tester, 390);
 
-      await tester.tap(find.byIcon(Icons.menu));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.menu));
+        await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(find.byType(Drawer), findsOneWidget);
-      expect(find.text('Dashboard'), findsOneWidget);
-      expect(find.text('Google Calendar'), findsOneWidget);
-      expect(find.text('Payments'), findsOneWidget);
-      expect(find.text('Verification Queue'), findsOneWidget);
-      expect(find.text('Notifications'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
-      // The drawer's own profile chip shows the full name — unchanged.
-      expect(find.text('Lakshmi Menon'), findsOneWidget);
-      expect(find.text('My Profile'), findsOneWidget);
-      expect(find.text('Logout'), findsOneWidget);
-    });
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Drawer), findsOneWidget);
+        expect(find.text('Dashboard'), findsOneWidget);
+        expect(find.text('Google Calendar'), findsOneWidget);
+        expect(find.text('Payments'), findsOneWidget);
+        expect(find.text('Verification Queue'), findsOneWidget);
+        expect(find.text('Notifications'), findsOneWidget);
+        expect(find.text('Settings'), findsOneWidget);
+        // The drawer's own profile chip shows the full name — unchanged.
+        expect(find.text('Lakshmi Menon'), findsOneWidget);
+        expect(find.text('My Profile'), findsOneWidget);
+        expect(find.text('Logout'), findsOneWidget);
+      },
+    );
 
     testWidgets('The Google Calendar drawer action opens connection controls', (
       tester,
@@ -215,7 +236,9 @@ void main() {
 
   group('Tablet/desktop — unaffected, still the hover rail', () {
     for (final width in [768.0, 1280.0]) {
-      testWidgets('No menu icon or Drawer at ${width.toInt()}px', (tester) async {
+      testWidgets('No menu icon or Drawer at ${width.toInt()}px', (
+        tester,
+      ) async {
         await _pumpAt(tester, width);
         expect(tester.takeException(), isNull);
         expect(find.byIcon(Icons.menu), findsNothing);

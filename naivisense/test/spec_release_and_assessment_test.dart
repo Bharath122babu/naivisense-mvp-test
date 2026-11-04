@@ -7,6 +7,57 @@ import 'package:naivisense/data/models/assessment.dart';
 import 'package:naivisense/features/parent/widget/domain_score_row.dart';
 
 void main() {
+  test('optimized LAN testing is restricted to its explicit private host', () {
+    for (final host in ['10.129.6.39', '172.16.0.1', '192.168.1.2']) {
+      expect(
+        () => validateReleaseEndpoints(
+          release: true,
+          web: false,
+          api: 'http://$host:8000/api/v1',
+          socket: 'http://$host:8000',
+          localTestHost: host,
+        ),
+        returnsNormally,
+      );
+    }
+    for (final host in [
+      '8.8.8.8',
+      '127.0.0.1',
+      '172.32.0.1',
+      '10.999.0.1',
+      'localhost',
+      '10.0.0.1.evil.example',
+    ]) {
+      expect(
+        () => validateReleaseEndpoints(
+          release: true,
+          web: false,
+          api: 'http://$host/api/v1',
+          socket: 'http://$host',
+          localTestHost: host,
+        ),
+        throwsStateError,
+      );
+    }
+    for (final endpoint in [
+      'http://10.129.6.40',
+      'http://8.8.8.8',
+      'http://user:pass@10.129.6.39',
+      'http://10.129.6.39?key=x',
+      'http://10.129.6.39#x',
+    ]) {
+      expect(
+        () => validateReleaseEndpoints(
+          release: true,
+          web: false,
+          api: endpoint,
+          socket: 'http://10.129.6.39',
+          localTestHost: '10.129.6.39',
+        ),
+        throwsStateError,
+      );
+    }
+  });
   test('mobile release requires explicit secure endpoints', () {
     for (final url in [
       '',

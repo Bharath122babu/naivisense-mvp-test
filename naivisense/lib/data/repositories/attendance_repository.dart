@@ -33,15 +33,16 @@ class AttendanceRepository {
     required String childId,
     required String sessionId,
     required DateTime date,
-    required double latitude,
-    required double longitude,
+    double? latitude,
+    double? longitude,
   }) async {
     try {
       final payload = {
         'child_id': childId,
         'session_id': sessionId,
         'date': date.toUtc().toIso8601String(),
-        'location': {'lat': latitude, 'lng': longitude},
+        if (latitude != null && longitude != null)
+          'location': {'lat': latitude, 'lng': longitude},
       };
 
       final res = await _api.post('/attendance/parent-checkin', data: payload);

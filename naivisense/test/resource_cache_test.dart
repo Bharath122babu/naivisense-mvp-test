@@ -4,6 +4,33 @@ import 'package:naivisense/data/services/resource_cache.dart';
 
 void main() {
   testWidgets(
+    'terminal failures do not poll; transient reads honor the server delay',
+    (tester) async {
+      final now = DateTime.utc(2026);
+      final cache = ResourceCache(clock: () => now, jitter: () => 0);
+      addTearDown(cache.dispose);
+      var terminal = 0, transient = 0;
+      cache
+          .register(
+            resource: 'accounts',
+            maxAge: const Duration(seconds: 30),
+            invalidate: () => terminal++,
+          )
+          .failed(retryable: false);
+      final delayed = cache.register(
+        resource: 'sessions',
+        maxAge: const Duration(seconds: 30),
+        invalidate: () => transient++,
+      );
+      delayed.failed(retryAfter: const Duration(minutes: 2));
+      delayed.stale(); // A socket/reconnect hint must not bypass Retry-After.
+      await tester.pump(const Duration(seconds: 119));
+      expect((terminal, transient), (0, 0));
+      await tester.pump(const Duration(seconds: 2));
+      expect((terminal, transient), (0, 1));
+    },
+  );
+  testWidgets(
     'only the affected child/resource refreshes; old events are ignored',
     (tester) async {
       final now = DateTime.utc(2026);

@@ -307,7 +307,11 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
     _timer?.cancel();
     await _draftTail;
     if (!mounted) return;
-    final payload = _payload();
+    final payload = {
+      ..._payload(),
+      if (widget.session.editVersion != null)
+        'expected_edit_version': widget.session.editVersion,
+    };
     if (_activities.isEmpty &&
         [
           _attentionScore,
@@ -348,6 +352,24 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
+      final warning = ref.read(sessionNotesProvider).recurrenceWarning;
+      if (warning != null) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Notes saved — booking needs attention'),
+            content: Text(warning),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Understood'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+      }
       Navigator.pop(context, true);
       messenger.showSnackBar(
         const SnackBar(
@@ -415,11 +437,6 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
                     absorbing: _submitting,
                     child: Column(
                       children: [
-                        SessionNotesHeader(
-                          childName: widget.childName,
-                          session: widget.session,
-                        ),
-
                         Expanded(
                           child: SingleChildScrollView(
                             padding: EdgeInsets.all(r.w(20)),
@@ -430,6 +447,11 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  SessionNotesHeader(
+                                    childName: widget.childName,
+                                    session: widget.session,
+                                  ),
+                                  const SizedBox(height: 20),
                                   SectionTitle(
                                     title: "Child's Mood Today",
                                     icon: Icons.emoji_emotions_outlined,

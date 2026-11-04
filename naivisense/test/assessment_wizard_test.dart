@@ -321,18 +321,18 @@ void main() {
   // -- Next/Back cursor -------------------------------------------------
 
   testWidgets(
-    'Next and Back are wrapped in MouseRegion for a click cursor on hover; Back shows the default cursor while disabled',
+    'Native assessment buttons use click when enabled and the standard cursor when disabled',
     (tester) async {
       await _pumpAt(tester, 1280);
 
-      // Back is disabled on the first page -> defers to the ambient cursor.
+      // Back is disabled on the first page; the native button uses the standard cursor.
       final backRegion = tester.widget<MouseRegion>(
         find.ancestor(
           of: find.text('Back'),
           matching: find.byType(MouseRegion),
         ),
       );
-      expect(backRegion.cursor, MouseCursor.defer);
+      expect(backRegion.cursor, SystemMouseCursors.basic);
 
       // Next is enabled -> click cursor.
       final nextRegion = tester.widget<MouseRegion>(

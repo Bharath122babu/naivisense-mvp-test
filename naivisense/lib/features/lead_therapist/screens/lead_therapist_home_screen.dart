@@ -101,6 +101,7 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
             actions: [
               const AccountMenu(),
               IconButton(
+                tooltip: 'Sign out',
                 icon: Icon(Icons.logout, size: isMobile ? 22 : 24),
                 onPressed: () => ref.read(authProvider.notifier).logout(),
               ),

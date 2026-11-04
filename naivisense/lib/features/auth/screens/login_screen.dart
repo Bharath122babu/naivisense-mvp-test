@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
@@ -13,7 +14,7 @@ import '../providers/auth_provider.dart';
 
 /// Substrings that show up in Dart/http network-failure `toString()`s
 /// (`SocketException`, `TimeoutException`, dio's `DioException` on a
-/// connection error, etc). UI-layer classification only — `authProvider`
+/// connection error, etc). UI-layer classification only â€” `authProvider`
 /// still surfaces one generic `error` string for every failure exactly as
 /// before; this just decides which of the approved design's two banner
 /// styles (network / credentials) to paint it with. Worst case (no match)
@@ -26,7 +27,10 @@ bool _looksLikeNetworkError(String message) {
       m.contains('connection refused') ||
       m.contains('connection closed') ||
       m.contains('network is unreachable') ||
-      m.contains('handshakeexception');
+      m.contains('handshakeexception') ||
+      m.contains('cannot reach the server') ||
+      m.contains('check your connection') ||
+      m.contains('connection timed out');
 }
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -54,6 +58,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (ref.read(authProvider).isLoading) return;
     final validForm = _formKey.currentState!.validate();
     final hasPhone = _phoneCtr.text.trim().isNotEmpty;
     setState(() => _phoneError = hasPhone ? null : 'Mobile number is required');
@@ -116,6 +121,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: Builder(
           builder: (context) {
+            if (MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+                MediaQuery.sizeOf(context).height < 500) {
+              return _buildMobileLayout(r, loading, error);
+            }
             if (r.isDesktop) return _buildDesktopLayout(r, loading, error);
             if (r.isTablet) return _buildTabletLayout(r, loading, error);
             return _buildMobileLayout(r, loading, error);
@@ -125,75 +134,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  /// Mobile — approved design's phone-frame composition: a gradient hero
-  /// filling roughly the top third, and a white sheet with rounded top
-  /// corners overlapping it, filling the rest of the viewport edge to
-  /// edge (not a floating card centered on a differently-colored page).
-  /// The sheet still scrolls internally (`SingleChildScrollView`) so a
-  /// short viewport or an open keyboard never overflows — the design's
-  /// "no scroll" is the common case, not a hard constraint we'd rather
-  /// crash a small phone to preserve.
-  ///
-  /// Built with `Stack`/`Positioned` rather than a negative `Container`
-  /// margin: `Container.margin` asserts non-negative
-  /// (`margin.isNonNegative`), which crashed on viewport-size changes.
-  /// `Positioned` achieves the same overlap by giving the sheet an
-  /// explicit `top` 22px above where the hero ends — a real coordinate,
-  /// never negative — instead of pulling it there via a negative offset.
+  // One scroll surface preserves the form when the keyboard or large text
+  // leaves too little height for a fixed hero and an independently pinned sheet.
   Widget _buildMobileLayout(Responsive r, bool loading, String? error) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final heroHeight = constraints.maxHeight * 0.36;
-
-        return Stack(
-          children: [
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: heroHeight,
-              child: const _LoginHero(variant: _HeroVariant.mobile),
-            ),
-            Positioned(
-              top: heroHeight - 22,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(24),
-                    topRight: Radius.circular(24),
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x0F201D19),
-                      blurRadius: 24,
-                      offset: Offset(0, -8),
+        return SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: ColoredBox(
+              color: AppColors.primaryBlue,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _LoginHero(variant: _HeroVariant.mobile),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
+                    decoration: const BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
                     ),
-                  ],
-                ),
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(
-                    r.w(22),
-                    r.h(26),
-                    r.w(22),
-                    r.h(22),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: _buildForm(r, loading, error),
+                      ),
+                    ),
                   ),
-                  child: _buildForm(r, loading, error),
-                ),
+                ],
               ),
             ),
-          ],
+          ),
         );
       },
     );
   }
 
-  /// Tablet — a dedicated composition (not the mobile card stretched wide
+  /// Tablet â€” a dedicated composition (not the mobile card stretched wide
   /// or the desktop split shrunk down): a narrower branding pane (38%)
   /// alongside a centered, width-capped form pane (62%), per the approved
   /// design's tablet spec.
@@ -212,11 +192,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 40,
+                  horizontal: 24,
                   vertical: 36,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 340),
+                  constraints: const BoxConstraints(maxWidth: 400),
                   child: _buildForm(r, loading, error),
                 ),
               ),
@@ -227,22 +207,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  /// Desktop: a real two-pane split (gradient hero pane + form pane) that
-  /// fills the viewport, instead of the mobile card floating on a blank
-  /// background. The form itself stays width-capped and centered in its
-  /// pane so fields don't stretch across a wide monitor. Split ratio
-  /// (58/42) and form max-width (380) per the approved design's desktop
-  /// spec.
+  /// Desktop keeps branding beside a centered, width-capped sign-in form.
   Widget _buildDesktopLayout(Responsive r, bool loading, String? error) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Expanded(
-          flex: 58,
+          flex: 52,
           child: _LoginHero(variant: _HeroVariant.desktop),
         ),
         Expanded(
-          flex: 42,
+          flex: 48,
           child: ColoredBox(
             color: AppColors.surface,
             child: Center(
@@ -252,7 +227,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   vertical: 40,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 380),
+                  constraints: const BoxConstraints(maxWidth: 440),
                   child: _buildForm(r, loading, error),
                 ),
               ),
@@ -268,137 +243,178 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return Form(
       key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text("Sign in", style: Theme.of(context).textTheme.headlineSmall),
-
-          r.gapH(20),
-
-          if (error != null)
-            ResponsiveErrorBanner(
-              message: error,
-              isNetworkStyle: isNetworkError,
+      child: AutofillGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Sign in', style: Theme.of(context).textTheme.headlineLarge),
+            const SizedBox(height: 8),
+            Text(
+              'Use your mobile number and password.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge?.copyWith(color: AppColors.textSecondary),
             ),
 
-          IntlPhoneField(
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            controller: _phoneCtr,
-            initialCountryCode: 'IN',
-            disableLengthCheck: false,
-            keyboardType: TextInputType.phone,
-            decoration: InputDecoration(labelText: "Mobile Number"),
-            style: TextStyle(fontSize: r.sp(15, tablet: 16, desktop: 17)),
-            dropdownIcon: const Icon(Icons.arrow_drop_down),
-            onChanged: (phone) {
-              _completePhone = phone.completeNumber;
-              if (_phoneError != null && phone.number.isNotEmpty) {
-                setState(() => _phoneError = null);
-              }
-            },
-            validator: (phone) {
-              if (phone == null || phone.number.trim().isEmpty) {
-                return 'Please enter your mobile number';
-              }
-              _completePhone = phone.completeNumber;
-              return null;
-            },
-          ),
+            r.gapH(20),
 
-          if (_phoneError != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 16),
-              child: Text(
-                _phoneError!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 12,
+            if (error != null)
+              ResponsiveErrorBanner(
+                message: error,
+                isNetworkStyle: isNetworkError,
+              ),
+
+            IntlPhoneField(
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              controller: _phoneCtr,
+              initialCountryCode: 'IN',
+              disableLengthCheck: false,
+              keyboardType: TextInputType.phone,
+              enabled: !loading,
+              textInputAction: TextInputAction.next,
+              flagsButtonPadding: const EdgeInsets.only(left: 12, right: 8),
+              dropdownTextStyle: const TextStyle(
+                fontSize: 16,
+                letterSpacing: 0,
+                color: AppColors.textPrimary,
+              ),
+              dropdownIconPosition: IconPosition.trailing,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Mobile Number',
+                hintText: 'Enter mobile number',
+                counterText: '',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+              ),
+              style: TextStyle(fontSize: r.sp(15, tablet: 16, desktop: 17)),
+              dropdownIcon: const Icon(Icons.arrow_drop_down),
+              onChanged: (phone) {
+                _completePhone = phone.completeNumber;
+                if (_phoneError != null && phone.number.isNotEmpty) {
+                  setState(() => _phoneError = null);
+                }
+              },
+              validator: (phone) {
+                if (phone == null || phone.number.trim().isEmpty) {
+                  return 'Please enter your mobile number';
+                }
+                _completePhone = phone.completeNumber;
+                return null;
+              },
+            ),
+
+            if (_phoneError != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: Text(
+                  _phoneError!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
                 ),
               ),
-            ),
 
-          r.gapH(14),
+            r.gapH(14),
 
-          TextFormField(
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            controller: _passCtr,
-            obscureText: _obscure,
-            decoration: InputDecoration(
-              labelText: "Password",
-              prefixIcon: Icon(
-                Icons.lock_outline,
-                size: r.icon(20, tablet: 22, desktop: 24),
-              ),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+            TextFormField(
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              controller: _passCtr,
+              obscureText: _obscure,
+              enabled: !loading,
+              autofillHints: const [AutofillHints.password],
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => loading ? null : _submit(),
+              decoration: InputDecoration(
+                labelText: "Password",
+                prefixIcon: Icon(
+                  Icons.lock_outline,
+                  size: r.icon(20, tablet: 22, desktop: 24),
                 ),
-                onPressed: () {
-                  setState(() {
-                    _obscure = !_obscure;
-                  });
-                },
+                suffixIcon: IconButton(
+                  tooltip: _obscure ? 'Show password' : 'Hide password',
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: loading
+                      ? null
+                      : () {
+                          setState(() => _obscure = !_obscure);
+                        },
+                ),
+              ),
+              validator: Validators.password,
+            ),
+
+            r.gapH(8),
+
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: loading
+                    ? null
+                    : () => context.go('/forgot-password'),
+                child: const Text('Forgot password?'),
               ),
             ),
-            validator: Validators.password,
-          ),
 
-          r.gapH(8),
+            if (error?.contains('Verify your email') == true)
+              TextButton(
+                onPressed: loading ? null : () => context.go('/verify-email'),
+                child: const Text('Resend verification email'),
+              ),
 
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: loading ? null : () => context.go('/forgot-password'),
-              child: const Text('Forgot password?'),
-            ),
-          ),
-
-          if (error?.contains('Verify your email') == true)
-            TextButton(
-              onPressed: loading ? null : () => context.go('/verify-email'),
-              child: const Text('Resend verification email'),
+            SizedBox(
+              width: double.infinity,
+              child: AppButton(
+                label: "Sign In",
+                loading: loading,
+                onPressed: _submit,
+              ),
             ),
 
-          SizedBox(
-            width: double.infinity,
-            child: AppButton(
-              label: "Sign In",
-              loading: loading,
-              onPressed: _submit,
+            const SizedBox(height: 28),
+            const Divider(),
+            const SizedBox(height: 16),
+            Text(
+              'New to NaiviSense?',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleSmall,
             ),
-          ),
-
-          r.gapH(16),
-          OutlinedButton(
-            onPressed: loading ? null : () => context.push('/join-centre'),
-            child: const Text('Parent or staff? Request to join your centre'),
-          ),
-          TextButton(
-            onPressed: loading ? null : () => context.go('/register'),
-            child: const Text('Register a new centre for approval'),
-          ),
-          Text(
-            'Have an invitation? Open your private link to choose a password. Your centre enrolls children under their parent.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: loading ? null : () => context.push('/join-centre'),
+              child: const Text(
+                'Join your centre',
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Invited by your centre? Open the private invitation link to set your password.',
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(height: 1.5),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 /// Which of the three intentional layouts a [_LoginHero] is rendering in
-/// — controls composition (stacked vs. inline logo/wordmark), decorative
+/// â€” controls composition (stacked vs. inline logo/wordmark), decorative
 /// elements, and copy density, not just size.
 enum _HeroVariant { mobile, tablet, desktop }
 
-/// Gradient hero — the approved login design's single surviving direction
+/// Gradient hero â€” the approved login design's single surviving direction
 /// (previously "2b"; the quiet-paper and dark-mode explorations from the
 /// same design review are retired). `AppColors.therapistGradient` already
-/// *is* that blue500→blue700 gradient, reused as-is rather than adding a
+/// *is* that blue500â†’blue700 gradient, reused as-is rather than adding a
 /// new token for the same two colors. Login-only; not a shared component.
 class _LoginHero extends StatelessWidget {
   final _HeroVariant variant;
@@ -460,7 +476,7 @@ class _LoginHero extends StatelessWidget {
           ),
         ),
 
-        // Tablet/desktop only — mobile's hero stays to the compact
+        // Tablet/desktop only â€” mobile's hero stays to the compact
         // logo/name/tagline block per the approved design.
         if (!isMobile) ...[
           r.gapH(20),
@@ -486,7 +502,7 @@ class _LoginHero extends StatelessWidget {
             ? Alignment.center
             : AlignmentDirectional.topStart,
         children: [
-          // Decorative circles — same low-alpha-white pattern already used
+          // Decorative circles â€” same low-alpha-white pattern already used
           // by ChildDetailAppBar's gradient header. Tablet/desktop only,
           // matching the approved design (mobile's compact hero has none).
           if (!isMobile) ...[
@@ -528,7 +544,7 @@ class _LoginHero extends StatelessWidget {
   }
 }
 
-/// One "✓ {text}" row in the tablet/desktop hero's feature checklist.
+/// One "âœ“ {text}" row in the tablet/desktop hero's feature checklist.
 class _HeroBullet extends StatelessWidget {
   final String text;
 

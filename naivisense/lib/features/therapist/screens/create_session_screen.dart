@@ -412,6 +412,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             backgroundColor: AppColors.surface,
             elevation: 0,
             leading: IconButton(
+              tooltip: 'Close',
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context, true),
             ),

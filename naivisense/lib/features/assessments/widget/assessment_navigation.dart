@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/app_button.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 
@@ -152,68 +153,6 @@ class _NavButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final r = Responsive(context);
-
-    final color = outlined ? AppColors.textSecondary : AppColors.primaryBlue;
-
-    // MouseRegion wraps the full GestureDetector (padding included) so the
-    // whole button area shows a click cursor on desktop/web hover, not
-    // just the icon/text — SystemMouseCursors.click only while tappable,
-    // MouseCursor.defer (fall back to the ambient cursor) while disabled.
-    return MouseRegion(
-      cursor: onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 150),
-          opacity: onTap != null ? 1.0 : 0.4,
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: r.w(14, tablet: 16, desktop: 20),
-              vertical: r.h(10, tablet: 11, desktop: 12),
-            ),
-            decoration: BoxDecoration(
-              color: outlined ? Colors.transparent : color,
-              borderRadius: BorderRadius.circular(
-                r.radius(10, tablet: 11, desktop: 12),
-              ),
-              border: outlined
-                  ? Border.all(color: color.withValues(alpha: 0.4))
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (outlined) ...[
-                  Icon(
-                    icon,
-                    size: r.icon(16, tablet: 18, desktop: 20),
-                    color: color,
-                  ),
-                  r.gapW(6),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: r.sp(14, tablet: 15, desktop: 16),
-                    fontWeight: FontWeight.w600,
-                    color: outlined ? color : Colors.white,
-                  ),
-                ),
-                if (!outlined) ...[
-                  r.gapW(6),
-                  Icon(
-                    icon,
-                    size: r.icon(16, tablet: 18, desktop: 20),
-                    color: Colors.white,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      AppButton(label: label, icon: icon, outlined: outlined, onPressed: onTap);
 }

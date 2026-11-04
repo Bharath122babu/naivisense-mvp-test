@@ -25,6 +25,60 @@ DioException failure({
 }
 
 void main() {
+  test(
+    'HTTP-date rate limit uses server time and malformed delays are ignored',
+    () {
+      final error = ErrorHandlerService.handle(
+        failure(
+          status: 429,
+          headers: {
+            'date': ['Wed, 04 Nov 2026 10:00:00 GMT'],
+            'retry-after': ['Wed, 04 Nov 2026 10:02:00 GMT'],
+          },
+        ),
+      );
+      expect(error.retryAfter, const Duration(minutes: 2));
+      for (final value in [
+        '-1',
+        'NaN',
+        '9999999999999999999999999',
+        'not a date',
+      ]) {
+        expect(
+          ErrorHandlerService.handle(
+            failure(
+              status: 429,
+              headers: {
+                'retry-after': [value],
+              },
+            ),
+          ).retryAfter,
+          isNull,
+        );
+      }
+    },
+  );
+  test('edit and disabled-service failures have actionable safe copy', () {
+    expect(
+      ErrorHandlerService.handle(failure(status: 428)).code,
+      'EDIT_VERSION_REQUIRED',
+    );
+    final ai = ErrorHandlerService.handle(
+      failure(
+        status: 503,
+        data: {
+          'error': {
+            'code': 'AI_NOT_CONFIGURED',
+            'message': 'SECRET provider configuration',
+            'retryable': false,
+          },
+        },
+      ),
+    );
+    expect(ai.message, contains('Continue manually'));
+    expect(ai.message, isNot(contains('SECRET')));
+    expect(ai.retryable, isFalse);
+  });
   test('keeps domain errors and safe support metadata', () {
     final error = ErrorHandlerService.handle(
       failure(

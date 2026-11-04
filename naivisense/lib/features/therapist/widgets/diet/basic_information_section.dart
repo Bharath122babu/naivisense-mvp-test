@@ -63,11 +63,12 @@ class BasicInformationSection extends StatelessWidget {
 
   Widget _mealType() {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
+      itemHeight: null,
       value: mealTypes.contains(meal.mealTime)
           ? meal.mealTime
           : mealTypes.first,
       decoration: _decoration('Meal Type'),
-      isExpanded: true,
       items: mealTypes
           .map(
             (value) => DropdownMenuItem<String>(
@@ -93,6 +94,7 @@ class BasicInformationSection extends StatelessWidget {
       readOnly: true,
       decoration: _decoration('Scheduled Time').copyWith(
         suffixIcon: IconButton(
+          tooltip: 'Choose time',
           splashRadius: 18,
           icon: Icon(
             Icons.schedule_rounded,
@@ -112,11 +114,12 @@ class BasicInformationSection extends StatelessWidget {
 
   Widget _frequency() {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
+      itemHeight: null,
       value: frequencies.contains(meal.frequency)
           ? meal.frequency
           : frequencies.first,
       decoration: _decoration('Frequency'),
-      isExpanded: true,
       items: frequencies
           .map(
             (value) => DropdownMenuItem<String>(

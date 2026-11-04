@@ -89,6 +89,13 @@ class TherapistStep1 extends StatelessWidget {
               autovalidateMode: AutovalidateMode.onUserInteraction,
               controller: phoneController,
               initialCountryCode: 'IN',
+              flagsButtonPadding: const EdgeInsets.only(left: 12, right: 8),
+              dropdownIconPosition: IconPosition.trailing,
+              dropdownTextStyle: const TextStyle(
+                fontSize: 16,
+                letterSpacing: 0,
+                color: AppColors.textPrimary,
+              ),
               initialValue: initialPhone,
               disableLengthCheck: false,
               keyboardType: TextInputType.phone,

@@ -71,7 +71,7 @@ class TherapistStatsSection extends StatelessWidget {
         title: 'Note${notesOwedCount == 1 ? '' : 's'} owed',
         value: notesOwedCount.toString(),
         icon: Icons.edit_note_outlined,
-        color: AppColors.warmYellow,
+        color: AppColors.warning,
       ),
       ParentStatCard(
         title: 'Log${pendingCount == 1 ? '' : 's'} to verify',
@@ -81,6 +81,16 @@ class TherapistStatsSection extends StatelessWidget {
       ),
     ];
 
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+      return Column(
+        children: [
+          for (var i = 0; i < cards.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            cards[i],
+          ],
+        ],
+      );
+    }
     if (r.isMobile) {
       // 2-column grid — a single 1x4 row leaves each card too narrow for
       // its icon + text (RenderFlex overflow), same reasoning as

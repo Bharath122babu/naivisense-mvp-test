@@ -5,7 +5,6 @@ import 'package:naivisense/data/models/alert.dart';
 import 'package:naivisense/features/center_head/widgets/active_plan_section.dart';
 import 'package:naivisense/features/center_head/widgets/alerts_section.dart';
 import 'package:naivisense/features/center_head/widgets/assessment_section.dart';
-import 'package:naivisense/features/center_head/widgets/child_hero_app_bar.dart';
 import 'package:naivisense/features/center_head/widgets/diet_plan_section.dart';
 import 'package:naivisense/features/center_head/widgets/next_session_card.dart';
 import 'package:naivisense/features/center_head/widgets/progress_charts_section.dart';
@@ -88,22 +87,38 @@ class AdminChildReportScreen extends ConsumerWidget {
     // unchanged from before this task; only how they're arranged differs.
     final nextSession = NextSessionCard(child: child, sessions: sessions);
     final quickStats = QuickStatsSection(sessions: sessions, alerts: alerts);
-    final staff = StaffSection(child: child, sessions: sessions, shortIdOrFallback: _shortIdOrFallback);
+    final staff = StaffSection(
+      child: child,
+      sessions: sessions,
+      shortIdOrFallback: _shortIdOrFallback,
+    );
     final scheduledSessions = ScheduledSessionsSection(child: child);
-    final assessmentSection = AssessmentSection(child: child, assessments: assessments);
+    final assessmentSection = AssessmentSection(
+      child: child,
+      assessments: assessments,
+    );
     final progressCharts = ProgressChartsSection(sessions: sessions);
     final activePlan = ActivePlanSection(plan: plan, child: child);
     final dietPlanSection = DietPlanSection(plan: dietPlan, child: child);
-    final sessionHistory = SessionHistorySection(child: child, sessions: sessions);
+    final sessionHistory = SessionHistorySection(
+      child: child,
+      sessions: sessions,
+    );
     final alertsSection = AlertsSection(alerts: alerts);
 
     return DefaultTabController(
       length: _tabs.length,
       child: Scaffold(
         floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => ChatbotScreen(initialChild:child,clinical:true))),
-          icon:const Icon(Icons.auto_awesome),label:const Text('Child AI chat')),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  ChatbotScreen(initialChild: child, clinical: true),
+            ),
+          ),
+          icon: const Icon(Icons.auto_awesome),
+          label: const Text('Child AI chat'),
+        ),
         backgroundColor: AppColors.background,
         // Tablet now shares desktop's persistent left rail + vertical tab
         // list instead of the top gradient header + top tab bar — only
@@ -176,42 +191,105 @@ class AdminChildReportScreen extends ConsumerWidget {
     // the inner body, so the gesture silently did nothing — which is
     // exactly "refresh is not there".
     Widget refreshableTab(Widget child) {
-      return RefreshIndicator(onRefresh: () async => _refreshAll(ref), child: _tabPadding(r, child));
+      return RefreshIndicator(
+        notificationPredicate: (notification) =>
+            notification.metrics.axis == Axis.vertical,
+        onRefresh: () async => _refreshAll(ref),
+        child: _tabPadding(r, child),
+      );
     }
 
-    return NestedScrollView(
-      headerSliverBuilder: (context, innerBoxIsScrolled) => [
-        ChildHeroAppBar(child: child, tabs: _mobileTabs),
-        if (!r.isMobile) SliverPersistentHeader(pinned: true, delegate: _PinnedTabBarDelegate(r: r)),
+    return Column(
+      children: [
+        Container(
+          key: const Key('heroGradientClip'),
+          decoration: const BoxDecoration(
+            gradient: AppColors.centerHeadGradient,
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      const BackButton(color: Colors.white),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              child.name,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 20,
+                              ),
+                            ),
+                            Text(
+                              '${child.ageYears} years · ${toTitleCase(child.severity)}',
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const TabBar(
+                  tabs: _mobileTabs,
+                  labelColor: Colors.white,
+                  unselectedLabelColor: Colors.white70,
+                  indicatorColor: Colors.white,
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: TabBarView(
+            children: [
+              refreshableTab(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    nextSession,
+                    r.gapH(24),
+                    quickStats,
+                    r.gapH(24),
+                    staff,
+                    r.gapH(24),
+                    scheduledSessions,
+                  ],
+                ),
+              ),
+              refreshableTab(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [assessments, r.gapH(24), progressCharts],
+                ),
+              ),
+              refreshableTab(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [activePlan, r.gapH(24), dietPlan],
+                ),
+              ),
+              refreshableTab(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [sessionHistory, r.gapH(24), alerts],
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
-      body: TabBarView(
-        children: [
-          refreshableTab(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [nextSession, r.gapH(24), quickStats, r.gapH(24), staff, r.gapH(24), scheduledSessions],
-            ),
-          ),
-          refreshableTab(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [assessments, r.gapH(24), progressCharts],
-            ),
-          ),
-          refreshableTab(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [activePlan, r.gapH(24), dietPlan],
-            ),
-          ),
-          refreshableTab(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [sessionHistory, r.gapH(24), alerts],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -317,7 +395,9 @@ class AdminChildReportScreen extends ConsumerWidget {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: r.isTablet ? double.infinity : r.maxWidth),
+          constraints: BoxConstraints(
+            maxWidth: r.isTablet ? double.infinity : r.maxWidth,
+          ),
           child: Align(alignment: Alignment.topLeft, child: child),
         ),
       ),
@@ -325,83 +405,6 @@ class AdminChildReportScreen extends ConsumerWidget {
   }
 }
 
-class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
-  final Responsive r;
-
-  const _PinnedTabBarDelegate({required this.r});
-
-  // A `Tab` with both an icon and a text label needs ~72px, not the
-  // 56px `kToolbarHeight` this used before — that mismatch was a real
-  // overflow bug (the tab content had nowhere to go but spill past this
-  // header's own bounds, reading as "options going outside the screen").
-  static const double _height = 72;
-
-  @override
-  double get minExtent => _height;
-  @override
-  double get maxExtent => _height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    // Tablet only — mobile's tab dock now lives inside `ChildHeroAppBar`
-    // itself (Seamless Band: one continuous gradient for identity + tabs,
-    // matching the real design reference), so this delegate is never
-    // reached at mobile widths any more (see `_buildCompactLayout`'s
-    // `if (!r.isMobile)` guard). At tablet, all 4 tabs comfortably fit, so
-    // a scrollable/left-packed bar just reads as unbalanced (tabs hugging
-    // one side of a much wider header) rather than a deliberate nav
-    // group — centered, equal-width, and capped to a sensible max width
-    // instead. Desktop never reaches this delegate at all (its own
-    // `_DesktopTabRail` is a vertical list instead), so nothing to change
-    // there.
-    final tabBar = TabBar(
-      tabs: _tabs,
-      isScrollable: false,
-      labelColor: AppColors.centerHeadGradient.colors.last,
-      unselectedLabelColor: AppColors.textSecondary,
-      indicatorColor: AppColors.centerHeadGradient.colors.last,
-    );
-
-    // A rounded-top "sheet" carrying the tabs, not a flat rectangular
-    // bar — this is what used to make the gradient hero above and the
-    // plain background below read as two unrelated sections glued
-    // together. Rounding this sheet's top corners to match the hero's
-    // own bottom rounding (`ChildHeroAppBar`, 24px) and adding a soft
-    // downward shadow (the same "floating card" language the hero's own
-    // `Material(elevation: 10)` card already uses) turns the seam into
-    // one deliberate flow: gradient → sheet → body. The corners this
-    // rounds away reveal `AppColors.background` — already the
-    // Scaffold's own body color, so no new color is introduced. Tablet
-    // only (mobile is handled above, desktop never reaches here).
-    return Container(
-      key: const Key('tabBarSheet'),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 10, offset: const Offset(0, 3)),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: tabBar,
-        ),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _PinnedTabBarDelegate oldDelegate) => oldDelegate.r.isTablet != r.isTablet;
-}
-
-/// Desktop-only persistent identity + tab rail — the same avatar/name/age/
-/// severity/diagnosis content `ChildHeroAppBar`'s floating card already
-/// shows (a collapsing hero doesn't suit a tall desktop viewport), plus
-/// the vertical tab list. No pinned bottom action here: Centre Head views
-/// and resolves alerts (inside the "History & Alerts" tab), it doesn't
-/// raise them the way Parent does.
 class _DesktopChildRail extends StatelessWidget {
   final ChildModel child;
   final AsyncValue<List<SessionModel>> sessions;
@@ -422,7 +425,8 @@ class _DesktopChildRail extends StatelessWidget {
     if (therapistId.isEmpty) return 'Not assigned';
     for (final t in child.therapists) {
       if (t.therapistId == therapistId) {
-        if (t.therapistName != null && t.therapistName!.isNotEmpty) return t.therapistName!;
+        if (t.therapistName != null && t.therapistName!.isNotEmpty)
+          return t.therapistName!;
         break;
       }
     }
@@ -438,8 +442,10 @@ class _DesktopChildRail extends StatelessWidget {
     // uses — the rail is the Session Snapshot "sticky summary" for
     // desktop, not a second source of truth.
     final totalSessions = sessions.valueOrNull?.length ?? 0;
-    final completedSessions = sessions.valueOrNull?.where((s) => s.status == 'completed').length ?? 0;
-    final openAlerts = alerts.valueOrNull?.where((a) => a.status == 'open').length ?? 0;
+    final completedSessions =
+        sessions.valueOrNull?.where((s) => s.status == 'completed').length ?? 0;
+    final openAlerts =
+        alerts.valueOrNull?.where((a) => a.status == 'open').length ?? 0;
     final next = nextUpcomingSession(sessions.valueOrNull);
 
     final (severityLabel, severityColor) = switch (child.severity) {
@@ -450,9 +456,7 @@ class _DesktopChildRail extends StatelessWidget {
     };
 
     return Container(
-      decoration: const BoxDecoration(
-        gradient: AppColors.centerHeadGradient,
-      ),
+      decoration: const BoxDecoration(gradient: AppColors.centerHeadGradient),
       padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
       // Scrollable on its own, independent of the content pane beside it —
       // now that tablet shares this rail too (narrower/shorter viewports
@@ -465,182 +469,237 @@ class _DesktopChildRail extends StatelessWidget {
       // would just error/collapse against a scrollable's unbounded height.
       child: SingleChildScrollView(
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Compact, fixed-footprint icon buttons — the default `BackButton`
-          // and `IconButton` 48x48 tap targets (96px together) don't fit
-          // the 25%-capped rail's content width at the narrowest supported
-          // tablet size (600px screen → ~84px of content here), which is
-          // exactly what caused this row to overflow. Shrinking the tap
-          // targets (not the rail's percentage budget) is the fix.
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Back',
-                onPressed: () => Navigator.maybePop(context),
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                iconSize: 20,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                visualDensity: VisualDensity.compact,
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Refresh',
-                icon: const Icon(Icons.refresh, color: Colors.white),
-                onPressed: onRefresh,
-                iconSize: 20,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-
-          r.gapH(16),
-
-          // Approved "Rich Rail" redesign: avatar sits beside the name/age
-          // now, not stacked above it — the "Admin View" badge is gone
-          // (it never earned its place, and removing it gives this row
-          // room), and this is the same avatar-beside-identity grouping
-          // the mobile header already settled on.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                radius: 27,
-                backgroundColor: Colors.white.withValues(alpha: .22),
-                child: Text(
-                  child.name.isNotEmpty ? child.name[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Compact, fixed-footprint icon buttons — the default `BackButton`
+            // and `IconButton` 48x48 tap targets (96px together) don't fit
+            // the 25%-capped rail's content width at the narrowest supported
+            // tablet size (600px screen → ~84px of content here), which is
+            // exactly what caused this row to overflow. Shrinking the tap
+            // targets (not the rail's percentage budget) is the fix.
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  iconSize: 20,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
                   ),
+                  visualDensity: VisualDensity.compact,
                 ),
-              ),
-              r.gapW(10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      toTitleCase(child.name),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh, color: Colors.white),
+                  onPressed: onRefresh,
+                  iconSize: 20,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+
+            r.gapH(16),
+
+            // Approved "Rich Rail" redesign: avatar sits beside the name/age
+            // now, not stacked above it — the "Admin View" badge is gone
+            // (it never earned its place, and removing it gives this row
+            // room), and this is the same avatar-beside-identity grouping
+            // the mobile header already settled on.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  radius: 27,
+                  backgroundColor: Colors.white.withValues(alpha: .22),
+                  child: Text(
+                    child.name.isNotEmpty ? child.name[0].toUpperCase() : '?',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${child.ageYears} years',
-                      style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          r.gapH(12),
-
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: severityColor.withValues(alpha: .22),
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: Text(
-                  severityLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
                   ),
                 ),
-              ),
-              ...child.diagnosis.map(
-                (d) => Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                  child: Text(d, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                ),
-              ),
-            ],
-          ),
-
-          r.gapH(20),
-
-          // Session Snapshot: the rail is desktop's "sticky summary" —
-          // same 3 of the 4 Overview numbers (Team is already visible via
-          // this screen's own tab rail below) plus Next Session, both
-          // already computed above from data this screen already fetches.
-          Row(
-            children: [
-              Expanded(child: _RailStat(value: '$totalSessions', label: 'Sessions')),
-              r.gapW(8),
-              Expanded(child: _RailStat(value: '$completedSessions', label: 'Done')),
-              r.gapW(8),
-              Expanded(child: _RailStat(value: '$openAlerts', label: 'Alerts')),
-            ],
-          ),
-
-          r.gapH(12),
-
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(10)),
-            child: next == null
-                ? Text(
-                    'No upcoming session scheduled',
-                    style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 11.5, fontStyle: FontStyle.italic),
-                  )
-                : Column(
+                r.gapW(10),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('NEXT SESSION', style: TextStyle(color: Colors.white.withValues(alpha: .75), fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: .4)),
-                      const SizedBox(height: 3),
-                      Text(next.typeLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                      Text(
+                        toTitleCase(child.name),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       const SizedBox(height: 2),
                       Text(
-                        '${AppDateUtils.formatDate(next.scheduledAt)} · ${AppDateUtils.formatTime(next.scheduledAt)}',
-                        style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 11),
-                      ),
-                      // Duration + mode — the rail's own Next Session card
-                      // previously left these out even though the fuller
-                      // Overview-tab version already showed them; same
-                      // real `SessionModel` fields either way.
-                      Text(
-                        '${next.durationMin} min · ${next.mode == 'online' ? 'Online' : 'Offline'}',
-                        style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 11),
-                      ),
-                      Text(
-                        _railTherapistName(next.therapistId),
-                        style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 11),
+                        '${child.ageYears} years',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .85),
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
-          ),
+                ),
+              ],
+            ),
 
-          r.gapH(16),
+            r.gapH(12),
 
-          const _DesktopTabRail(),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: severityColor.withValues(alpha: .22),
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: Text(
+                    severityLabel,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                ...child.diagnosis.map(
+                  (d) => Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Text(
+                      d,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
 
-          r.gapH(16),
-        ],
+            r.gapH(20),
+
+            // Session Snapshot: the rail is desktop's "sticky summary" —
+            // same 3 of the 4 Overview numbers (Team is already visible via
+            // this screen's own tab rail below) plus Next Session, both
+            // already computed above from data this screen already fetches.
+            Row(
+              children: [
+                Expanded(
+                  child: _RailStat(value: '$totalSessions', label: 'Sessions'),
+                ),
+                r.gapW(8),
+                Expanded(
+                  child: _RailStat(value: '$completedSessions', label: 'Done'),
+                ),
+                r.gapW(8),
+                Expanded(
+                  child: _RailStat(value: '$openAlerts', label: 'Alerts'),
+                ),
+              ],
+            ),
+
+            r.gapH(12),
+
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: next == null
+                  ? Text(
+                      'No upcoming session scheduled',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .85),
+                        fontSize: 11.5,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'NEXT SESSION',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: .75),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: .4,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          next.typeLabel,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${AppDateUtils.formatDate(next.scheduledAt)} · ${AppDateUtils.formatTime(next.scheduledAt)}',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: .85),
+                            fontSize: 11,
+                          ),
+                        ),
+                        // Duration + mode — the rail's own Next Session card
+                        // previously left these out even though the fuller
+                        // Overview-tab version already showed them; same
+                        // real `SessionModel` fields either way.
+                        Text(
+                          '${next.durationMin} min · ${next.mode == 'online' ? 'Online' : 'Offline'}',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: .85),
+                            fontSize: 11,
+                          ),
+                        ),
+                        Text(
+                          _railTherapistName(next.therapistId),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: .85),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+
+            r.gapH(16),
+
+            const _DesktopTabRail(),
+
+            r.gapH(16),
+          ],
         ),
       ),
     );
@@ -687,14 +746,29 @@ class _RailStat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+            ),
+          ),
           Text(
             label.toUpperCase(),
-            style: TextStyle(color: Colors.white.withValues(alpha: .8), fontSize: 6.5, fontWeight: FontWeight.w700, letterSpacing: .3),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .8),
+              fontSize: 6.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: .3,
+            ),
           ),
         ],
       ),
@@ -707,7 +781,11 @@ class _RailItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _RailItem({required this.tab, required this.selected, required this.onTap});
+  const _RailItem({
+    required this.tab,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -718,12 +796,17 @@ class _RailItem extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? Colors.white.withValues(alpha: .18) : Colors.transparent,
+          color: selected
+              ? Colors.white.withValues(alpha: .18)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           children: [
-            IconTheme(data: const IconThemeData(color: Colors.white, size: 18), child: tab.icon!),
+            IconTheme(
+              data: const IconThemeData(color: Colors.white, size: 18),
+              child: tab.icon!,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(

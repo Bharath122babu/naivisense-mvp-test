@@ -168,7 +168,9 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
           ChildDetailAppBar(child: widget.child),
           SliverPersistentHeader(
             pinned: true,
-            delegate: _PinnedTabBarDelegate(),
+            delegate: _PinnedTabBarDelegate(
+              MediaQuery.textScalerOf(context).scale(1),
+            ),
           ),
         ],
         body: TabBarView(
@@ -332,10 +334,13 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
 }
 
 class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
+  final double textScale;
+  _PinnedTabBarDelegate(this.textScale);
+  double get tabHeight => 72 + (textScale - 1).clamp(0, 3) * 24;
   @override
-  double get minExtent => kToolbarHeight;
+  double get minExtent => tabHeight;
   @override
-  double get maxExtent => kToolbarHeight;
+  double get maxExtent => tabHeight;
 
   @override
   Widget build(
@@ -346,7 +351,11 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
     return ColoredBox(
       color: AppColors.surface,
       child: TabBar(
-        tabs: _tabs,
+        isScrollable: textScale > 1.3,
+        tabs: [
+          for (final tab in _tabs)
+            Tab(text: tab.text, icon: tab.icon, height: tabHeight),
+        ],
         labelColor: AppColors.parentGradient.colors.last,
         unselectedLabelColor: AppColors.textSecondary,
         indicatorColor: AppColors.parentGradient.colors.last,
@@ -356,7 +365,8 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant SliverPersistentHeaderDelegate oldDelegate) =>
-      false;
+      oldDelegate is! _PinnedTabBarDelegate ||
+      oldDelegate.textScale != textScale;
 }
 
 class _RaiseAlertBar extends StatelessWidget {

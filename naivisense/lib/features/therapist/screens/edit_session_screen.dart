@@ -195,6 +195,8 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
     );
 
     final payload = {
+      if (widget.session.editVersion != null)
+        'expected_edit_version': widget.session.editVersion,
       'child_id': _childId,
       'type': _type,
       'mode': _mode,
@@ -393,6 +395,7 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
             backgroundColor: AppColors.surface,
             elevation: 0,
             leading: IconButton(
+              tooltip: 'Close',
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context, true),
             ),

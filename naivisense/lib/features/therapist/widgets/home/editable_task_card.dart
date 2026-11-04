@@ -94,6 +94,7 @@ class _EditableTaskCardState extends State<EditableTaskCard> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Remove task',
                   onPressed: widget.onDelete,
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                 ),
@@ -146,6 +147,8 @@ class _EditableTaskCardState extends State<EditableTaskCard> {
             const SizedBox(height: 12),
 
             DropdownButtonFormField<String>(
+              isExpanded: true,
+              itemHeight: null,
               initialValue: timeOfDayOptions.contains(widget.task.timeOfDay)
                   ? widget.task.timeOfDay
                   : 'morning',
@@ -153,7 +156,6 @@ class _EditableTaskCardState extends State<EditableTaskCard> {
                 labelText: 'Time of Day',
                 border: OutlineInputBorder(),
               ),
-              isExpanded: true,
               items: timeOfDayOptions
                   .map(
                     (value) => DropdownMenuItem<String>(
@@ -214,6 +216,8 @@ class _EditableTaskCardState extends State<EditableTaskCard> {
             const SizedBox(height: 12),
 
             DropdownButtonFormField<String>(
+              isExpanded: true,
+              itemHeight: null,
               initialValue: frequencyOptions.contains(widget.task.frequency)
                   ? widget.task.frequency
                   : 'daily',
@@ -221,7 +225,6 @@ class _EditableTaskCardState extends State<EditableTaskCard> {
                 labelText: 'Frequency',
                 border: OutlineInputBorder(),
               ),
-              isExpanded: true,
               items: frequencyOptions
                   .map(
                     (value) => DropdownMenuItem<String>(

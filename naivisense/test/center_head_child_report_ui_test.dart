@@ -385,7 +385,7 @@ void main() {
         final fetchesBeforePull = sessionFetches;
 
         await tester.fling(
-          find.byType(RefreshIndicator),
+          find.byType(SingleChildScrollView).last,
           const Offset(0, 300),
           1000,
           warnIfMissed: false,

@@ -5,6 +5,11 @@ receipts belong in Git commits, pull requests and GitHub Actions artifacts.
 Defaults come from `backend/app/config.py`; the required database revision comes
 from `backend/app/schema_version.py`. Historical reports are not startup instructions.
 
+All ongoing backend decisions, implementation work, necessary refactors and
+acceptance tracking belong in [BACKEND_PLAN.md](BACKEND_PLAN.md). Its access and
+API/care workflow sections accompany the database, AI, caching and production
+sections. Field dictionaries and route inventories are supporting references.
+
 ## Project structure
 
 | Location | Responsibility |
@@ -28,9 +33,30 @@ native JSON asset catalogs and font licences are required files. They are not ol
 probe reports. SDKs, caches, private state and generated builds stay outside Git.
 A packaged full-stack ZIP includes a freshly built web frontend.
 
+Shared UI styles live in `core/theme`, with the bundled Inter font used through
+`NaiviIntro`; interface text does not require a font download. Action colors and
+control borders have contrast checks. Buttons retain their labels while loading,
+forms respect system text scaling once, and compact/large-text layouts scroll.
+Screen regression checks cover every public screen plus child tabs at 320/390/768/1280
+widths, including 200% text. Progress charts have expandable measurement lists;
+missing scores stay unrecorded, and lines connect measured points without smoothing.
+Keep controls at least 48 logical pixels where space permits; avoid fixed-height
+cards or navigation buttons that clip translated or enlarged labels. Regression
+coverage includes small screens, keyboard insets and 200% text.
+
+The payments screen displays the backend's summary fields and keeps paise precision.
+Recording a refund requires confirmation and explicitly describes a manual ledger
+update; it does not initiate a bank/payment-provider transfer.
+
+
 ## Development and configuration
 
 Tested toolchains: Python **3.13**, Flutter **3.47.5**, Java **17** for Android.
+For a smaller phone-test APK, use `tools/build_test_apk.ps1 -ServerUrl https://your-host -Optimized -Arm64`.
+For same-network testing only, supply an HTTP private IPv4 origin with `-Optimized -LanTest -Arm64`.
+This uses the existing test key and permits HTTP only to that explicit private host;
+normal production builds still require HTTPS and production signing. The computer
+must remain running, and the phone must be able to reach it on the same network.
 CI covers PostgreSQL 16/17/18 with pgvector and Redis 7. From the project root:
 
 ```sh
@@ -72,9 +98,13 @@ existing ciphertext cannot survive an arbitrary key change.
 
 ## Accounts, sessions and authorization
 
-Public signup requests a centre-head account. The centre remains pending until
-platform approval and issuance of its centre code. Parents/staff are invited by
-their centre, or apply using its code and wait for approval. A centre code routes
+Public centre signup is disabled. After commercial onboarding, a platform
+administrator uses **Centres → Add centre** (`POST /users/center-heads`) to create
+an active centre and its unique centre ID. The head receives a private, seven-day
+invitation to choose a password; creating a centre never replaces the operator’s
+session. The API requires platform-admin authentication in every environment.
+Existing pending centres can still be reviewed through the approval queue.
+Parents/staff are invited by their centre, or apply using its code and wait for approval. A centre code routes
 a request; it is not a password or automatic access grant. Recipients choose
 their own password. Children are care records linked to parents and clinicians,
 not independent public-signup identities.
@@ -87,7 +117,8 @@ Logout/account switches must clear previous-family client and socket state.
 
 Bootstrap privately with `tools/create_local_admin.py` for local preview or
 `backend/scripts/create_platform_admin.py` for a configured backend; use password
-prompts. Sessions support controlled booking/completion, private notes and published
+prompts. Local demo seeding also requires a signed-in administrator token in
+`NAIVISENSE_OPERATOR_TOKEN`; it cannot create a centre anonymously. Sessions support controlled booking/completion, private notes and published
 parent guidance. Feedback requires the eligible parent and session lifecycle.
 Clinical edits use revision checks and encrypted/audited history. Payment entries
 are manual records, not proof of external settlement.
@@ -274,6 +305,9 @@ specific repaired job. Email is at least once; Calendar inserts use deterministi
 
 ## Deployment status and remaining acceptance
 
+See [BACKEND_HARDENING.md](BACKEND_HARDENING.md) for the current backend fixes,
+revision `0011_plan_retirement`, recurring scheduling switch and API rollout notes.
+
 The source includes PostgreSQL/Redis configuration and automated Docker recovery.
 The public MVP uses managed PostgreSQL/private media but a sleeping application
 sandbox, which may be behind this source's schema. Final durable host/origin,
@@ -283,7 +317,7 @@ Passing source CI is not evidence of live deployment.
 Record acceptance on the release/issue tracker rather than adding dated files:
 
 - Final-host migrations, Redis/TLS/pub-sub, media persistence and measured load/outage behavior.
-- Received recovery email/one-use reset; real Calendar consent and no-attendee event create/update/delete.
+- Received recovery email/one-use reset; real Calendar consent, authorized attendee invitations and event create/update/delete.
 - Off-host retrieval/restore, acknowledged outage/recovery alerts and final-host rollback.
 - Rotation of exposed test/provider credentials and final OAuth/signing configuration, preserving existing ciphertext keys.
 - Physical APK install/update, centre approval/invitations, family isolation, sessions/feedback, uploads/playback, speech review, account switching/resume, token refresh, Wi-Fi interruptions, permissions and font/keyboard layout.

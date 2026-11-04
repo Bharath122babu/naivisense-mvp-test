@@ -81,6 +81,30 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   Future<void> _updateStatus(String id, String status) async {
     if (!_updatingIds.add(id)) return;
     try {
+      if (status == 'refunded') {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: const Text('Record a refund?'),
+            content: const Text(
+              'This marks the manual record as refunded. '
+              'It does not transfer money. Confirm only after the refund has been completed.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Record refund'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
       await ref.read(paymentsRepositoryProvider).updateStatus(id, status);
       if (!mounted) return;
       ref.invalidate(paymentsListProvider);
@@ -217,9 +241,9 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       loading: () => const SizedBox.shrink(),
       error: (_, _) => const SizedBox.shrink(),
       data: (s) {
-        final total = s['total_payments'] ?? 0;
-        final pending = s['pending_payments'] ?? 0;
-        final collected = ((s['total_collected_paise'] as int? ?? 0) / 100);
+        final total = s['count'] ?? 0;
+        final pending = ((s['total_pending_paise'] as int? ?? 0) / 100);
+        final collected = ((s['total_paid_paise'] as int? ?? 0) / 100);
 
         return Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -247,10 +271,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '$pending ',
+                    text: '₹${pending.toStringAsFixed(2)} ',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFC99A1E),
+                      color: AppColors.warning,
                     ),
                   ),
                   const TextSpan(text: 'pending'),
@@ -265,10 +289,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '₹${collected.toStringAsFixed(0)} ',
+                    text: '₹${collected.toStringAsFixed(2)} ',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF2AAD7E),
+                      color: AppColors.mintGreen,
                     ),
                   ),
                   const TextSpan(text: 'collected'),

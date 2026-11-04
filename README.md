@@ -1,19 +1,91 @@
 # NaiviSense
 
-Centre-managed care coordination: a FastAPI backend and Flutter frontend.
+NaiviSense connects centre heads, therapists, specialists and parents around a child’s care. The project includes a Flutter app for Android, iOS and responsive web, plus a FastAPI backend.
 
-| Folder | Purpose |
+## Centre-head navigation
+
+- **Home** — centre overview, enrollment actions, recent sessions and searchable people directories.
+- **AI Workspace** — choose a child for clinical AI chat, manage reviewed references and check AI availability.
+- **More** — session feedback and follow-ups, notifications, calendar, payments, verification, profile and settings.
+
+AI requests use the selected child’s authorized server-side context. Provider configuration, consent and access checks still apply; an unavailable AI service does not prevent manual care work.
+
+## Run locally
+
+Use Python 3.12 or 3.13 and Flutter 3.47.5 on your PATH. From the repository root:
+
+```sh
+python tools/run_local.py --host 127.0.0.1
+```
+
+The launcher creates its Python environment, builds Flutter web and serves the app and API together at **http://127.0.0.1:8000**. Use `--api-only` for backend development, or `--no-build` after an existing web build. Stop it with Ctrl+C.
+
+### Optional synthetic demo on a fresh checkout
+
+Before the first launch, create the demo database using the committed synthetic fixture:
+
+```sh
+python -m venv .venv-local
+# Windows
+.venv-local\Scripts\python -m pip install -r backend/requirements.lock
+.venv-local\Scripts\python tools/seed_synthetic_demo.py
+# macOS / Linux: use .venv-local/bin/python for the same two commands.
+```
+
+Then run the local launcher. The seed command refuses to overwrite an existing database. It creates 17 accounts and 10 children with synthetic care history. An existing populated checkout can use its current data directly.
+
+## Synthetic test accounts
+
+Enter the **10-digit number** below; the sign-in screen supplies `+91`. All listed accounts use **`12345678abcd`**. These credentials are for the synthetic local demo only; a production deployment creates its own accounts.
+
+| Role | Login number | Name |
+| --- | --- | --- |
+| Platform admin | 9000000001 | Admin |
+| Centre head | 9000000002 | Drishya Sen |
+| Lead therapist | 9000000003 | Meera Kulkarni |
+| Therapist | 9000000004 | Rahul Menon |
+| Therapist | 9000000005 | Kavya Iyer |
+| Therapist | 9000000006 | Nikhil Bhat |
+| Dietician | 9000000007 | Rhea Narayan |
+| Clinical psychologist | 9000000008 | Sahana Rao |
+| Parent | 9000000009 | Naveen Nandan |
+| Parent | 9000000010 | Leela Dev |
+| Parent | 9000000011 | Rohit Shetty |
+| Parent | 9000000012 | Pooja Prakash |
+| Parent | 9000000013 | Neha Arora |
+| Parent | 9000000014 | Vikram Varma |
+| Parent | 9000000015 | Rina Bose |
+| Parent | 9000000016 | Manoj Pillai |
+| Parent | 9000000017 | Asha Malik |
+
+## Project structure
+
+| Path | Purpose |
 | --- | --- |
-| `backend/` | API, business services, migrations, tests and sample data |
-| `naivisense/` | Flutter frontend: app code, tests, assets and platform projects |
-| `docs/PROJECT_GUIDE.md` | The single maintained guide: setup, architecture, AI, configuration, deployment and operations |
-| `tools/` | Active development, build, CI and recovery utilities |
-| `deploy/` | Hosting adapters, configuration templates and service definitions |
-| `.github/` | Test, delivery and managed-backup workflows |
+| `backend/` | API, services, migrations, tests and synthetic fixtures |
+| `naivisense/` | Flutter source, tests, app assets and platform projects |
+| `tools/` | Local setup, builds, recovery and developer utilities |
+| `deploy/` | Deployment configuration templates and adapters |
+| `.github/workflows/` | CI, delivery and backup workflows |
+| `docs/PROJECT_GUIDE.md` | Architecture, API integration, configuration and deployment instructions |
 
-Start locally with `python tools/run_local.py`; use `--api-only` for backend development.
-Python 3.13 and Flutter 3.47.5 are the tested toolchain versions.
+## Development checks
 
-Read [the project guide](docs/PROJECT_GUIDE.md) for commands and deployment requirements.
-Build output, credentials, databases and historical reports are not source code.
-Git and GitHub Actions retain change history and verification evidence.
+```sh
+# From naivisense/
+flutter pub get --enforce-lockfile
+flutter analyze --no-fatal-infos
+flutter test --no-pub
+
+# From the root, in the Python environment
+python -m pytest backend/tests -q
+python tools/build_web.py
+```
+
+Backend tests use disposable data. PostgreSQL and Redis integration checks require their isolated test services; see the [project guide](docs/PROJECT_GUIDE.md).
+
+## Configuration and delivery
+
+Copy the appropriate `.env.example` template and configure your own database, private storage, authentication secrets and optional AI providers. DeepSeek, Gemini and Xiaomi MiMo adapters are available; keys stay on the server. iOS signing/builds require macOS and Xcode.
+
+Git contains source, tests, migrations, configuration examples and required app assets. Local databases, credentials, screenshots, logs, generated reports and build output stay outside the branch. CI retains build and test artifacts. See the [project guide](docs/PROJECT_GUIDE.md) for deployment and rollback procedures.

@@ -63,6 +63,16 @@ class ParentStatsSection extends StatelessWidget {
       ),
     ];
 
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+      return Column(
+        children: [
+          for (var i = 0; i < cards.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            cards[i],
+          ],
+        ],
+      );
+    }
     if (r.isMobile) {
       // 2-column grid — a single 1x4 row left each card too narrow for its
       // icon + text to fit (the RenderFlex overflow). A plain 2x2

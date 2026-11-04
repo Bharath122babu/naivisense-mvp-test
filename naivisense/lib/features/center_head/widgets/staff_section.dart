@@ -101,7 +101,7 @@ class _StaffSectionState extends State<StaffSection> {
                     avatarText: name.isNotEmpty ? name[0].toUpperCase() : '?',
                     avatarColor: AppColors.mintGreen,
                     name: toTitleCase(name),
-                    role: t.therapyType,
+                    role: t.therapyLabel,
                     details: [
                       if (schedule != null)
                         MapEntry(

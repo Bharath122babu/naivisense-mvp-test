@@ -50,6 +50,8 @@ class ChildDropdown extends StatelessWidget {
 
       data: (list) {
         return DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           key: ValueKey(
             '$selectedChildId:${list.map((child) => child.id).join(",")}',
           ),
@@ -62,7 +64,6 @@ class ChildDropdown extends StatelessWidget {
           // there was enough slack to fit anyway, but a real overflow at
           // narrower widths (e.g. inside a half-width card on tablet/
           // desktop, or a longer child name + age).
-          isExpanded: true,
 
           decoration: InputDecoration(
             prefixIcon: Icon(

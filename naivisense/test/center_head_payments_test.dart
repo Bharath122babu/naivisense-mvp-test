@@ -95,9 +95,9 @@ class _FakePaymentsRepository implements PaymentsRepository {
 
   @override
   Future<Map<String, dynamic>> getSummary() async => {
-    'total_payments': 5,
-    'pending_payments': 2,
-    'total_collected_paise': 300000,
+    'count': 5,
+    'total_pending_paise': 20000,
+    'total_paid_paise': 300000,
   };
 
   @override
@@ -420,6 +420,44 @@ void main() {
       expect(repo.statusUpdates, contains(('pay-pending', 'failed')));
     });
 
+    testWidgets('summary uses actual API fields and retains paise', (
+      tester,
+    ) async {
+      final repo = _FakePaymentsRepository(payments: mixedPayments);
+      await _pumpAt(
+        tester,
+        1280,
+        const PaymentsScreen(),
+        overrides: _providerOverrides(repo),
+      );
+      expect(
+        find.textContaining('₹3000.00', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('₹200.00', findRichText: true),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('cancelling refund leaves the record unchanged', (
+      tester,
+    ) async {
+      final repo = _FakePaymentsRepository(payments: mixedPayments);
+      await _pumpAt(
+        tester,
+        390,
+        const PaymentsScreen(),
+        overrides: _providerOverrides(repo),
+      );
+      await tester.tap(find.text('Refund'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repo.statusUpdates, isEmpty);
+    });
+
     testWidgets('Tapping Refund calls updateStatus with "refunded"', (
       tester,
     ) async {
@@ -433,7 +471,13 @@ void main() {
 
       await tester.tap(find.text('Refund'));
       await tester.pumpAndSettle();
-
+      expect(repo.statusUpdates, isEmpty);
+      expect(
+        find.textContaining('It does not transfer money.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Record refund'));
+      await tester.pumpAndSettle();
       expect(repo.statusUpdates, contains(('pay-paid', 'refunded')));
     });
 

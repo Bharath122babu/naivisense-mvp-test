@@ -62,7 +62,9 @@ class QuickStatsSection extends StatelessWidget {
             children: [
               Expanded(
                 child: _Stat(
-                  value: '$total',
+                  value: sessions.valueOrNull == null
+                      ? (sessions.isLoading ? '…' : 'Unavailable')
+                      : '$total',
                   label: 'Sessions',
                   color: AppColors.textPrimary,
                   r: r,
@@ -71,7 +73,9 @@ class QuickStatsSection extends StatelessWidget {
               _divider(r),
               Expanded(
                 child: _Stat(
-                  value: '$completed',
+                  value: sessions.valueOrNull == null
+                      ? (sessions.isLoading ? '…' : 'Unavailable')
+                      : '$completed',
                   label: 'Completed',
                   color: AppColors.mintGreen,
                   r: r,
@@ -80,7 +84,9 @@ class QuickStatsSection extends StatelessWidget {
               _divider(r),
               Expanded(
                 child: _Stat(
-                  value: '$openAlerts',
+                  value: alerts.valueOrNull == null
+                      ? (alerts.isLoading ? '…' : 'Unavailable')
+                      : '$openAlerts',
                   label: 'Alerts',
                   color: openAlerts > 0
                       ? AppColors.softCoral

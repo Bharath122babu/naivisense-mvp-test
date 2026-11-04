@@ -39,6 +39,7 @@ final parentsProvider = FutureProvider.autoDispose<List<UserModel>>(
 );
 
 class EnrollmentState {
+  final String? recurrenceWarning;
   final bool loading;
   final String? error;
   // Structured payload from AppException.details (e.g. an availability
@@ -47,6 +48,7 @@ class EnrollmentState {
   final Map<String, dynamic>? errorDetails;
   final bool success;
   const EnrollmentState({
+    this.recurrenceWarning,
     this.loading = false,
     this.error,
     this.errorDetails,
@@ -57,7 +59,9 @@ class EnrollmentState {
     String? error,
     Map<String, dynamic>? errorDetails,
     bool? success,
+    String? recurrenceWarning,
   }) => EnrollmentState(
+    recurrenceWarning: recurrenceWarning,
     loading: loading ?? this.loading,
     error: error,
     errorDetails: errorDetails,
@@ -73,8 +77,14 @@ class EnrollmentNotifier extends Notifier<EnrollmentState> {
     if (state.loading) return false;
     state = state.copyWith(loading: true, error: null);
     try {
-      await ref.read(childrenRepositoryProvider).createChild(payload);
-      state = state.copyWith(loading: false, success: true);
+      final saved = await ref
+          .read(childrenRepositoryProvider)
+          .createChild(payload);
+      state = state.copyWith(
+        loading: false,
+        success: true,
+        recurrenceWarning: saved.recurrence?.warning,
+      );
       ref.invalidate(centerChildrenProvider);
       return true;
     } catch (e) {
@@ -97,8 +107,14 @@ class EnrollmentNotifier extends Notifier<EnrollmentState> {
     if (state.loading) return false;
     state = state.copyWith(loading: true, error: null);
     try {
-      await ref.read(childrenRepositoryProvider).updateChild(id, payload);
-      state = state.copyWith(loading: false, success: true);
+      final saved = await ref
+          .read(childrenRepositoryProvider)
+          .updateChild(id, payload);
+      state = state.copyWith(
+        loading: false,
+        success: true,
+        recurrenceWarning: saved.recurrence?.warning,
+      );
       ref.invalidate(centerChildrenProvider);
       return true;
     } catch (e) {

@@ -12,7 +12,20 @@ import 'storage_service.dart';
 import 'socket_service.dart';
 import 'cloud_demo_service.dart';
 
-final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
+class RevokedSession {
+  final String? userId;
+  const RevokedSession(this.userId);
+}
+
+final revokedSessionProvider = StateProvider<RevokedSession?>((ref) => null);
+final apiServiceProvider = Provider<ApiService>(
+  (ref) => ApiService(
+    onSessionRevoked: (userId) =>
+        ref.read(revokedSessionProvider.notifier).state = RevokedSession(
+          userId,
+        ),
+  ),
+);
 
 class ApiService {
   late final Dio _dio;
@@ -41,7 +54,11 @@ class ApiService {
     }
   }
 
-  ApiService({Dio? client, Dio? refreshClient}) {
+  ApiService({
+    Dio? client,
+    Dio? refreshClient,
+    void Function(String?)? onSessionRevoked,
+  }) {
     _dio =
         client ??
         Dio(
@@ -66,6 +83,7 @@ class ApiService {
                 headers: kIsWeb ? {'X-Naivisense-Client': 'web'} : {},
               ),
             ),
+        onSessionRevoked,
       ),
     );
   }
@@ -89,7 +107,8 @@ class ApiService {
     );
     try {
       final result = await pending;
-      if (user != await _readAccount(path) || accountGeneration != _accountGeneration) {
+      if (user != await _readAccount(path) ||
+          accountGeneration != _accountGeneration) {
         throw const AppException(
           'The signed-in account changed. Open this screen again.',
           code: 'ACCOUNT_CHANGED',
@@ -194,6 +213,7 @@ class ApiService {
         '/home-plans',
         '/diet-plans',
         '/assessments',
+        '/users/center-heads',
         '/users/parents',
         '/users/therapists',
         '/users/staff',
@@ -324,7 +344,6 @@ const _noAuthPaths = [
   '/auth/join-status',
   '/auth/accept-invite',
   '/auth/login',
-  '/auth/register',
   '/auth/refresh',
   '/auth/forgot-password',
   '/auth/reset-password',
@@ -341,7 +360,8 @@ class _RefreshResult {
 class _AuthInterceptor extends Interceptor {
   final Dio _client;
   final Dio _refreshClient;
-  _AuthInterceptor(this._client, this._refreshClient);
+  final void Function(String?)? _onSessionRevoked;
+  _AuthInterceptor(this._client, this._refreshClient, this._onSessionRevoked);
 
   // Rotating tokens are single-use: concurrent failures share one result,
   // including its error. A later refresh cannot overwrite another's failure.
@@ -363,11 +383,19 @@ class _AuthInterceptor extends Interceptor {
     try {
       await CloudDemoService.instance.ensureReady();
       if (options.path.endsWith('/auth/login') ||
-          options.path.endsWith('/auth/register') ||
-          options.path.endsWith('/auth/logout')) {
+          options.path.endsWith('/auth/logout') ||
+          options.path.endsWith('/auth/logout-all')) {
         await _refreshFuture;
       }
       if (kIsWeb) options.headers['X-Naivisense-Client'] = 'web';
+      if (await StorageService.instance.isLogoutPending() &&
+          !options.path.endsWith('/auth/logout') &&
+          !options.path.endsWith('/auth/logout-all')) {
+        throw const AppException(
+          'Account screens are locked. Retry sign-out to continue.',
+          code: 'SIGN_OUT_PENDING',
+        );
+      }
       if (!_public(options)) {
         if (options.extra[_retried] != true) {
           options.extra[_user] = await StorageService.instance.getUserId();
@@ -442,6 +470,12 @@ class _AuthInterceptor extends Interceptor {
       return;
     }
     try {
+      if (await StorageService.instance.isLogoutPending() &&
+          !options.path.endsWith('/auth/logout') &&
+          !options.path.endsWith('/auth/logout-all')) {
+        handler.next(err);
+        return;
+      }
       final sessionUserId = options.extra[_user];
       if (await StorageService.instance.getUserId() != sessionUserId) {
         handler.next(err);
@@ -524,6 +558,7 @@ class _AuthInterceptor extends Interceptor {
         if (await StorageService.instance.getRefreshToken() == refresh &&
             await StorageService.instance.getUserId() == sessionUserId) {
           await StorageService.instance.clearAll();
+          _onSessionRevoked?.call(sessionUserId);
         }
         return const _RefreshResult(false);
       }
@@ -553,10 +588,13 @@ class _AuthInterceptor extends Interceptor {
       await StorageService.instance.saveTokens(
         access: kIsWeb ? 'cookie-session' : access as String,
         refresh: kIsWeb ? 'cookie-session' : nextRefresh as String,
+        forRevocation: true,
       );
       _generation++;
       final token = await StorageService.instance.getAccessToken();
-      if (token != null) SocketService.instance.refreshCredentials(token);
+      if (token != null && !await StorageService.instance.isLogoutPending()) {
+        SocketService.instance.refreshCredentials(token);
+      }
       return const _RefreshResult(true);
     } catch (error) {
       return _RefreshResult(false, error);

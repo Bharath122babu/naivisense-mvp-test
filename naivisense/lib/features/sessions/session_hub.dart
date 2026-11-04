@@ -326,6 +326,8 @@ class _SessionHubState extends ConsumerState<SessionHub> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: users.any((u) => u['_id'] == owner)
                       ? owner
                       : null,

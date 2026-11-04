@@ -5,8 +5,34 @@ void validateReleaseEndpoints({
   required bool web,
   required String api,
   required String socket,
+  String localTestHost = '',
 }) {
   if (!release || web) return;
+  if (localTestHost.isNotEmpty) {
+    final parts = localTestHost.split('.').map(int.tryParse).toList();
+    final privateHost =
+        parts.length == 4 &&
+        parts.every((p) => p != null && p >= 0 && p <= 255) &&
+        (parts[0] == 10 ||
+            (parts[0] == 172 && parts[1]! >= 16 && parts[1]! <= 31) ||
+            (parts[0] == 192 && parts[1] == 168));
+    if (!privateHost)
+      throw StateError('LAN testing requires a private IPv4 address.');
+    for (final value in [api, socket]) {
+      final uri = Uri.tryParse(value);
+      if (uri == null ||
+          uri.scheme != 'http' ||
+          uri.host != localTestHost ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasQuery ||
+          uri.hasFragment) {
+        throw StateError(
+          'LAN test endpoints must use the configured private host.',
+        );
+      }
+    }
+    return;
+  }
   for (final value in [api, socket]) {
     final uri = Uri.tryParse(value);
     if (uri == null ||
@@ -72,6 +98,7 @@ class AppConstants {
     web: kIsWeb,
     api: _configuredApiBaseUrl,
     socket: _configuredSocketUrl,
+    localTestHost: const String.fromEnvironment('NAIVISENSE_TEST_HTTP_HOST'),
   );
   static const Duration receiveTimeout = Duration(seconds: 30);
 

@@ -102,7 +102,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         _voiceEnabled = status['speech_input_enabled'] == true;
         setState(
           () => _providerNote = status['configured'] == true
-              ? 'Gemini · Child records refreshed for each reply'
+              ? 'AI availability is checked for each request'
               : 'AI is not configured on the server yet.',
         );
       } catch (_) {
@@ -122,9 +122,18 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     }
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool force = false}) {
+    final shouldFollow =
+        force ||
+        !_scrollCtrl.hasClients ||
+        _scrollCtrl.position.extentAfter <= 96;
+    if (!shouldFollow) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollCtrl.hasClients) {
+      if (mounted && _scrollCtrl.hasClients) {
+        if (MediaQuery.disableAnimationsOf(context)) {
+          _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
+          return;
+        }
         _scrollCtrl.animateTo(
           _scrollCtrl.position.maxScrollExtent,
           duration: const Duration(milliseconds: 300),
@@ -218,7 +227,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         error.code == 'AI_NOT_CONFIGURED'
             ? 'AI is not configured on the server yet.'
             : error.code == 'AI_UPSTREAM_ERROR'
-            ? 'Gemini could not answer. Your message is kept; please retry.'
+            ? 'AI could not answer. Your message is kept; please retry.'
             : error.message,
       );
     }
@@ -392,7 +401,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
             else if (_error != null || _needsName)
               Expanded(
                 child: Center(
-                  child: Padding(
+                  child: SingleChildScrollView(
                     padding: const EdgeInsets.all(24),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 420),
@@ -520,7 +529,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     final padding = isMobile ? 32.0 : 48.0;
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.all(padding),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
@@ -574,7 +583,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
   Widget _buildInput({required bool isMobile}) {
     final voice = ref.watch(voiceInputProvider);
     _voice = voice;
-    final sendButtonSize = isMobile ? 44.0 : 48.0;
+    const sendButtonSize = 48.0;
     final iconSize = isMobile ? 20.0 : 22.0;
 
     return Container(

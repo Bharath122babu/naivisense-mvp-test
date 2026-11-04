@@ -12,12 +12,12 @@ import 'package:naivisense/core/theme/app_colors.dart';
 /// `moderateAmber` isn't a shared AppColors token (the app has no "orange"
 /// tier today) so it lives here, scoped to Parent UI, rather than touching
 /// the app-wide AppColors used by every other role's screens.
-const moderateAmber = Color(0xFFE07C3A);
+const moderateAmber = Color(0xFFA65723);
 
 Color scoreBandColor(int? score) {
   if (score == null) return AppColors.textSecondary;
   if (score >= 8) return AppColors.mintGreen;
-  if (score >= 6) return AppColors.warmYellow;
+  if (score >= 6) return AppColors.warning;
   if (score >= 4) return moderateAmber;
   return AppColors.softCoral;
 }

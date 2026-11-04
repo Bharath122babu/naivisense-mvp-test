@@ -4,6 +4,7 @@ import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'core/routing/app_router.dart';
 import 'features/auth/providers/auth_provider.dart';
+import 'features/auth/screens/session_recovery_screen.dart';
 import 'data/services/console_diagnostics.dart';
 import 'core/widgets/startup_intro.dart';
 import 'data/services/cloud_demo_service.dart';
@@ -73,7 +74,16 @@ class NaiviSenseApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       builder: (context, child) => StartupIntroGate(
         ready: startupReady,
-        child: child ?? const SizedBox.shrink(),
+        child:
+            session.isLoading ||
+                session.hasError ||
+                {
+                  AuthStatus.unknown,
+                  AuthStatus.unavailable,
+                  AuthStatus.signOutPending,
+                }.contains(session.valueOrNull?.status)
+            ? const SessionRecoveryScreen()
+            : child ?? const SizedBox.shrink(),
       ),
     );
   }

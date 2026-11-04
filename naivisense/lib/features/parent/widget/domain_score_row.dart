@@ -22,7 +22,7 @@ import 'package:naivisense/features/assessments/data/assessment_domains.dart';
 /// happens to be mint elsewhere).
 Color pctSeverityColor(double pct) {
   if (pct >= 70) return AppColors.mintGreen;
-  if (pct >= 40) return AppColors.warmYellow;
+  if (pct >= 40) return AppColors.warning;
   return AppColors.softCoral;
 }
 
@@ -46,7 +46,7 @@ AssessmentDomain? domainMeta(String key) {
 Color riskColor(String risk) => switch (risk) {
   'green' => AppColors.mintGreen,
   'red' => AppColors.softCoral,
-  _ => AppColors.warmYellow,
+  _ => AppColors.warning,
 };
 
 String riskLabel(String risk) => switch (risk) {
@@ -113,47 +113,36 @@ class DomainScoreRow extends StatelessWidget {
               if (showIcon) ...[
                 Icon(
                   meta?.icon ?? Icons.circle_outlined,
-                  size: r.icon(15),
+                  size: 20,
                   color: color,
                 ),
-                r.gapW(8),
+                const SizedBox(width: 8),
               ],
               Expanded(
                 child: Text(
                   meta?.title ?? domainKey,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: r.sp(13, tablet: 13.5, desktop: 14),
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              r.gapW(8),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: r.w(8),
-                  vertical: r.h(3),
-                ),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.14),
-                  borderRadius: r.borderRadius(8),
-                ),
-                child: Text(
-                  score == null
-                      ? 'Not assessed'
-                      : '${score!.round()}% · ${pctSeverityLabel(score!)}',
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w700,
-                    fontSize: r.sp(11, tablet: 11.5, desktop: 12),
-                  ),
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
             ],
           ),
-
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              score == null
+                  ? 'Not assessed'
+                  : '${score!.round()}% · ${pctSeverityLabel(score!)}',
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
           r.gapH(8),
 
           ClipRRect(

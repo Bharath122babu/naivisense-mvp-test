@@ -13,11 +13,13 @@ import '../../../core/utils/responsive.dart';
 /// it rather than in `data/models/`.
 class TherapistSlotDraft {
   final int day;
+  final String mode;
   final TimeOfDay fromTime;
   final TimeOfDay toTime;
 
   const TherapistSlotDraft({
     required this.day,
+    this.mode = 'offline',
     required this.fromTime,
     required this.toTime,
   });
@@ -29,6 +31,7 @@ class TherapistSlotDraft {
   }) {
     return TherapistSlotDraft(
       day: day ?? this.day,
+      mode: mode,
       fromTime: fromTime ?? this.fromTime,
       toTime: toTime ?? this.toTime,
     );
