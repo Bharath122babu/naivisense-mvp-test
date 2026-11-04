@@ -241,10 +241,12 @@ def import_sdg(db,data,*,as_of=None,password_factory=None):
     from .synthetic_workflows import fill_synthetic_workflows
     workflows=fill_synthetic_workflows(db,head.id,as_of=as_of)
     audit_sdg(db,expected_children=len(children))
+    from .sdg_refinement import refine_sdg
+    refinement=refine_sdg(db,head.id,as_of=as_of)
     counts={cls.__tablename__:db.query(cls).count() for cls in (models.User,models.Child,models.Assessment,models.Session,
         models.Attendance,models.HomePlan,models.DietPlan,models.HomeTaskLog,models.MealLog,models.Verification,models.Goal,models.Payment,
         models.SessionFeedback,models.SessionChangeRequest,models.Review,models.DietRequest,models.Notification)}
-    return {'manifest':manifest,'counts':counts,'workflows':workflows,'centre_code':profile.centre_code,'credentials':credentials,'children':roster}
+    return {'manifest':manifest,'counts':counts,'workflows':workflows,'refinement':refinement,'centre_code':profile.centre_code,'credentials':credentials,'children':roster}
 
 
 def _verification(db,log,kind,reviewer,as_of,rng):

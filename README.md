@@ -22,7 +22,7 @@ python tools/run_local.py --host 127.0.0.1
 
 The launcher creates its Python environment, builds Flutter web and serves the app and API together at **http://127.0.0.1:8000**. Use `--api-only` for backend development, or `--no-build` after an existing web build. Stop it with Ctrl+C.
 
-### Optional synthetic demo on a fresh checkout
+### Fictional care cohort on a fresh checkout
 
 Before the first launch, create the demo database using the committed synthetic fixture:
 
@@ -40,13 +40,13 @@ The demo includes session ratings and replies, pending and decided change reques
 
 For an older local SDG database with missing workflow examples, preview the counts with `python tools/fill_synthetic_workflows.py`. Stop the local app, then run the same command with `--apply` and restart it. This tool requires a marked synthetic database under `.local`, creates a SQLite backup, preserves accounts and booked sessions, and avoids duplicating its examples when repeated.
 
-## Synthetic test accounts
+## Synthetic account sign-in
 
 Enter the **10-digit number** below; the sign-in screen supplies `+91`. All listed accounts use **`12345678abcd`**. These credentials are for the synthetic local demo only; a production deployment creates its own accounts.
 
 | Role | Login number | Name |
 | --- | --- | --- |
-| Platform admin | 9000000001 | Admin |
+| Platform admin | 9000000001 | Arjun Rao |
 | Centre head | 9000000002 | Drishya Sen |
 | Lead therapist | 9000000003 | Meera Kulkarni |
 | Therapist | 9000000004 | Rahul Menon |
@@ -91,6 +91,10 @@ python tools/build_web.py
 Backend tests use disposable data. PostgreSQL and Redis integration checks require their isolated test services; see the [project guide](docs/PROJECT_GUIDE.md).
 
 ## Configuration and delivery
+
+For the local launcher, put `AI_GENERATION_PROVIDER=gemini`, `GEMINI_MODEL=gemini-flash-latest` and your `GEMINI_API_KEY` in `.local/ai.env`. The file is ignored by Git; the launcher reads only those three settings. Restart the launcher after changing it. Provider availability and successful generation are separate checks; a timeout remains an error, not a generated answer.
+
+To refine an existing marked synthetic cohort to the current data contracts, stop the app and run `python tools/fill_synthetic_workflows.py --refine --apply`, then restart it. This retains account IDs, login numbers, passwords, child/family links, assessment results and booked times. It replaces repetitive generated care text, repairs attendance relationships, creates shorter replacement home plans and prunes redundant generated logs. Manual completion submissions are retained. A backup is made first and cross-record checks must pass before commit. Run `python tools/fill_synthetic_workflows.py --verify` for a read-only check. A schema fingerprint makes later model drift fail verification instead of silently accepting an outdated seed.
 
 Copy the appropriate `.env.example` template and configure your own database, private storage, authentication secrets and optional AI providers. DeepSeek, Gemini and Xiaomi MiMo adapters are available; keys stay on the server. iOS signing/builds require macOS and Xcode.
 

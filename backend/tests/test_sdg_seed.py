@@ -35,6 +35,26 @@ def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(
             assert report['counts']['session_feedback']==80
             assert report['counts']['reviews']==30
             assert report['counts']['diet_requests']==10
+            from app.services.sdg_quality import verify_sdg_quality
+            from app.services.sdg_refinement import refine_sdg
+            centre=db.query(models.User).filter_by(role='center_head').one().id
+            assert verify_sdg_quality(db,centre,as_of=as_of)['passed']
+            manifest=db.query(models.SystemSetting).filter_by(center_id=centre,key='sdg_manifest').one()
+            original_manifest=manifest.value
+            manifest.value={**manifest.value,'model_shape_sha256':'stale-schema'}
+            db.flush()
+            with pytest.raises(ValueError,match='current_schema_shape'):
+                verify_sdg_quality(db,centre,as_of=as_of)
+            manifest.value=original_manifest;db.flush()
+            assert refine_sdg(db,centre,as_of=as_of)['already_refined']
+            assert db.query(models.SessionNoteDraft).count()>0
+            for plan in db.query(models.HomePlan).filter_by(is_active=True):
+                assert len(plan.tasks)==3
+                assert sum(t['duration_min'] for t in plan.tasks if t['frequency']=='daily')<=15
+            for child in db.query(models.Child):
+                assert child.birth_date is not None and child.intake_schema_versions['functional_baseline']==1
+            for feedback in db.query(models.SessionFeedback):
+                assert not feedback.comment.startswith('Synthetic demo:')
             assert {r.status for r in db.query(models.SessionChangeRequest)}=={'pending','accepted','declined'}
             for feedback in db.query(models.SessionFeedback):
                 linked=db.get(models.Session,feedback.session_id)
@@ -88,7 +108,7 @@ def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(
                     notes=[s.notes for s in db.query(models.Session).filter_by(child_id=child.id,status='completed')]
                     assert len(notes)>=2 and all(n['synthetic_generated'] for n in notes)
                     for n in notes:
-                        assert all(0<=n[key]<=10 for key in ('attention_score','communication_score','motor_score','behavior_score'))
+                        assert all(n[key] is None or 0<=n[key]<=10 for key in ('attention_score','communication_score','motor_score','behavior_score'))
                     context=chat_child_context(db,parent,child)
                     assert context['care_records']['scope']=='parent'
                     assert 'assessments' not in context['care_records'] and 'sessions' not in context['care_records']

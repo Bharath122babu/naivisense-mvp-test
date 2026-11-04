@@ -28,6 +28,33 @@ VENV = ROOT / ".venv-local"
 STAMP = VENV / ".requirements.sha256"
 
 
+def load_local_ai_env(env, path=None):
+    """Read only the local Gemini settings; never log or expand secret values."""
+    import re
+    path = path or LOCAL / 'ai.env'
+    if not path.is_file():
+        return
+    allowed = {'GEMINI_API_KEY', 'GEMINI_MODEL', 'AI_GENERATION_PROVIDER'}
+    values = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if '=' not in line:
+            raise ValueError('Local AI configuration requires KEY=value entries')
+        key, value = line.split('=', 1)
+        key = key.strip(); value = value.strip().strip('\"\'')
+        if key not in allowed:
+            raise ValueError('Unsupported setting in local AI configuration')
+        if value:
+            values[key] = value
+    if values.get('AI_GENERATION_PROVIDER', 'gemini') != 'gemini':
+        raise ValueError('The local AI file currently supports Gemini only')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', values.get('GEMINI_MODEL', 'gemini-flash-latest')):
+        raise ValueError('Local Gemini model must be a model identifier')
+    env.update(values)
+
+
 def _venv_python() -> Path:
     return VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
@@ -176,6 +203,7 @@ def main() -> int:
         }
     )
 
+    load_local_ai_env(env)
     backend_cmd = [
         sys.executable,
         "-m",

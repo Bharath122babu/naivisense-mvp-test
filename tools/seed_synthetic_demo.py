@@ -53,7 +53,7 @@ def main():
         with SessionLocal() as db:
             report = import_sdg(db, data, password_factory=lambda: '12345678abcd')
             admin = db.query(models.User).filter_by(role='platform_admin').one()
-            admin.name, admin.phone = 'Admin', phone(1)
+            admin.name, admin.phone = 'Arjun Rao', phone(1)
             db.commit()
         print(json.dumps({'synthetic': True, 'database': str(target), 'accounts': 17,
                           'children': report['counts']['children'] if 'children' in report['counts'] else 10}))
