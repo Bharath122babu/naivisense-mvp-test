@@ -238,10 +238,13 @@ def import_sdg(db,data,*,as_of=None,password_factory=None):
         'active_plan_extension':'Latest home and supplied diet plans remain active for 14 days after import for testing.'}
     db.add(models.SystemSetting(center_id=head.id,key='sdg_manifest',value=manifest,updated_by=head.id))
     db.flush()
+    from .synthetic_workflows import fill_synthetic_workflows
+    workflows=fill_synthetic_workflows(db,head.id,as_of=as_of)
     audit_sdg(db,expected_children=len(children))
     counts={cls.__tablename__:db.query(cls).count() for cls in (models.User,models.Child,models.Assessment,models.Session,
-        models.Attendance,models.HomePlan,models.DietPlan,models.HomeTaskLog,models.MealLog,models.Verification,models.Goal,models.Payment)}
-    return {'manifest':manifest,'counts':counts,'centre_code':profile.centre_code,'credentials':credentials,'children':roster}
+        models.Attendance,models.HomePlan,models.DietPlan,models.HomeTaskLog,models.MealLog,models.Verification,models.Goal,models.Payment,
+        models.SessionFeedback,models.SessionChangeRequest,models.Review,models.DietRequest,models.Notification)}
+    return {'manifest':manifest,'counts':counts,'workflows':workflows,'centre_code':profile.centre_code,'credentials':credentials,'children':roster}
 
 
 def _verification(db,log,kind,reviewer,as_of,rng):

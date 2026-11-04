@@ -36,6 +36,10 @@ python -m venv .venv-local
 
 Then run the local launcher. The seed command refuses to overwrite an existing database. It creates 17 accounts and 10 children with synthetic care history. An existing populated checkout can use its current data directly.
 
+The demo includes session ratings and replies, pending and decided change requests, open and resolved follow-ups, published and draft progress reviews, and nutrition requests. All examples are fictional and linked to the existing children, parents and clinicians. Some completed sessions remain unreviewed so parents can try submitting feedback.
+
+For an older local SDG database with missing workflow examples, preview the counts with `python tools/fill_synthetic_workflows.py`. Stop the local app, then run the same command with `--apply` and restart it. This tool requires a marked synthetic database under `.local`, creates a SQLite backup, preserves accounts and booked sessions, and avoids duplicating its examples when repeated.
+
 ## Synthetic test accounts
 
 Enter the **10-digit number** below; the sign-in screen supplies `+91`. All listed accounts use **`12345678abcd`**. These credentials are for the synthetic local demo only; a production deployment creates its own accounts.

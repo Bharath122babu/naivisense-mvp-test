@@ -10,6 +10,7 @@ from app import models
 from app.services.sdg_seed import import_sdg,validate_seed,stable_id
 from app.routers.assessments import compute
 from app.services.ai_context import chat_child_context
+from app.services.synthetic_workflows import fill_synthetic_workflows, workflow_counts
 
 
 def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(tmp_path,monkeypatch):
@@ -31,6 +32,51 @@ def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(
             db.commit()
             assert report['counts']['children']==10 and report['counts']['users']==17
             assert report['counts']['assessments']==30 and report['counts']['diet_plans']==6
+            assert report['counts']['session_feedback']==80
+            assert report['counts']['reviews']==30
+            assert report['counts']['diet_requests']==10
+            assert {r.status for r in db.query(models.SessionChangeRequest)}=={'pending','accepted','declined'}
+            for feedback in db.query(models.SessionFeedback):
+                linked=db.get(models.Session,feedback.session_id)
+                child=db.get(models.Child,feedback.child_id)
+                assert linked.status=='completed' and 1<=feedback.rating<=5
+                assert feedback.parent_id==child.parent_id and linked.child_id==child.id
+                assert feedback.therapist_id==linked.therapist_id and linked.center_id==feedback.center_id
+                assert feedback.created_at>=linked.end_at
+            for child in db.query(models.Child):
+                completed=db.query(models.Session).filter_by(child_id=child.id,status='completed').count()
+                reviewed=db.query(models.SessionFeedback).filter_by(child_id=child.id).count()
+                assert completed-reviewed>=2
+            for review in db.query(models.Review):
+                assert review.period_start<review.period_end<=review.created_at
+            # Replaying enrichment preserves edits, manual follow-ups and base data.
+            feedback=db.query(models.SessionFeedback).first()
+            feedback.reply='Manual reply retained'
+            follow=db.query(models.Session).filter_by(follow_up_status='open').first()
+            follow.follow_up_resolution='Manual follow-up retained'
+            db.commit()
+            counts=workflow_counts(db,follow.center_id)
+            protected=[(s.id,s.scheduled_at,s.end_at,s.status,s.notes) for s in db.query(models.Session).order_by(models.Session.id)]
+            replay=fill_synthetic_workflows(db,follow.center_id,as_of=as_of)
+            db.commit()
+            assert not replay['created'] and replay['after']==counts
+            assert feedback.reply=='Manual reply retained' and follow.follow_up_resolution=='Manual follow-up retained'
+            assert protected==[(s.id,s.scheduled_at,s.end_at,s.status,s.notes) for s in db.query(models.Session).order_by(models.Session.id)]
+            # Guard rejects a mixed real/synthetic cohort before adding anything.
+            child=db.query(models.Child).first()
+            original_consent=child.consent_record
+            child.consent_record={'synthetic_data':False}
+            db.flush()
+            with pytest.raises(ValueError,match='marked synthetic'):
+                fill_synthetic_workflows(db,follow.center_id,as_of=as_of)
+            assert workflow_counts(db,follow.center_id)==counts
+            child.consent_record=original_consent
+            db.flush()
+            from app.services import synthetic_workflows
+            from types import SimpleNamespace
+            monkeypatch.setattr(synthetic_workflows,'get_settings',lambda:SimpleNamespace(production_like=True))
+            with pytest.raises(ValueError,match='production/staging'):
+                fill_synthetic_workflows(db,follow.center_id,as_of=as_of)
             for family in data['families']:
                 for source in family['children']:
                     child=db.get(models.Child,stable_id(source['ref']))

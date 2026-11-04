@@ -50,6 +50,18 @@ def test_feedback_requires_completion(client,family):
     sid=session(family,'cancelled')
     assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=family['P'],json={'rating':3}).status_code==409
 
+def test_linked_workflow_times_keep_the_session_timezone(client,family):
+    completed=session(family)
+    future=session(family,'scheduled',True)
+    assert client.post(f'/api/v1/sessions/{completed}/feedback',headers=family['P'],json={'rating':4}).status_code==200
+    assert client.post(f'/api/v1/sessions/{future}/change-requests',headers=family['P'],json={'kind':'cancel','reason':'Schedule conflict'}).status_code==200
+    for path,sid in [('/session-feedback',completed),('/session-change-requests',future)]:
+        response=client.get('/api/v1'+path,headers=family['H'])
+        assert response.status_code==200
+        row=next(r for r in response.json() if r['session_id']==sid)
+        canonical=client.get('/api/v1/sessions/'+sid,headers=family['H']).json()['scheduled_at']
+        assert row['scheduled_at']==canonical and row['scheduled_at'].endswith('+00:00')
+
 def test_encrypted_drafts_are_actor_scoped_and_do_not_complete_session(client,family):
     sid=session(family,'scheduled');path=f'/api/v1/sessions/{sid}/note-draft'
     r=client.put(path,headers=family['T'],json={'notes':'PRIVATE-DRAFT','attention_score':None});assert r.status_code==200,r.text

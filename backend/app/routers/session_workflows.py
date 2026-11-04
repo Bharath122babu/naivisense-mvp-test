@@ -12,7 +12,7 @@ from ..db import get_db
 from ..security import require_roles,get_current_user,encrypt_secret,decrypt_secret
 from ..tenancy import get_child,child_scope,center_id_for,ensure_same_center_user
 from ..pagination import Page
-from ..serializers import model_dict,session_dict
+from ..serializers import model_dict,session_dict,iso
 from ..operations import OperationRoute,commit_result
 from ..errors import AppError
 from ..services.center_time import aware
@@ -77,7 +77,7 @@ def _linked_dict(row,user):
     db=object_session(row)
     if db:
         child=db.get(models.Child,row.child_id);session=db.get(models.Session,row.session_id)
-        result['child_name']=child.name if child else None;result['scheduled_at']=session.scheduled_at.isoformat() if session else None
+        result['child_name']=child.name if child else None;result['scheduled_at']=iso(session.scheduled_at) if session else None
     return result
 
 def _feedback_dict(row,user):
