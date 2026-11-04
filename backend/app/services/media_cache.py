@@ -153,6 +153,8 @@ def writing(target, size):
 class CachedMediaResponse(FileResponse):
     def __init__(self, category, key):
         from .storage import media_path
+        from .media_scan import require_clean
+        require_clean(category,key)
         self.category = category
         self.key = key
         super().__init__(media_path(category, key))

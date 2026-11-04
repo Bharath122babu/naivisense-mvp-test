@@ -15,7 +15,7 @@ from ..tenancy import get_child, center_id_for, ensure_same_center_user, child_s
 from ..serializers import ai_draft_dict, model_dict
 from ..errors import AppError
 from ..validation import req_str
-from ..services.gemini import GeminiClient
+from ..services.ai_provider import GenerationClient as GeminiClient
 from ..services.ai_limits import ai_budget
 from ..services.provider_boundary import ProviderGuard, release_read
 from ..services.ai_draft_validation import validate as validate_draft, instruction as draft_instruction
@@ -23,6 +23,7 @@ from ..services.rag import ingest, retrieve
 from ..config import get_settings
 from ..services.ai_context import ai_child_context, chat_child_context, resolve_chat_child
 from ..operations import OperationRoute,commit_result
+from ..services import ai_trace
 
 rag_router=APIRouter(prefix="/rag",tags=["rag"],dependencies=[Depends(ai_budget)])
 ai_router=APIRouter(prefix="/ai",tags=["ai"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
@@ -36,27 +37,44 @@ def rag_add(data:KnowledgeWrite=Body(...),user=Depends(require_roles("center_hea
 @rag_router.get("")
 def rag_list(user=Depends(require_roles("center_head","therapist","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     cid=center_id_for(user);rows=page.rows(db.query(models.KnowledgeDocument).filter((models.KnowledgeDocument.center_id==cid)|(models.KnowledgeDocument.center_id.is_(None))).order_by(models.KnowledgeDocument.created_at.desc()));return [model_dict(x) for x in rows]
+
+
+class KnowledgePublication(BaseModel):
+    model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
+    status:Literal['published','withdrawn']
+    reason:str=Field(min_length=5,max_length=1000)
+
+
+@rag_router.put('/{document_id}/publication')
+def knowledge_publication(document_id:str,data:KnowledgePublication,user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope='function')):
+    row=db.query(models.KnowledgeDocument).filter_by(id=document_id,center_id=user.id).with_for_update().first()
+    if not row:raise AppError(404,'NOT_FOUND','Reference document not found')
+    if data.status=='published' and not (row.metadata_json or {}).get('generation'):
+        raise AppError(409,'REINDEX_REQUIRED','Reindex legacy references with the current embedding model before publishing')
+    row.metadata_json={**(row.metadata_json or {}),'approval_status':data.status}
+    db.add(models.AuditEvent(actor_id=user.id,center_id=user.id,action='knowledge.'+data.status,target_id=row.id,details={'reason':data.reason}))
+    db.commit();return {'document_id':row.id,'status':data.status}
 @rag_router.get("/chunks")
 def rag_chunks(category:str|None=None,limit:int=5,q:str|None=None,user=Depends(require_roles("center_head","therapist","lead_therapist","dietician")),db:Session=Depends(get_db,scope="function")):
     guard=ProviderGuard.capture(db,user)
-    query=q or category or "therapy knowledge"; chunks=retrieve(db,center_id=center_id_for(user),query=query,top_k=max(1,min(limit,20)));
+    query=q or category or "therapy knowledge"; chunks=retrieve(db,center_id=center_id_for(user),query=query,top_k=max(1,min(limit,20)),category=category);
     guard.revalidate(db)
-    if category:chunks=[x for x in chunks if (x.get("metadata") or {}).get("category") in {category,"general"}]
     return {"chunks":chunks}
 
 def _child_prompt(db,user,child_id,task):
     c=get_child(db,user,child_id)
     context=ai_child_context(db,user,c,'diet' if 'nutrition' in task else 'therapy')
-    knowledge=retrieve(db,center_id=c.center_id,query=task,top_k=5)
+    category='diet_guideline' if 'nutrition' in task else 'home_activity' if 'home' in task else 'behavior_strategy' if 'reinforcement' in task else 'therapy_protocol'
+    knowledge=retrieve(db,center_id=c.center_id,query=task,top_k=5,category=category)
     return c,context,knowledge
 
 def _generate_draft(db,user,child_id,kind,task,system,instruction):
     instruction+=draft_instruction(kind)
     guard=ProviderGuard.capture(db,user,get_child(db,user,child_id))
-    c,context,knowledge=_child_prompt(db,user,child_id,task); release_read(db); started=time.perf_counter(); client=GeminiClient(); result=client.generate_json(system,f"Child context: {json.dumps(context,default=str)}\nRetrieved center knowledge: {json.dumps(knowledge)}\n{instruction}")
+    c,context,knowledge=_child_prompt(db,user,child_id,task); started=time.perf_counter(); client=GeminiClient(); result=ai_trace.generate(db,user,c,client,system,f"Child context: {json.dumps(context,default=str)}\nRetrieved center knowledge: {json.dumps(knowledge)}\n{instruction}",kind,knowledge=knowledge)
     user,c=guard.revalidate(db)
     result=validate_draft(kind,result)
-    latency=int((time.perf_counter()-started)*1000); d=models.AiDraft(center_id=c.center_id,child_id=c.id,generated_by=user.id,type=kind,status="pending",content=json.dumps(result,ensure_ascii=False),structured_content=result,model_used=client.model,prompt_hash=hashlib.sha256((system+instruction).encode()).hexdigest());db.add(d);db.flush();db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,endpoint=f"/ai/{kind}",model=client.model,input_tokens=int(client.usage.get("promptTokenCount",0)),output_tokens=int(client.usage.get("candidatesTokenCount",0)),latency_ms=latency,redacted_request={"child_id":c.id,"task":task},response_summary="Structured draft generated; clinical content omitted from telemetry"));commit_result(db,ai_draft_dict(d));return d
+    latency=int((time.perf_counter()-started)*1000); d=models.AiDraft(center_id=c.center_id,child_id=c.id,generated_by=user.id,type=kind,status="pending",content=json.dumps(result,ensure_ascii=False),structured_content=result,model_used=client.model,prompt_hash=hashlib.sha256((system+instruction).encode()).hexdigest());db.add(d);db.flush();run_id=ai_trace.accept(db,result,d);db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,endpoint=f"/ai/{kind}",model=client.model,input_tokens=int(client.usage.get("promptTokenCount",0)),output_tokens=int(client.usage.get("candidatesTokenCount",0)),latency_ms=latency,redacted_request={"child_id":c.id,"task":task,"generation_run_id":run_id},response_summary="Structured draft generated; clinical content omitted from telemetry"));commit_result(db,ai_draft_dict(d));return d
 
 @ai_router.post("/plan")
 def legacy_plan(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
@@ -76,9 +94,10 @@ def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","
     c,ctx,k=_child_prompt(db,user,data.get("child_id"),"therapy progress insights")
     release_read(db)
     started=time.perf_counter();client=GeminiClient()
-    result=client.generate_json("You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\n"+draft_instruction("insights"))
+    result=ai_trace.generate(db,user,c,client,"You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\n"+draft_instruction("insights"),'insights',knowledge=k)
     user,c=guard.revalidate(db)
     result=validate_draft("insights",result)
+    ai_trace.accept(db,result)
     db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,
         endpoint="/ai/insights",model=client.model,
         input_tokens=int(client.usage.get("promptTokenCount",0)),
@@ -174,7 +193,9 @@ CHAT_ROLES=('parent','center_head','therapist','lead_therapist','dietician','cli
 @ai_router.get('/status')
 def ai_status(user=Depends(require_roles(*CHAT_ROLES))):
     settings=get_settings()
-    return {'configured':bool(settings.gemini_api_key),'provider':'Gemini','model':settings.gemini_model,
+    from ..services.ai_provider import configuration
+    selected=configuration(settings)
+    return {**selected,'clinical_tasks_enabled':settings.ai_clinical_tasks_enabled or not settings.production_like,
             'tts_enabled':False,'speech_input_enabled':True,'speech_input':{'provider':'device_speech_service','audio_upload_supported':False,'transcript_review_required':True,'max_characters':10000},'limits':{'user_per_minute':settings.ai_user_per_minute,'centre_per_minute':settings.ai_centre_per_minute,'centre_per_day':settings.ai_centre_per_day,'provider_concurrency':settings.ai_provider_concurrency}}
 
 
@@ -221,10 +242,12 @@ def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='te
     payload={'selected_child_name':child.name,'child_context':context,'knowledge':knowledge,'recent_conversation':history,'message':message}
     release_read(db)
     client=GeminiClient();started=time.perf_counter()
-    reply=client.generate_text(system,json.dumps(payload,ensure_ascii=False,default=str),temperature=0.2)
+    reply=ai_trace.generate(db,actor,child,client,system,json.dumps(payload,ensure_ascii=False,default=str),
+        'parent_chat' if parent else 'clinical_chat',knowledge=knowledge,text=True,temperature=0.2)
     if not isinstance(reply,str) or not reply.strip():raise AppError(502,'AI_EMPTY_RESPONSE','AI returned no answer',retryable=True)
     actor,child=guard.revalidate(db)
     if caregiver_guard:caregiver_guard.revalidate(db)
+    ai_trace.accept(db,reply)
     db.add(models.AiCall(center_id=child.center_id,called_by=actor.id,child_id=child.id,
         endpoint='/chatbot/messages' if parent else '/ai/chat',model=client.model,
         input_tokens=int(client.usage.get('promptTokenCount',0)),output_tokens=int(client.usage.get('candidatesTokenCount',0)),
@@ -234,9 +257,9 @@ def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='te
         for key,rows in context['care_records'].items() if isinstance(rows,list) for row in rows if isinstance(row,dict) and 'source' in row]
     sources.extend({'label':k['source'],'title':'Caregiver guidance' if parent else 'Centre guidance'} for k in knowledge)
     known={source['label'] for source in sources}
-    unknown=set(re.findall(r'\[([HDPGASK]\d+)\]',reply))-known
+    unknown=set(re.findall(r'\[([HDPGASKCRVT]\d+)\]',reply))-known
     if unknown:
-        reply=re.sub(r'\[([HDPGASK]\d+)\]',lambda m:m.group(0) if m.group(1) in known else '',reply)
+        reply=re.sub(r'\[([HDPGASKCRVT]\d+)\]',lambda m:m.group(0) if m.group(1) in known else '',reply)
         notice='Some AI reference labels could not be verified. Ask the clinical team to review the answer.'
     return reply,{'child_id':child.id,'child_name':child.name,'model':client.model,'context_sources':sources,'notice':notice}
 

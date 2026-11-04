@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import secrets
+import hashlib
 from pathlib import Path
 from fastapi import UploadFile
 from ..config import get_settings
 from ..errors import AppError
 
 settings=get_settings()
-SAFE_VIDEO={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov"}
-SAFE_DOC={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png"}
+SAFE_VIDEO={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov","video/x-msvideo":".avi"}
+SAFE_DOC={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png","image/webp":".webp"}
 
 
 def _signature_matches(content_type: str, head: bytes) -> bool:
@@ -22,6 +23,10 @@ def _signature_matches(content_type: str, head: bytes) -> bool:
         return head.startswith(b"\xff\xd8\xff")
     if content_type == "image/png":
         return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if content_type == "image/webp":
+        return len(head)>=16 and head[:4]==b'RIFF' and head[8:12]==b'WEBP' and head[12:16] in {b'VP8 ',b'VP8L',b'VP8X'}
+    if content_type == "video/x-msvideo":
+        return len(head)>=12 and head[:4]==b'RIFF' and head[8:12]==b'AVI '
     return False
 
 
@@ -51,7 +56,7 @@ def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], ma
         enqueue(cleanup_db,'file_orphan',{'path':str(path.resolve()),'url':f'/api/v1/media/{category}/{key}'},cleanup_key)
         cleanup_db.query(models.Job).filter_by(dedupe_key=cleanup_key).update({'available_at':datetime.now(timezone.utc)+timedelta(hours=1)})
         cleanup_db.commit()
-    size=0
+    size=0;checksum=hashlib.sha256()
     head=b""
     try:
         from .media_cache import writing
@@ -65,12 +70,20 @@ def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], ma
                     if size>limit:
                         raise AppError(413,"FILE_TOO_LARGE",f"File exceeds {limit} bytes")
                     out.write(chunk)
+                    checksum.update(chunk)
                 touch()
             if size==0 or not _signature_matches(file.content_type or "",head):
                 raise AppError(415,"INVALID_FILE_SIGNATURE","Uploaded file content does not match its declared type")
+            from .media_scan import scan
+            scan_state=scan(path)
             from . import blob_storage
             if blob_storage.enabled():
                 blob_storage.upload(path, category, file.content_type)
+        with SessionLocal() as asset_db:
+            asset_db.add(models.MediaAsset(url=f'/api/v1/media/{category}/{key}',
+                storage_backend=settings.media_storage_backend,content_type=file.content_type,
+                size_bytes=size,sha256=checksum.hexdigest(),state='unlinked',scan_state=scan_state))
+            asset_db.commit()
     except Exception:
         path.unlink(missing_ok=True)
         raise
@@ -135,3 +148,9 @@ def delete_media_file(path:Path):
     from .media_cache import _lock
     with _lock(root,str(path.resolve())):
         path.unlink(missing_ok=True)
+    from ..db import SessionLocal
+    from .. import models
+    from datetime import datetime,timezone
+    with SessionLocal() as db:
+        asset=db.query(models.MediaAsset).filter_by(url=f'/api/v1/media/{category}/{key}').first()
+        if asset:asset.state='deleted';asset.deleted_at=datetime.now(timezone.utc);db.commit()

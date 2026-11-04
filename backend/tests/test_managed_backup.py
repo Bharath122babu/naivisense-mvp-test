@@ -67,3 +67,23 @@ def test_restore_keeps_all_data_and_constraints_when_schema_already_exists(recov
     assert selected==toc.split('\n',1)[1]
     with pytest.raises(ValueError,match='Unexpected'):
         recovery.restore_list(toc+toc.split('\n',1)[0]+'\n')
+
+
+@pytest.mark.parametrize('category,extension', [('videos','avi'),('photos','webp'),('documents','webp'),('evidence','webp')])
+def test_recovery_covers_every_newly_accepted_format(recovery,category,extension):
+    name=category+'/'+'a'*32+'.'+extension;content=b'recovered format'
+    expected={name:{'bytes':len(content),'sha256':hashlib.sha256(content).hexdigest()}}
+    recovery.verify_media(archive(name,content),expected)
+    assert recovery.media_references({'nested':[{'url':'/api/v1/media/'+name+'?expires=1'}]})=={name}
+
+
+def test_unknown_media_format_fails_inventory_instead_of_silent_omission(recovery):
+    with pytest.raises(ValueError,match='Unrecognized'):
+        recovery.media_references({'url':'/api/v1/media/videos/'+'a'*32+'.unsupported'})
+
+
+def test_backup_capacity_is_explicit_and_configurable(recovery,monkeypatch):
+    monkeypatch.setenv('MANAGED_BACKUP_MAX_BYTES',str(512*1024*1024))
+    assert recovery.capacity_limit()==512*1024*1024
+    monkeypatch.setenv('MANAGED_BACKUP_MAX_BYTES','0')
+    with pytest.raises(ValueError,match='positive'):recovery.capacity_limit()

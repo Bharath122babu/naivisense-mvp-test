@@ -12,13 +12,22 @@ from app.routers.assessments import compute
 from app.services.ai_context import chat_child_context
 
 
-def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(tmp_path):
+def test_supplied_synthetic_seed_preserves_assessments_and_builds_scoped_graphs(tmp_path,monkeypatch):
+    # The fixture represents this historical instant. Its finite plans should
+    # not start failing the projection assertion as the wall clock advances.
+    from app.services import ai_context
+    as_of=datetime(2026,10,8,4,tzinfo=timezone.utc)
+    class FixtureClock(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return as_of.astimezone(tz) if tz else as_of.replace(tzinfo=None)
+    monkeypatch.setattr(ai_context,'datetime',FixtureClock)
     data=json.loads((Path(__file__).parents[1]/'fixtures/naivisense_seed.json').read_text())
     engine=create_engine('sqlite:///'+(tmp_path/'seed.db').as_posix())
     Base.metadata.create_all(engine)
     try:
         with Session(engine) as db:
-            report=import_sdg(db,data,as_of=datetime(2026,10,8,4,tzinfo=timezone.utc))
+            report=import_sdg(db,data,as_of=as_of)
             db.commit()
             assert report['counts']['children']==10 and report['counts']['users']==17
             assert report['counts']['assessments']==30 and report['counts']['diet_plans']==6

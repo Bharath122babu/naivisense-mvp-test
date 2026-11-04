@@ -27,7 +27,16 @@ os.environ.update({
     'RATE_LIMIT_PER_MINUTE': '10000',
     'AUTH_RATE_LIMIT_PER_MINUTE': '10000',
     'GEMINI_API_KEY': '',
+    'AI_GENERATION_PROVIDER':'gemini','AI_APPROVED_PROVIDERS':'gemini',
+    'DEEPSEEK_API_KEY':'','MIMO_API_KEY':'',
+    'CLAMAV_HOST':'',
+    'GOOGLE_CLIENT_ID':'','GOOGLE_CLIENT_SECRET':'',
+    'RECOVERY_SMTP_HOST':'','RECOVERY_SMTP_USER':'','RECOVERY_SMTP_PASSWORD':'',
     'JOBS_ENABLED': 'false',
+    'AUTO_SCHEDULE_RECURRING_SESSIONS': 'false',
+    # Legacy fixtures have no availability; dedicated tests exercise strict
+    # launch behavior. Production always enforces configured availability.
+    'REQUIRE_EXPLICIT_AVAILABILITY': 'false',
     'LOG_DIR': str(TEST_ROOT / 'logs'),
 })
 

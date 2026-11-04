@@ -4,6 +4,34 @@ import os
 import sys
 import tarfile
 from pathlib import Path,PurePosixPath
+import tempfile
+
+
+def export_remote_media(output):
+    """Fetch every authoritative referenced object; never archive a partial cache."""
+    from sqlalchemy import select
+    from app.db import SessionLocal,Base
+    from app import models
+    from app.media_catalog import references
+    from app.services import blob_storage
+    required=set()
+    with SessionLocal() as db:
+        for table in Base.metadata.sorted_tables:
+            if table.name in {'jobs','audit_events','operations','ai_calls'}:continue
+            for row in db.execute(select(table)).mappings():
+                if table.name=='media_assets' and row['state']=='deleted':continue
+                required.update(references(dict(row)))
+    with tarfile.open(fileobj=output,mode='w|') as archive,blob_storage.client() as blob:
+        for relative in sorted(required):
+            category,key=relative.split('/')
+            with tempfile.TemporaryFile() as content,blob.stream_blob(blob_storage.object_name(category,key),access='private') as download:
+                size=0
+                for chunk in download:
+                    content.write(chunk);size+=len(chunk)
+                if not size or download.metadata.size is not None and size!=download.metadata.size:
+                    raise ValueError('Authoritative media backup is incomplete')
+                content.seek(0);entry=tarfile.TarInfo(relative);entry.size=size;entry.mode=0o600
+                archive.addfile(entry,content)
 
 
 def export_media(root, output):
@@ -39,5 +67,8 @@ if __name__=='__main__':
     parser.add_argument('action',choices=['export','restore'])
     args=parser.parse_args()
     root=os.environ.get('UPLOAD_DIR','/app/uploads')
-    if args.action=='export':export_media(root,sys.stdout.buffer)
+    if args.action=='export':
+        from app.services import blob_storage
+        if blob_storage.enabled():export_remote_media(sys.stdout.buffer)
+        else:export_media(root,sys.stdout.buffer)
     else:print('Restored media files:',restore_media(root,sys.stdin.buffer))

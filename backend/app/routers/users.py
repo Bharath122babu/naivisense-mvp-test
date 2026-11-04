@@ -26,6 +26,22 @@ def _check_unique(db,phone,email,exclude=None):
     if q.filter(models.User.phone==phone).first(): raise AppError(409,"CONFLICT","Phone number already registered")
     if email and q.filter(models.User.email==email).first(): raise AppError(409,"CONFLICT","Email already registered")
 
+
+def _reconcile_member_calendar(db,actor,member_id):
+    """Revise pending invitations when a current member address/access changes."""
+    from .sessions import _queue_calendar
+    now=datetime.now(timezone.utc)
+    query=db.query(models.Session).join(models.Child,models.Child.id==models.Session.child_id).filter(
+        models.Session.center_id==actor.id,models.Session.status=='scheduled',models.Session.mode=='online',
+        models.Session.end_at>=now,(models.Session.therapist_id==member_id)|(models.Child.parent_id==member_id))
+    ids=[row.id for row in query]
+    # The caller may already hold the member's write lock. Only acquire session
+    # locks here: taking child locks now would reverse booking's child -> user
+    # order. The delivery worker independently resolves the live audience.
+    for session in db.query(models.Session).filter(models.Session.id.in_(ids),
+            models.Session.status=='scheduled',models.Session.mode=='online').order_by(models.Session.id).with_for_update():
+        _queue_calendar(db,session,require_connection=False)
+
 def _profile_dict(db,u):
     d=user_dict(u)
     if u.role in {"therapist","lead_therapist","dietician","clinical_psychologist"}:
@@ -33,6 +49,15 @@ def _profile_dict(db,u):
         if p:
             from ..serializers import model_dict
             d["profile"]=model_dict(p,omit=("mail_password_encrypted",))
+            slots=db.query(models.SessionTiming).filter_by(therapist_id=u.id).order_by(
+                models.SessionTiming.day,models.SessionTiming.from_time,models.SessionTiming.id).all()
+            canonical=[{key:getattr(slot,key) for key in ('day','from_time','to_time','mode','capacity')} for slot in slots]
+            legacy=p.available_slots or []
+            d['profile']['booking_availability']=canonical
+            d['profile']['available_slots']=[{key:value for key,value in slot.items()
+                if key not in {'mode','capacity'} or any(key in prior for prior in legacy)
+                or key=='mode' and value!='offline' or key=='capacity' and value!=1} for slot in canonical]
+            d['profile']['availability_state']='configured' if slots else 'unconfigured'
     return d
 
 
@@ -92,14 +117,21 @@ def _enrollment_password(data):
     return value
 
 @router.post("/center-heads",status_code=201)
-def enroll_center(data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
-    if get_settings().public_test_mode or get_settings().environment.strip().lower() not in {'development','test','testing'}:
-        raise AppError(403,"PUBLIC_ROLE_FORBIDDEN","Use /auth/register and verify your email to create a center")
-    name=req_str(data,"name",2,100); phone=ensure_phone(data.get("phone")); email=ensure_email(data.get("email")); password=_enrollment_password(data); _check_unique(db,phone,email)
-    uid=new_id(); u=models.User(id=uid,name=name,phone=phone,email=email,password_hash=hash_password(password),role="center_head",is_verified=True,center_id=uid); db.add(u); db.flush()
+def enroll_center(request:Request,data:dict=Body(...),actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope="function")):
+    # Centres are provisioned by the operator after commercial onboarding.
+    # Never create a tenant from an unauthenticated registration request.
+    settings=get_settings()
+    name=req_str(data,"name",2,100); phone=ensure_phone(data.get("phone")); email=ensure_email(data.get("email"))
+    if settings.production_like and not email:raise AppError(422,'VALIDATION_ERROR','Recovery email is required')
+    password=_enrollment_password(data) if data.get('password') is not None else None
+    _check_unique(db,phone,email)
+    uid=new_id(); u=models.User(id=uid,name=name,phone=phone,email=email,password_hash=hash_password(password) if password else '!invite',role="center_head",is_verified=bool(password) and not settings.production_like,center_id=uid,must_change_password=bool(password)); db.add(u); db.flush()
     creds=data.get("smtp_credentials") or {}; center_name=req_str(data,"center_name",2,160)
     cp=models.CenterProfile(
-        user_id=uid, center_name=center_name, status="active",
+        user_id=uid, center_name=center_name, status="active",reviewed_by=actor.id,reviewed_at=datetime.now(timezone.utc),
+        city=req_str(data,'city',0,80) if data.get('city') is not None else None,
+        address=req_str(data,'address',0,2000) if data.get('address') is not None else None,
+        registration_number=req_str(data,'registration_number',0,80) if data.get('registration_number') is not None else None,
         latitude=bounded_num(data["latitude"],"latitude",-90,90) if data.get("latitude") is not None else None,
         longitude=bounded_num(data["longitude"],"longitude",-180,180) if data.get("longitude") is not None else None,
         smtp_host=(str(creds.get("smtp_host")).strip()[:255] if creds.get("smtp_host") else None),
@@ -111,7 +143,16 @@ def enroll_center(data:dict=Body(...),db:Session=Depends(get_db,scope="function"
     db.add(cp); db.flush()
     from ..services.centre_codes import assign_code
     assign_code(db,cp)
-    db.commit(); return {"user":user_dict(u),"profile":{"user_id":uid,"center_name":cp.center_name}}
+    result={"user":user_dict(u),"profile":{"user_id":uid,"center_name":cp.center_name,"centre_code":cp.centre_code}}
+    if password is None:
+        from ..services.invitations import issue_invitation,invitation_origin
+        result['invite_url']=issue_invitation(db,u,actor,invitation_origin(request))
+    elif settings.production_like:
+        from .auth import _verification_email
+        _verification_email(db,u,commit=False)
+        result['verificationRequired']=True
+    db.add(models.AuditEvent(actor_id=actor.id,center_id=uid,action='centre.created',target_id=uid,details={'status':'active'}))
+    return commit_result(db,result,201)
 
 @router.post("/therapists",status_code=201)
 def enroll_therapist(request:Request,data:StaffEnrollment=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")): return _enroll_staff(db,actor,data.model_dump(mode='json',exclude_unset=True),"therapist",request)
@@ -160,8 +201,9 @@ def update_me(data:UserWrite=Body(...),actor=Depends(get_current_user),db:Sessio
 def photo(request:Request,photo:UploadFile=File(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     old=actor.photo_url
     db.rollback()
-    path,url=save_upload_sync(photo,category="photos",allowed={"image/jpeg":".jpg","image/png":".png"},max_bytes=5*1024*1024)
+    path,url=save_upload_sync(photo,category="photos",allowed={"image/jpeg":".jpg","image/png":".png","image/webp":".webp"},max_bytes=5*1024*1024)
     actor=get_current_user(request,request.headers.get('authorization'),db)
+    actor=db.query(models.User).filter_by(id=actor.id).populate_existing().with_for_update().one()
     if actor.photo_url!=old:raise AppError(409,'PHOTO_CHANGED','Your photo changed during upload. Refresh before trying again')
     actor.photo_url=url; enqueue_replaced_media(db,old)
     return commit_upload(db,path,lambda: user_dict(actor))
@@ -192,6 +234,7 @@ def get_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=
 def update_user(user_id:str,data:UserWrite=Body(...),actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     u=ensure_same_center_user(db,actor,user_id,MANAGED_ROLES); phone=ensure_phone(data.get("phone",u.phone)); email=ensure_email(data.get("email",u.email)); _check_unique(db,phone,email,exclude=u.id)
+    previous_email=u.email
     if "name" in data: u.name=req_str(data,"name",2,100)
     u.phone=phone; u.email=email
     if u.role in STAFF_ROLES:
@@ -204,11 +247,13 @@ def update_user(user_id:str,data:UserWrite=Body(...),actor=Depends(require_roles
         if "years_experience" in data: p.years_experience=int(bounded_num(data["years_experience"],"years_experience",0,80,True))
         if "session_duration" in data: p.session_duration=int(bounded_num(data["session_duration"],"session_duration",15,240,True))
         if data.get("dob"): p.dob=parse_dt(data["dob"],"dob")
+    if previous_email!=u.email:_reconcile_member_calendar(db,actor,u.id)
     db.commit(); return user_dict(u)
 
 @router.delete("/{user_id}")
 def delete_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     u=ensure_same_center_user(db,actor,user_id,MANAGED_ROLES); u.deleted_at=datetime.now(timezone.utc); u.deleted_by=actor.id
+    if u.role=='parent':_reconcile_member_calendar(db,actor,u.id)
     if u.role in STAFF_ROLES:
         from .sessions import cancel_session
         for session in db.query(models.Session).filter(models.Session.therapist_id==u.id,models.Session.status=='scheduled',models.Session.end_at>=u.deleted_at).with_for_update():cancel_session(db,session)
@@ -220,7 +265,9 @@ def delete_user(user_id:str,actor=Depends(require_roles("center_head")),db:Sessi
 def restore_user(user_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     u=db.get(models.User,user_id)
     if not u or u.center_id!=actor.id or u.role not in MANAGED_ROLES or u.deleted_at is None: raise AppError(404,"NOT_FOUND","Deleted user not found")
-    u.deleted_at=None; u.deleted_by=None; db.commit(); return user_dict(u)
+    u.deleted_at=None; u.deleted_by=None
+    if u.role=='parent':_reconcile_member_calendar(db,actor,u.id)
+    db.commit(); return user_dict(u)
 
 @router.post('/{user_id}/resend-invite')
 def resend_invite(user_id:str,request:Request,actor=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):

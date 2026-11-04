@@ -10,8 +10,10 @@ from app.schema_version import CURRENT_REVISION
 
 def legacy_schema(engine,create=True):
     metadata=sa.MetaData()
-    added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'}}
+    added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'},'home_plans':{'retired_at'},'diet_plans':{'retired_at'}}
+    added['children']={'birth_date','intake_schema_versions'}
     for table in Base.metadata.sorted_tables:
+        if table.name in {'consent_events','media_assets','ai_generation_runs'}:continue
         if table.name in {'invitations','centre_code_sequences','session_feedback','session_change_requests','session_note_drafts','ai_leases','centre_join_requests','resource_revisions','clinical_revisions'}:continue
         columns=[column._copy() for column in table.columns if column.name not in added.get(table.name,set())]
         sa.Table(table.name,metadata,*columns)
@@ -119,8 +121,12 @@ def test_membership_upgrade_preserves_existing_accounts_and_children(tmp_path):
     engine=sa.create_engine('sqlite:///'+str(tmp_path/'membership-upgrade.db'))
     metadata=sa.MetaData()
     for table in Base.metadata.sorted_tables:
+        if table.name in {'consent_events','media_assets','ai_generation_runs'}:continue
         if table.name not in {'centre_join_requests','resource_revisions','clinical_revisions'}:
-            sa.Table(table.name,metadata,*[col._copy() for col in table.columns if not (table.name in {'goals','reviews'} and col.name=='version')])
+            sa.Table(table.name,metadata,*[col._copy() for col in table.columns
+                if not (table.name in {'goals','reviews'} and col.name=='version')
+                and not (table.name in {'home_plans','diet_plans'} and col.name=='retired_at')
+                and not (table.name=='children' and col.name in {'birth_date','intake_schema_versions'})])
     metadata.create_all(engine)
     now=datetime.now(timezone.utc)
     with engine.begin() as db:

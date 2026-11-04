@@ -1,4 +1,5 @@
 from __future__ import annotations
+import asyncio
 from http.cookies import SimpleCookie
 from .security import authenticate_access
 from .db import SessionLocal
@@ -32,17 +33,30 @@ if socketio:
                 try: session=await self.server.get_session(sid)
                 except KeyError:continue
                 if await _active(sid,session):
-                    local=dict(message,room=sid)
+                    from .services.delivery_access import realtime_data
+                    args=list(message.get('data') or [])
+                    if args:
+                        allowed=await run_in_threadpool(realtime_data,room.removeprefix('user:'),message.get('event'),args[0])
+                        if allowed is None:continue
+                        args[0]=allowed
+                    local=dict(message,room=sid,data=args)
                     await super()._handle_emit(local)
 
         async def _publish(self,data):
             # The base manager logs and swallows failures. Raise so the saved
             # outbox job retries instead of incorrectly marking delivery done.
-            result=await super()._publish(data)
+            result=await asyncio.wait_for(super()._publish(data),timeout=5)
             if result is None:raise RuntimeError('REALTIME_BROKER_UNAVAILABLE')
             return result
 
-manager=AuthorizedRedisManager(settings.redis_url,channel='naivisense-events',redis_options={'socket_connect_timeout':3,'socket_timeout':5}) if socketio and settings.redis_url else None
+def broker_manager(url,channel='naivisense-events'):
+    # An idle subscription is healthy. A short socket read timeout drops live
+    # subscriptions/messages on quiet systems; only publication is time-bounded.
+    return AuthorizedRedisManager(url,channel=channel,redis_options={
+        'socket_connect_timeout':3,'socket_timeout':None,'health_check_interval':15})
+
+
+manager=broker_manager(settings.redis_url) if socketio and settings.redis_url else None
 sio = socketio.AsyncServer(async_mode="asgi", client_manager=manager, cors_allowed_origins=socket_origins, logger=False, engineio_logger=False,max_http_buffer_size=16384) if socketio else None
 
 def _budget(key,limit):
@@ -97,6 +111,9 @@ async def _active(sid,session):
 
 async def emit_user(user_id:str,event:str,data:dict):
     if not sio: return
+    from .services.delivery_access import realtime_data
+    data=await run_in_threadpool(realtime_data,user_id,event,data)
+    if data is None:return
     if manager:
         await sio.emit(event,data,room=f'user:{user_id}')
         return

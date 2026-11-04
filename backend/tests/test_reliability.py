@@ -1,5 +1,6 @@
 """Failure/replay/restart contracts for the code reliability release."""
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
@@ -101,8 +102,11 @@ def test_job_claim_lease_recovery_and_transaction_rollback(client):
 def test_false_email_delivery_is_retried_and_exhaustion_is_visible(client,family,monkeypatch):
     from app.services import mail
     monkeypatch.setattr(mail,'send_center_email',lambda *args:False)
+    session=client.post('/api/v1/sessions',headers=family['T'],json=session_body(family))
+    assert session.status_code==201,session.text
     with SessionLocal() as db:
-        jobs.enqueue(db,'email',{'center_id':family['center']['id'],'to':'synthetic@example.com','subject':'Test','body':'Test'},'mail-failure-'+family['center']['id']);db.commit()
+        notice=db.query(models.Job).filter_by(kind='email').filter(models.Job.dedupe_key.like('scheduled:'+session.json()['_id']+':%')).one()
+        jobs.enqueue(db,'email',json.loads(decrypt_secret(notice.payload_encrypted)),'mail-failure-'+family['center']['id']);db.commit()
         row=db.query(models.Job).filter_by(dedupe_key='mail-failure-'+family['center']['id']).one();ident=row.id
     asyncio.run(jobs.run_once(ident))
     with SessionLocal() as db:

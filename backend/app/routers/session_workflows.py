@@ -101,6 +101,8 @@ def _write_feedback(sid,data,user,db,creating):
         raise AppError(409,'FEEDBACK_EXISTS','You have already reviewed this session. Edit your review instead.')
     if not row and not creating:raise AppError(404,'NOT_FOUND','Feedback not found')
     if row:
+        from ..services.edit_versions import require_edit_version
+        require_edit_version(row,data.expected_edit_version)
         row.history=[*(row.history or [])[-19:],{'rating':row.rating,'comment':row.comment,'updated_at':row.updated_at.isoformat()}]
     else:
         row=models.SessionFeedback(center_id=s.center_id,child_id=s.child_id,session_id=s.id,parent_id=user.id,therapist_id=s.therapist_id)
@@ -172,6 +174,8 @@ def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Ses
     now=datetime.now(timezone.utc)
     if now<aware(s.end_at):raise AppError(409,'SESSION_NOT_ENDED','Record the outcome after the session ends')
     if previous==data.status:return session_dict(s,user)
+    from ..services.edit_versions import require_edit_version
+    require_edit_version(s,data.expected_edit_version)
     db.add(models.AuditEvent(actor_id=user.id,center_id=s.center_id,action='session.outcome',target_id=s.id,details={'before':previous,'after':data.status,'reason':data.reason.strip()}))
     s.status=data.status;s.outcome_reason=data.reason.strip()
     if not s.outcome_reason:raise AppError(422,'VALIDATION_ERROR','Enter an outcome reason')
@@ -186,7 +190,16 @@ def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Ses
     if previous!='scheduled':
         child=db.get(models.Child,s.child_id)
         if child:notify(db,child.parent_id,s,'Session outcome corrected','session',f'outcome:{sid}:{s.updated_at}')
-    db.flush();_queue_session_event(db,s);db.commit();return session_dict(s,user)
+    db.flush();_queue_session_event(db,s)
+    recurrence=None
+    if data.status=='completed':
+        from ..services.recurrence import ensure_next_sessions
+        child=get_child(db,user,s.child_id,True)
+        recurrence=ensure_next_sessions(db,child,user)
+    db.commit()
+    result=session_dict(s,user)
+    if recurrence is not None:result['recurrence']=recurrence
+    return result
 
 @router.get('/session-follow-ups')
 def follow_ups(user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
@@ -252,6 +265,6 @@ def change_decide(rid:str,data:DecisionWrite,user=Depends(require_roles(*STAFF))
     if data.status=='accepted':
         if datetime.now(timezone.utc)>=aware(s.scheduled_at):raise AppError(409,'SESSION_STARTED','This session has started; record its outcome instead')
         if row.kind=='cancel':cancel_session(db,s)
-        else:_update_session(db,user,s.id,SessionUpdate(scheduled_at=aware(row.requested_at).isoformat()))
+        else:_update_session(db,user,s.id,SessionUpdate(scheduled_at=aware(row.requested_at).isoformat(),expected_edit_version=aware(s.updated_at).isoformat()))
     notify(db,row.parent_id,s,'Session change request '+data.status,'session_change','decision:'+row.id)
     db.commit();return model_dict(row)

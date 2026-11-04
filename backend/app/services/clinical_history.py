@@ -7,7 +7,7 @@ from ..errors import AppError
 from ..security import encrypt_secret
 
 TRACKED = {models.Child, models.Session, models.Assessment, models.Goal, models.Review,
-           models.HomePlan, models.DietPlan, models.Alert, models.Concern}
+           models.HomePlan, models.DietPlan, models.Alert, models.Concern,models.Payment,models.Verification}
 IGNORED = {'created_at', 'updated_at'}
 
 
@@ -47,7 +47,7 @@ def record_changes(db, *_):
         center = getattr(row, 'center_id', None)
         if not center:
             continue
-        content = json.dumps({'record': snapshot, 'changes': changes}, default=str, separators=(',', ':'))
+        content = json.dumps({'record': snapshot, 'changes': changes,'correction_reason':db.info.get('clinical_correction_reason')}, default=str, separators=(',', ':'))
         db.add(models.ClinicalRevision(center_id=center, child_id=row.id if isinstance(row, models.Child) else getattr(row, 'child_id', None),
             actor_id=db.info.get('actor_id'), resource=row.__tablename__, resource_id=row.id,
             operation=operation, changed_fields=sorted(changes), snapshot_encrypted=encrypt_secret(content)))

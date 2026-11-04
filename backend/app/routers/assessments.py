@@ -17,31 +17,36 @@ router=APIRouter(prefix="/assessments",tags=["assessments"],route_class=Operatio
 DOMAINS=["attention","social_communication","receptive_language","expressive_language","speech_production","imitation","visual_perception","fine_motor","gross_motor","adl","academics","cognitive","emotional_regulation","behavioral","sensory"]
 
 def _std(items):
-    if not isinstance(items,dict) or not items:return None
+    if not isinstance(items,dict):raise AppError(422,"VALIDATION_ERROR","Assessment domains must be objects")
+    if not items:return None
     vals=[]
     for v in items.values():
         if not isinstance(v,dict): raise AppError(422,"VALIDATION_ERROR","Assessment domain items must be objects")
-        s=v.get("score",0)
+        s=v.get("score")
         if not isinstance(s,(int,float)) or isinstance(s,bool) or not isfinite(s) or s<0 or s>3: raise AppError(422,"VALIDATION_ERROR","Assessment score must be between 0 and 3")
         vals.append(float(s))
     return round(sum(vals)/(len(vals)*3)*100)
 
 def _behavior(items):
-    if not isinstance(items,dict) or not items:return None
+    if not isinstance(items,dict):raise AppError(422,"VALIDATION_ERROR","Behavioral domain must be an object")
+    if not items:return None
     vals=[]
     for v in items.values():
         if not isinstance(v,dict): raise AppError(422,"VALIDATION_ERROR","Behavioral item must be an object")
-        if not bool(v.get("present",False)): vals.append(3); continue
+        if not isinstance(v.get("present"),bool):raise AppError(422,"VALIDATION_ERROR","Behavioral presence must be true or false")
+        if not v["present"]: vals.append(3); continue
         intensity=v.get("intensity",3)
         if not isinstance(intensity,(int,float)) or isinstance(intensity,bool) or not isfinite(intensity) or intensity<0 or intensity>5: raise AppError(422,"VALIDATION_ERROR","Behavior intensity must be 0-5")
         vals.append(1 if intensity<=2 else 0)
     return round(sum(vals)/(len(vals)*3)*100)
 
 def _sensory(items):
-    if not isinstance(items,dict) or not items:return None
+    if not isinstance(items,dict):raise AppError(422,"VALIDATION_ERROR","Sensory domain must be an object")
+    if not items:return None
     vals=[]
     for v in items.values():
         if not isinstance(v,dict): raise AppError(422,"VALIDATION_ERROR","Sensory item must be an object")
+        if not isinstance(v.get("pattern"),str) or not v["pattern"].strip():raise AppError(422,"VALIDATION_ERROR","Sensory pattern is required")
         if v.get("pattern")=="typical": vals.append(3); continue
         sev=v.get("severity",3)
         if not isinstance(sev,(int,float)) or isinstance(sev,bool) or not isfinite(sev) or sev<0 or sev>5: raise AppError(422,"VALIDATION_ERROR","Sensory severity must be 0-5")
@@ -49,6 +54,8 @@ def _sensory(items):
     return round(sum(vals)/(len(vals)*3)*100)
 
 def compute(domain_data:dict):
+    if not isinstance(domain_data,dict) or set(domain_data)-set(DOMAINS):
+        raise AppError(422,"VALIDATION_ERROR","Assessment contains an unsupported domain")
     scores={}
     for d in DOMAINS:
         if d=="behavioral": scores[d]=_behavior(domain_data.get(d,{}))
@@ -59,6 +66,8 @@ def compute(domain_data:dict):
 
 def _payload(data,actor,child_id):
     a=ensure_dict(data.get("assessment",data),"assessment"); domain=ensure_dict(a.get("domain_data"),"domain_data"); scores,overall,risk=compute(domain)
+    if not any(value is not None for value in scores.values()):
+        raise AppError(422,"ASSESSMENT_EMPTY","Record at least one measured item before completing an assessment")
     typ=a.get("type","initial")
     if typ not in {"initial","monthly","quarterly"}: raise AppError(422,"VALIDATION_ERROR","Invalid assessment type")
     return dict(type=typ,date=datetime.now(timezone.utc),assessed_by=actor.id,is_complete=True,domain_data=domain,domain_scores=scores,overall_score_pct=overall,developmental_quotient=overall,risk_level=risk,general_notes=req_str({'notes':a.get('general_notes') or ''},'notes',0,5000))
@@ -74,18 +83,20 @@ def create(data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Sess
 
 @router.get("")
 def list_(childId:str=Query(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    get_child(db,actor,childId); return [assessment_dict(x) for x in page.rows(db.query(models.Assessment).filter_by(child_id=childId).order_by(models.Assessment.date.desc()))]
+    get_child(db,actor,childId); return [assessment_dict(x,actor) for x in page.rows(db.query(models.Assessment).filter_by(child_id=childId).order_by(models.Assessment.date.desc()))]
 
 @router.get("/{assessment_id}")
 def get(assessment_id:str,actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     a=db.get(models.Assessment,assessment_id)
     if not a: raise AppError(404,"NOT_FOUND","Assessment not found")
-    get_child(db,actor,a.child_id); return assessment_dict(a)
+    get_child(db,actor,a.child_id); return assessment_dict(a,actor)
 
 @router.patch("/{child_id}/latest")
 def update_latest(child_id:str,data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
     get_child(db,actor,child_id,True); latest=db.query(models.Assessment).filter_by(child_id=child_id).order_by(models.Assessment.date.desc()).first()
     if not latest: raise AppError(404,"NOT_FOUND","Assessment not found")
+    from ..services.edit_versions import require_edit_version
+    require_edit_version(latest,data.pop('expected_edit_version',None))
     stamp=latest.date if latest.date.tzinfo else latest.date.replace(tzinfo=timezone.utc)
     if latest.assessed_by!=actor.id or datetime.now(timezone.utc)>stamp+timedelta(days=7):raise AppError(403,'ASSESSMENT_LOCKED','Only the author can edit an assessment within seven days')
     vals=_payload(data,actor,child_id);vals.pop('assessed_by');vals.pop('date')

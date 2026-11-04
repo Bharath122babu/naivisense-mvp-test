@@ -9,6 +9,7 @@ Therapy = Literal['speech','ot','behavior','special_ed','physical','social_skill
 
 class WriteContract(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    expected_edit_version: Annotated[str,Field(max_length=80)]|None=None
 
 class Schedule(WriteContract):
     enrollment_mode: Literal['online','offline']

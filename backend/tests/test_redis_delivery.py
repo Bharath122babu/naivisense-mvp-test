@@ -15,7 +15,7 @@ def test_cross_worker_delivery_revalidates_remote_connections(client,monkeypatch
     center=register_center(client,'Redis')
     async def check():
         channel='ns-test-'+secrets.token_hex(8)
-        managers=[AuthorizedRedisManager(os.environ['NAIVISENSE_TEST_REDIS_URL'],channel=channel) for _ in range(2)]
+        managers=[realtime.broker_manager(os.environ['NAIVISENSE_TEST_REDIS_URL'],channel=channel) for _ in range(2)]
         servers=[socketio.AsyncServer(async_mode='asgi',client_manager=m) for m in managers]
         delivered=AsyncMock()
         monkeypatch.setattr(AsyncManager,'emit',delivered)
@@ -36,9 +36,10 @@ def test_cross_worker_delivery_revalidates_remote_connections(client,monkeypatch
                     subscribers=await managers[0].redis.pubsub_numsub(channel)
                     if subscribers[0][1]==2:break
             else:raise AssertionError('Redis subscribers did not become ready')
-            await managers[0].emit('sessionUpdated',{'sessionId':'synthetic'},room='user:'+center['id'])
+            await asyncio.sleep(6)  # Longer than the old five-second read timeout.
+            await managers[0].emit('dataChanged',{'centerId':center['id'],'resource':'accounts','revision':1},room='user:'+center['id'])
             for _ in range(100):
-                if delivered.await_count:break
+                if delivered.await_count and disconnected.await_count:break
                 await asyncio.sleep(.02)
             assert delivered.await_count==1
             assert delivered.await_args.kwargs['room']=='valid'

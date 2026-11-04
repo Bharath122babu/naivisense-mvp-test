@@ -23,6 +23,8 @@ def child_scope(db:Session,user:models.User,column):
     return column.in_(visible_children(db,user).with_entities(models.Child.id))
 
 def get_child(db:Session,user:models.User,child_id:str,write:bool=False)->models.Child:
+    if user.role not in {'parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist'}:
+        raise AppError(403,'FORBIDDEN','Unsupported clinical role')
     if not child_id: raise AppError(404,"NOT_FOUND","Child not found")
     c=db.query(models.Child).filter_by(id=child_id).populate_existing().with_for_update().first() if write else db.get(models.Child,child_id)
     if not c or c.deleted_at is not None: raise AppError(404,"NOT_FOUND","Child not found")

@@ -155,6 +155,8 @@ def test_seed_demo_completes_real_onboarding_routes(client,monkeypatch,tmp_path)
         assert response.is_success,response.text
         return response.status_code,response.json() if response.content else None
     monkeypatch.setattr(seed,'call',call)
+    from test_backend import admin_headers
+    monkeypatch.setenv('NAIVISENSE_OPERATOR_TOKEN',admin_headers(client)['Authorization'].removeprefix('Bearer '))
     seed.main()
     result=json.loads(seed.OUTPUT.read_text())
     assert len(result['accounts'])==6
