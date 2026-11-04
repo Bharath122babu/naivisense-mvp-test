@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:naivisense/data/models/child.dart';
@@ -10,6 +11,26 @@ import 'package:naivisense/features/center_head/providers/center_head_provider.d
 import 'package:naivisense/features/center_head/screens/center_head_home_screen.dart';
 import 'package:naivisense/features/center_head/widgets/recent_activity_section.dart';
 import 'package:naivisense/features/parent/screens/chatbot_screen.dart';
+import 'package:naivisense/features/sessions/session_hub.dart';
+
+class ReviewsApi extends ApiService {
+  final List<String> reads = [];
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? params,
+  }) async {
+    reads.add(path);
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      data:
+          (path.endsWith('/summary')
+                  ? {'count': 0, 'average_rating': null}
+                  : [])
+              as T,
+    );
+  }
+}
 
 class CentreAuth extends AuthNotifier {
   @override
@@ -54,6 +75,7 @@ Future<ChatService> pumpCentre(
   WidgetTester tester, {
   double width = 390,
   double scale = 1,
+  ReviewsApi? reviews,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
@@ -65,6 +87,7 @@ Future<ChatService> pumpCentre(
       overrides: [
         authProvider.overrideWith(CentreAuth.new),
         chatbotRepositoryProvider.overrideWithValue(chat),
+        apiServiceProvider.overrideWithValue(reviews ?? ReviewsApi()),
         centerChildrenProvider.overrideWith((ref) async => [child]),
         therapistsOverviewProvider.overrideWith((ref) async => []),
         allParentsProvider.overrideWith((ref) async => []),
@@ -96,6 +119,38 @@ Future<void> tab(WidgetTester tester, String title) async {
 
 void main() {
   testWidgets(
+    'reviews destination loads feedback directly and contains no repeated administration or history',
+    (tester) async {
+      final api = ReviewsApi();
+      await pumpCentre(tester, reviews: api);
+      expect(api.reads, isEmpty);
+      await tab(tester, 'Reviews & Feedback');
+      final hub = tester.widget<SessionHub>(find.byType(SessionHub));
+      expect(hub.embedded && hub.feedbackOnly, isTrue);
+      expect(api.reads, ['/session-feedback/summary', '/session-feedback']);
+      for (final label in [
+        'More',
+        'Calendar',
+        'Payments',
+        'Notifications',
+        'Session outcomes',
+        'My profile',
+        'Settings',
+        'Sign out',
+      ]) {
+        expect(find.text(label), findsNothing, reason: label);
+      }
+      await tester.tap(find.text('Change requests'));
+      await tester.pumpAndSettle();
+      expect(api.reads.last, '/session-change-requests');
+      await tester.tap(find.text('Follow-ups'));
+      await tester.pumpAndSettle();
+      expect(api.reads.last, '/session-follow-ups');
+      expect(api.reads, isNot(contains('/sessions')));
+      expect(api.reads, isNot(contains('/notifications')));
+    },
+  );
+  testWidgets(
     'three destinations separate AI and feedback from Home without eager AI reads',
     (tester) async {
       final chat = await pumpCentre(tester);
@@ -103,8 +158,9 @@ void main() {
       expect(find.text('Care coordination'), findsNothing);
       expect(find.text('Session feedback & follow-up'), findsNothing);
       expect(chat.calls, 0);
-      await tab(tester, 'More');
-      expect(find.text('Session feedback & follow-up'), findsOneWidget);
+      await tab(tester, 'Reviews & Feedback');
+      expect(find.text('Reviews'), findsOneWidget);
+      expect(find.byType(SessionHub), findsOneWidget);
       expect(find.text('Manage references'), findsNothing);
       expect(chat.calls, 0);
       await tab(tester, 'AI Workspace');
@@ -148,7 +204,7 @@ void main() {
         tester.widget<EditableText>(find.byType(EditableText)).controller.text,
         'Aarav',
       );
-      await tab(tester, 'More');
+      await tab(tester, 'Reviews & Feedback');
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(
@@ -164,7 +220,7 @@ void main() {
     ) async {
       await pumpCentre(tester, width: width, scale: 2);
       expect(tester.takeException(), isNull);
-      for (final title in ['AI Workspace', 'More', 'Home']) {
+      for (final title in ['AI Workspace', 'Reviews & Feedback', 'Home']) {
         await tab(tester, title);
         expect(tester.takeException(), isNull, reason: title);
       }

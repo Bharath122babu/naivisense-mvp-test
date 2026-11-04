@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../sessions/session_hub.dart';
 import 'centre_overview_screen.dart';
 import 'centre_workspace_pages.dart';
 
@@ -50,7 +51,7 @@ class _CentreNavigationState extends State<_CentreNavigation> {
                 child: switch (index) {
                   0 => const CentreOverviewScreen(),
                   1 => const CentreAiWorkspace(),
-                  _ => const CentreMorePage(),
+                  _ => const SessionHub(feedbackOnly: true, embedded: true),
                 },
               ),
             ),
@@ -78,9 +79,9 @@ class _CentreNavigationState extends State<_CentreNavigation> {
               label: 'AI Workspace',
             ),
             NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(Icons.grid_view),
-              label: 'More',
+              icon: Icon(Icons.rate_review_outlined),
+              selectedIcon: Icon(Icons.rate_review),
+              label: 'Reviews & Feedback',
             ),
           ],
         ),

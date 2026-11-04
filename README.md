@@ -6,9 +6,11 @@ NaiviSense connects centre heads, therapists, specialists and parents around a c
 
 - **Home** — centre overview, enrollment actions, recent sessions and searchable people directories.
 - **AI Workspace** — choose a child for clinical AI chat, manage reviewed references and check AI availability.
-- **More** — session feedback and follow-ups, notifications, calendar, payments, verification, profile and settings.
+- **Reviews & Feedback** — opens session reviews, feedback-related change requests and follow-ups directly. Calendar, payments, verification, notifications, profile and settings stay in the centre menu.
 
-AI requests use the selected child’s authorized server-side context. Provider configuration, consent and access checks still apply; an unavailable AI service does not prevent manual care work.
+This three-destination layout currently applies to centre heads. Parent and clinician screens retain their existing navigation.
+
+AI requests use the selected child’s authorized server-side context. Provider configuration, consent and access checks still apply; an unavailable AI service does not prevent manual care work. Child records live in the database, not Markdown files. The backend builds a bounded JSON context for each question. Parent chat includes published care plans, accepted goals, selected profile/safety information and recent completion/verification records; private clinical notes stay excluded. Parent-visible session and assessment summaries are not yet part of the parent chat context.
 
 ## Run locally
 

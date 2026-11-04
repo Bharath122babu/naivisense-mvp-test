@@ -1,19 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/child.dart';
 import '../../../data/repositories/chatbot_repository.dart';
 import '../../../data/services/error_handler_service.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../parent/screens/chatbot_screen.dart';
-import '../../sessions/session_hub.dart';
 import '../providers/center_head_provider.dart';
-import '../widgets/google_calendar_card.dart';
-import 'notifications_screen.dart';
-import 'profile_screen.dart';
 import 'reference_jobs_screen.dart';
-import 'verification_queue_screen.dart';
 
 final centreAiStatusProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
   (ref) => ref.read(chatbotRepositoryProvider).status(),
@@ -231,106 +224,6 @@ class _ChildAiPickerState extends State<_ChildAiPicker> {
   }
 }
 
-class CentreMorePage extends ConsumerWidget {
-  const CentreMorePage({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => CentreWorkspacePage(
-    title: 'More',
-    subtitle: 'Follow-ups, centre administration and your account.',
-    icon: Icons.grid_view_outlined,
-    children: [
-      _WorkspacePanel(
-        child: Column(
-          children: [
-            _WorkspaceLink(
-              icon: Icons.rate_review_outlined,
-              title: 'Session feedback & follow-up',
-              subtitle: 'Parent feedback, change requests and next actions.',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const SessionHub()),
-              ),
-            ),
-            const Divider(),
-            _WorkspaceLink(
-              icon: Icons.notifications_outlined,
-              title: 'Notifications',
-              subtitle: 'Messages and updates for your centre.',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const NotificationsScreen(),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 16),
-      _WorkspacePanel(
-        child: Column(
-          children: [
-            _WorkspaceLink(
-              icon: Icons.calendar_month_outlined,
-              title: 'Calendar',
-              subtitle: 'Manage your Google Calendar connection.',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const GoogleCalendarScreen(),
-                ),
-              ),
-            ),
-            _WorkspaceLink(
-              icon: Icons.payments_outlined,
-              title: 'Payments',
-              subtitle: 'Payment records and outstanding balances.',
-              onTap: () => context.push('/center-head/payments'),
-            ),
-            _WorkspaceLink(
-              icon: Icons.fact_check_outlined,
-              title: 'Verification queue',
-              subtitle: 'Review submitted care evidence.',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const VerificationQueueScreen(),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 16),
-      _WorkspacePanel(
-        child: Column(
-          children: [
-            _WorkspaceLink(
-              icon: Icons.person_outline,
-              title: 'My profile',
-              subtitle: 'Your centre-head account details.',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const CenterHeadProfileScreen(),
-                ),
-              ),
-            ),
-            _WorkspaceLink(
-              icon: Icons.settings_outlined,
-              title: 'Settings',
-              subtitle: 'Centre preferences and account security.',
-              onTap: () => context.push('/center-head/settings'),
-            ),
-            const Divider(),
-            _WorkspaceLink(
-              icon: Icons.logout,
-              title: 'Sign out',
-              subtitle: 'Securely finish this session.',
-              onTap: () => ref.read(authProvider.notifier).logout(),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
 class CentreWorkspacePage extends StatelessWidget {
   final String title, subtitle;
   final IconData icon;
@@ -418,26 +311,5 @@ class _PanelHeading extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-class _WorkspaceLink extends StatelessWidget {
-  final IconData icon;
-  final String title, subtitle;
-  final VoidCallback onTap;
-  const _WorkspaceLink({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-  @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(icon, color: AppColors.primaryBlue),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: onTap,
   );
 }
