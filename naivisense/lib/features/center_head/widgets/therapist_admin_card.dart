@@ -157,28 +157,55 @@ class _TherapistAdminCardState extends State<TherapistAdminCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.school_outlined,
-                      size: r.icon(14, tablet: 15, desktop: 15),
-                      color: accent,
-                    ),
-                    r.gapW(6),
-                    Expanded(
-                      child: Text(
-                        therapist.qualification.isEmpty
-                            ? 'Qualification not available'
-                            : therapist.qualification,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: r.sp(12, tablet: 12.5, desktop: 13),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final qualification = Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.school_outlined,
+                          size: r.icon(14, tablet: 15, desktop: 15),
+                          color: accent,
                         ),
-                      ),
-                    ),
-                  ],
+                        r.gapW(6),
+                        Expanded(
+                          child: Text(
+                            therapist.qualification.isEmpty
+                                ? 'Qualification not available'
+                                : therapist.qualification,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: r.sp(12, tablet: 12.5, desktop: 13),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                    final rating = _SessionRating(therapist: therapist);
+                    if (constraints.maxWidth < 380 ||
+                        MediaQuery.textScalerOf(context).scale(12) > 16) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          qualification,
+                          r.gapH(8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: rating,
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: qualification),
+                        r.gapW(12),
+                        rating,
+                      ],
+                    );
+                  },
                 ),
 
                 // Always reserves a chip-row's height, even with zero
@@ -630,6 +657,61 @@ class _StatCell extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SessionRating extends StatelessWidget {
+  final TherapistOverview therapist;
+  const _SessionRating({required this.therapist});
+
+  @override
+  Widget build(BuildContext context) {
+    final average = therapist.sessionRatingAverage;
+    final count = therapist.sessionRatingCount;
+    final rated = average != null && count > 0;
+    final reviews = '$count ${count == 1 ? 'review' : 'reviews'}';
+    final description = rated
+        ? 'Parent session rating: ${average.toStringAsFixed(1)} out of 5, from $reviews'
+        : 'No parent session reviews yet';
+    return Tooltip(
+      message:
+          '$description. All submitted parent session reviews; session experience, separate from clinical progress.',
+      child: Semantics(
+        label: description,
+        child: ExcludeSemantics(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  rated ? Icons.star_rounded : Icons.star_outline_rounded,
+                  size: 16,
+                  color: rated ? AppColors.warning : AppColors.textSecondary,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    rated
+                        ? '${average.toStringAsFixed(1)} · $reviews'
+                        : 'Not yet rated',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

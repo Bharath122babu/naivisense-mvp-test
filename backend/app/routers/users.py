@@ -2,6 +2,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, File, UploadFile, Request
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from ..pagination import Page
 from ..db import get_db
 from ..write_contracts import UserWrite
@@ -171,12 +172,16 @@ def overview(actor=Depends(require_roles("center_head")),db:Session=Depends(get_
     users=page.rows(db.query(models.User).filter(models.User.center_id==actor.id,models.User.role=="therapist",models.User.deleted_at.is_(None)).order_by(models.User.name))
     ids=[u.id for u in users]
     profiles={p.user_id:p for p in db.query(models.TherapistProfile).filter(models.TherapistProfile.user_id.in_(ids)).all()}
+    ratings={tid:(round(float(average),2),count) for tid,average,count in db.query(
+        models.SessionFeedback.therapist_id,func.avg(models.SessionFeedback.rating),func.count(models.SessionFeedback.id)
+    ).filter(models.SessionFeedback.center_id==actor.id,models.SessionFeedback.therapist_id.in_(ids)).group_by(models.SessionFeedback.therapist_id).all()}
     grouped={}
     for a,c in db.query(models.ChildTherapist,models.Child).join(models.Child,models.Child.id==models.ChildTherapist.child_id).filter(models.ChildTherapist.therapist_id.in_(ids),models.Child.deleted_at.is_(None)).all():
         grouped.setdefault(a.therapist_id,[]).append({"_id":c.id,"name":c.name,"diagnosis":c.diagnosis,"severity":c.severity or "","therapy_type":a.therapy_type})
     for u in users:
         p=profiles.get(u.id);children=grouped.get(u.id,[])
-        out.append({"_id":u.id,"name":u.name,"phone":u.phone,"specialties":p.conditions_handled if p else [],"therapy_methods":p.therapy_methods if p else [],"qualification":p.qualification if p else "","years_experience":p.years_experience if p else 0,"children":children})
+        average,count=ratings.get(u.id,(None,0))
+        out.append({"_id":u.id,"name":u.name,"phone":u.phone,"specialties":p.conditions_handled if p else [],"therapy_methods":p.therapy_methods if p else [],"qualification":p.qualification if p else "","years_experience":p.years_experience if p else 0,"children":children,"session_rating_average":average,"session_rating_count":count})
     return out
 
 @router.get("/staff")

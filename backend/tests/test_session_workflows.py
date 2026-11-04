@@ -50,6 +50,31 @@ def test_feedback_requires_completion(client,family):
     sid=session(family,'cancelled')
     assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=family['P'],json={'rating':3}).status_code==409
 
+def test_therapist_overview_ratings_are_live_and_centre_scoped(client,family):
+    first=session(family);second=session(family)
+    for sid,rating in [(first,5),(second,2)]:
+        assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=family['P'],json={'rating':rating}).status_code==200
+    other=bootstrap(client,'Rating isolation')
+    sid=session(other)
+    assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=other['P'],json={'rating':1}).status_code==200
+    fresh=client.post('/api/v1/users/therapists',headers=family['H'],json={'name':'Unrated therapist','phone':'+919999100701','password':'strongpass123','qualification':'MOT','available_slots':[]})
+    assert fresh.status_code==201,fresh.text
+    def overview(auth):
+        result=client.get('/api/v1/users/therapists-overview',headers=auth)
+        assert result.status_code==200
+        return {row['_id']:row for row in result.json()}
+    rows=overview(family['H']);rated=rows[family['therapist']['_id']]
+    assert rated['session_rating_average']==3.5 and rated['session_rating_count']==2
+    assert rows[fresh.json()['_id']]['session_rating_average'] is None
+    assert rows[fresh.json()['_id']]['session_rating_count']==0
+    assert other['therapist']['_id'] not in rows
+    assert overview(other['H'])[other['therapist']['_id']]['session_rating_average']==1
+    assert client.patch(f'/api/v1/sessions/{second}/feedback',headers=family['P'],json={'rating':4}).status_code==200
+    updated=overview(family['H'])[family['therapist']['_id']]
+    assert updated['session_rating_average']==4.5 and updated['session_rating_count']==2
+    for auth in [family['P'],family['T']]:
+        assert client.get('/api/v1/users/therapists-overview',headers=auth).status_code==403
+
 def test_linked_workflow_times_keep_the_session_timezone(client,family):
     completed=session(family)
     future=session(family,'scheduled',True)

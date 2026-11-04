@@ -4,7 +4,7 @@ NaiviSense connects centre heads, therapists, specialists and parents around a c
 
 ## Centre-head navigation
 
-- **Home** — centre overview, enrollment actions, recent sessions and searchable people directories.
+- **Home** — centre overview, enrollment actions, recent sessions and searchable people directories. Therapist cards show the average and count of parent session reviews, separate from clinical progress.
 - **AI Workspace** — choose a child for clinical AI chat, manage reviewed references and check AI availability.
 - **Reviews & Feedback** — opens session reviews, feedback-related change requests and follow-ups directly. Calendar, payments, verification, notifications, profile and settings stay in the centre menu.
 
