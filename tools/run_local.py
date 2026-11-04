@@ -50,7 +50,7 @@ def load_local_ai_env(env, path=None):
             values[key] = value
     if values.get('AI_GENERATION_PROVIDER', 'gemini') != 'gemini':
         raise ValueError('The local AI file currently supports Gemini only')
-    if not re.fullmatch(r'[A-Za-z0-9_.-]+', values.get('GEMINI_MODEL', 'gemini-flash-latest')):
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', values.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')):
         raise ValueError('Local Gemini model must be a model identifier')
     env.update(values)
 

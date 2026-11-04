@@ -222,14 +222,29 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         _voiceUsed = inputMode == 'speech';
       }
       final error = ErrorHandlerService.handle(e);
-      AppToast.showError(
-        context,
-        error.code == 'AI_NOT_CONFIGURED'
-            ? 'AI is not configured on the server yet.'
-            : error.code == 'AI_UPSTREAM_ERROR'
-            ? 'AI could not answer. Your message is kept; please retry.'
-            : error.message,
-      );
+      final message = switch (error.code) {
+        'AI_TIMEOUT' || 'TIMEOUT' =>
+          'AI took too long to respond. Your message is kept; please try again.',
+        'AI_BUSY' || 'AI_QUEUE_FULL' =>
+          'AI is handling other requests. Your message is kept; try again shortly.',
+        'AI_PROVIDER_QUOTA' || 'AI_QUOTA_EXCEEDED' || 'RATE_LIMITED' =>
+          'AI usage limit reached. Your message is kept; try again later.',
+        'CONNECTION_ERROR' =>
+          'Cannot reach the AI service. Your message is kept; check your connection and try again.',
+        'AI_NOT_CONFIGURED' => 'AI is not configured on the server yet.',
+        'AI_UPSTREAM_ERROR' ||
+        'AI_EMPTY_RESPONSE' ||
+        'AI_INCOMPLETE_RESPONSE' ||
+        'AI_RESPONSE_TOO_LARGE' =>
+          'AI could not answer. Your message is kept; please retry.',
+        _ =>
+          error.statusCode != null &&
+                  error.statusCode! >= 500 &&
+                  !(error.code?.startsWith('AI_') ?? false)
+              ? 'AI could not answer right now. Your message is kept; please retry.'
+              : error.message,
+      };
+      AppToast.showError(context, message);
     }
   }
 

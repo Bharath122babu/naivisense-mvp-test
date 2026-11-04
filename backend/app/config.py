@@ -78,7 +78,7 @@ class Settings:
     ai_centre_per_minute: int = field(default_factory=lambda: int(os.getenv('AI_CENTRE_PER_MINUTE','40')))
     ai_centre_per_day: int = field(default_factory=lambda: int(os.getenv('AI_CENTRE_PER_DAY','500')))
     ai_provider_concurrency: int = field(default_factory=lambda: int(os.getenv('AI_PROVIDER_CONCURRENCY','2')))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     gemini_embedding_model: str = field(default_factory=lambda: os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2"))
     gemini_embedding_dimensions: int = field(default_factory=lambda: int(os.getenv("GEMINI_EMBEDDING_DIMENSIONS", "768")))
     google_client_id: str = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID", ""))

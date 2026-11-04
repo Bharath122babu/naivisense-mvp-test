@@ -194,6 +194,16 @@ class ErrorHandlerService {
   }
 
   static String? _recoveryMessage(String code) => switch (code) {
+    'AI_TIMEOUT' => 'AI did not respond in time. Please try again.',
+    'AI_BUSY' || 'AI_QUEUE_FULL' =>
+      'AI is handling other requests. Please try again shortly.',
+    'AI_PROVIDER_QUOTA' || 'AI_QUOTA_EXCEEDED' =>
+      'The AI usage limit was reached. Please try again later.',
+    'AI_UPSTREAM_ERROR' ||
+    'AI_EMPTY_RESPONSE' ||
+    'AI_INCOMPLETE_RESPONSE' ||
+    'AI_RESPONSE_TOO_LARGE' =>
+      'AI could not return a complete answer. Please try again.',
     'EDIT_CONFLICT' || 'EDIT_VERSION_REQUIRED' =>
       'This record may have changed. Keep your input, reopen the latest record and compare before saving again.',
     'AI_NOT_CONFIGURED' ||

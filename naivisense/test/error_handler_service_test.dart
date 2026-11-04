@@ -25,6 +25,36 @@ DioException failure({
 }
 
 void main() {
+  for (final code in [
+    'AI_TIMEOUT',
+    'AI_BUSY',
+    'AI_PROVIDER_QUOTA',
+    'AI_UPSTREAM_ERROR',
+    'AI_INCOMPLETE_RESPONSE',
+  ]) {
+    test(
+      '$code uses AI-specific recovery copy without leaking upstream text',
+      () {
+        final result = ErrorHandlerService.handle(
+          failure(
+            status: 504,
+            data: {
+              'error': {
+                'code': code,
+                'message': 'SECRET provider response',
+                'retryable': true,
+              },
+            },
+          ),
+        );
+        expect(result.message, contains('AI'));
+        expect(result.message, isNot(contains('changes were saved')));
+        expect(result.message, isNot(contains('SECRET')));
+        expect(result.code, code);
+        expect(result.retryable, isTrue);
+      },
+    );
+  }
   test(
     'HTTP-date rate limit uses server time and malformed delays are ignored',
     () {

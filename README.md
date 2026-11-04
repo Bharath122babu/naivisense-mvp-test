@@ -92,7 +92,7 @@ Backend tests use disposable data. PostgreSQL and Redis integration checks requi
 
 ## Configuration and delivery
 
-For the local launcher, put `AI_GENERATION_PROVIDER=gemini`, `GEMINI_MODEL=gemini-flash-latest` and your `GEMINI_API_KEY` in `.local/ai.env`. The file is ignored by Git; the launcher reads only those three settings. Restart the launcher after changing it. Provider availability and successful generation are separate checks; a timeout remains an error, not a generated answer.
+For the local launcher, put `AI_GENERATION_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite` and your `GEMINI_API_KEY` in `.local/ai.env`. The file is ignored by Git; the launcher reads only those three settings. Restart the launcher after changing it. Provider availability and successful generation are separate checks; a timeout remains an error, not a generated answer.
 
 To refine an existing marked synthetic cohort to the current data contracts, stop the app and run `python tools/fill_synthetic_workflows.py --refine --apply`, then restart it. This retains account IDs, login numbers, passwords, child/family links, assessment results and booked times. It replaces repetitive generated care text, repairs attendance relationships, creates shorter replacement home plans and prunes redundant generated logs. Manual completion submissions are retained. A backup is made first and cross-record checks must pass before commit. Run `python tools/fill_synthetic_workflows.py --verify` for a read-only check. A schema fingerprint makes later model drift fail verification instead of silently accepting an outdated seed.
 

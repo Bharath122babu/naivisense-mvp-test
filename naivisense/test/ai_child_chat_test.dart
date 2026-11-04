@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 import 'package:naivisense/data/models/chat_message.dart';
 import 'package:naivisense/data/models/child.dart';
 import 'package:naivisense/data/repositories/chatbot_repository.dart';
@@ -120,6 +121,57 @@ Future<void> showChat(
 }
 
 void main() {
+  for (final clinical in [false, true]) {
+    for (final failure in [
+      (504, 'AI_TIMEOUT', 'AI took too long to respond.'),
+      (503, 'AI_BUSY', 'AI is handling other requests.'),
+      (429, 'AI_PROVIDER_QUOTA', 'AI usage limit reached.'),
+      (500, 'INTERNAL_ERROR', 'AI could not answer right now.'),
+    ]) {
+      testWidgets(
+        'Chat keeps input with actionable ${failure.$2}, clinical=$clinical',
+        (tester) async {
+          final options = RequestOptions(path: '/ai/chat', method: 'POST');
+          final repo = FakeChatRepository()
+            ..sendError = DioException(
+              requestOptions: options,
+              type: DioExceptionType.badResponse,
+              response: Response(
+                requestOptions: options,
+                statusCode: failure.$1,
+                data: {
+                  'error': {
+                    'code': failure.$2,
+                    'message': 'SECRET provider internals',
+                    'retryable': true,
+                  },
+                },
+              ),
+            );
+          await showChat(tester, repo, clinical: clinical, child: clinical
+            ? const ChildModel(id:'clinical-child',name:'Riya',ageYears:6,
+                diagnosis:[],severity:'mild',centerId:'centre',therapists:[],parentId:'parent')
+            : null);
+          await tester.enterText(
+            find.byType(TextField),
+            'What is the plan today?',
+          );
+          await tester.tap(find.byIcon(Icons.send_rounded));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            'What is the plan today?',
+          );
+          expect(find.textContaining(failure.$3), findsOneWidget);
+          expect(find.textContaining('Your message is kept'), findsOneWidget);
+          expect(find.textContaining('changes were saved'), findsNothing);
+          expect(find.textContaining('SECRET'), findsNothing);
+          expect(find.byType(SelectableText), findsNothing);
+        },
+      );
+    }
+  }
   testWidgets('voice transcript is editable and never sends automatically', (
     tester,
   ) async {
