@@ -7,14 +7,10 @@ from ..tenancy import get_child, visible_children
 from ..serializers import iso
 from ..config import get_settings
 from ..errors import AppError
-from .center_time import aware
+from .center_time import aware, center_zone
 
-def ai_child_context(db,user,child,purpose):
-    if get_settings().production_like and not get_settings().ai_clinical_tasks_enabled:
-        raise AppError(503,'AI_CLINICAL_ACCEPTANCE_REQUIRED','AI care tasks are awaiting clinical and data-processing acceptance')
-    if user is not None:
-        child=get_child(db,user,child.id)
-    consent=child.consent_record or {};provider=get_settings().ai_generation_provider
+def require_provider_consent(child,provider):
+    consent=child.consent_record or {}
     restricted=(get_settings().production_like or (get_settings().public_test_mode and consent.get('synthetic_data') is not True)
                 or provider!='gemini' or 'external_ai_providers' in consent)
     if restricted and consent.get('allow_external_ai') is not True:
@@ -22,6 +18,14 @@ def ai_child_context(db,user,child,purpose):
     providers=consent.get('external_ai_providers',['gemini'] if consent.get('allow_external_ai') is True else [])
     if restricted and (not isinstance(providers,list) or provider not in providers):
         raise AppError(403,'AI_PROVIDER_CONSENT_REQUIRED','Guardian permission for the selected AI provider is required')
+
+
+def ai_child_context(db,user,child,purpose):
+    if get_settings().production_like and not get_settings().ai_clinical_tasks_enabled:
+        raise AppError(503,'AI_CLINICAL_ACCEPTANCE_REQUIRED','AI care tasks are awaiting clinical and data-processing acceptance')
+    if user is not None:
+        child=get_child(db,user,child.id)
+    require_provider_consent(child,get_settings().ai_generation_provider)
     now=datetime.now(timezone.utc);dob=child.birth_date or aware(child.dob).date()
     medical=child.medical or {}
     if medical.get('medications') and medical.get('current_medications') and medical['medications']!=medical['current_medications']:
@@ -146,7 +150,9 @@ def _fit_context(context):
 def care_records(db,child,*,parent):
     """Read fresh, child-scoped facts. Published plans are separate from AI drafts."""
     now=datetime.now(timezone.utc)
+    local_now=now.astimezone(center_zone(db,child.center_id))
     result={'as_of':iso(now),'scope':'parent' if parent else 'clinical',
+            'local_date':local_now.date().isoformat(),'timezone':str(local_now.tzinfo),
             'limits':'Most recent records only; absence is not evidence of no condition or progress.',
             'home_plans':[],'diet_plans':[],'progress':[],'goals':[]}
     sources=[]
@@ -185,6 +191,10 @@ def care_records(db,child,*,parent):
     result['goals']=[{**source(g,f'G{i+1}'),**{k:getattr(g,k) for k in
         ('title','description','status','target_date','updated_at')}} for i,g in enumerate(
         goals.order_by(models.Goal.updated_at.desc(),models.Goal.id).limit(10).all())]
+    upcoming=db.query(models.Session).filter_by(center_id=child.center_id,child_id=child.id,status='scheduled').filter(
+        models.Session.scheduled_at>=now).order_by(models.Session.scheduled_at,models.Session.id).limit(5).all()
+    result['upcoming_sessions']=[{**source(s,f'U{i+1}'),'type':s.type,'status':s.status,
+        'scheduled_at':aware(s.scheduled_at).astimezone(local_now.tzinfo).isoformat()} for i,s in enumerate(upcoming)]
     if not parent:
         assessments=db.query(models.Assessment).filter_by(center_id=child.center_id,child_id=child.id,is_complete=True).order_by(
             models.Assessment.date.desc(),models.Assessment.id).limit(3).all()

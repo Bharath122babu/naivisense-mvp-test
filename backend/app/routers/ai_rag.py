@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from dataclasses import replace
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
 from ..pagination import Page
@@ -21,7 +22,7 @@ from ..services.provider_boundary import ProviderGuard, release_read
 from ..services.ai_draft_validation import validate as validate_draft, instruction as draft_instruction
 from ..services.rag import ingest, retrieve
 from ..config import get_settings
-from ..services.ai_context import ai_child_context, chat_child_context, resolve_chat_child
+from ..services.ai_context import ai_child_context, chat_child_context, require_provider_consent, resolve_chat_child
 from ..operations import OperationRoute,commit_result
 from ..services import ai_trace
 
@@ -158,9 +159,18 @@ def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles("par
     if not parent_id:raise AppError(422,"VALIDATION_ERROR","parent_id is required")
     ensure_same_center_user(db,user,parent_id,{"parent"})
     child=resolve_chat_child(db,user,child_id=data.get('child_id'),child_name=data.get('child_name'),parent_id=parent_id)
-    t=db.query(models.ChatThread).filter_by(center_id=center_id_for(user),parent_id=parent_id,child_id=child.id,is_active=True).order_by(models.ChatThread.updated_at.desc(),models.ChatThread.id).first()
+    scope={'center_id':center_id_for(user),'parent_id':parent_id,'child_id':child.id,'is_active':True}
+    active=db.query(models.ChatThread).filter_by(**scope)
+    t=active.first()
     if t is None:
-        t=models.ChatThread(center_id=center_id_for(user),parent_id=parent_id,child_id=child.id,title=str(data.get('title') or child.name+' support')[:200]);db.add(t);db.commit()
+        t=models.ChatThread(**scope,title=str(data.get('title') or child.name+' support')[:200]);db.add(t)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            t=active.first()
+            if t is None:raise
+            _thread(db,user,t.id)
     return {**model_dict(t),'child_name':child.name}
 @chat_router.get("/thread/{i}/messages")
 def history(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
@@ -222,10 +232,15 @@ def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='te
     context=chat_child_context(db,user,child)
     notice=None
     try:
+        if 'gemini' not in {p.strip() for p in get_settings().ai_approved_providers.split(',')}:
+            raise AppError(503,'AI_PROVIDER_NOT_APPROVED','Reference search provider is not approved')
+        require_provider_consent(child,'gemini')
         knowledge=retrieve(db,center_id=child.center_id,query=message,top_k=4,audience='parent' if parent else 'clinical')
     except AppError as error:
         # Record facts remain usable when optional knowledge search is unavailable.
         knowledge=[];notice='Knowledge search unavailable; answer uses supplied child records only.'
+    if caregiver_guard:caregiver_guard.revalidate(db)
+    actor,child=guard.revalidate(db)
     for i,chunk in enumerate(knowledge):chunk['source']=f'K{i+1}'
     role_instruction=(
         'You support this child\'s caregiver. Explain published plans; never replace them or expose private clinician notes.' if parent else
@@ -257,9 +272,9 @@ def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='te
         for key,rows in context['care_records'].items() if isinstance(rows,list) for row in rows if isinstance(row,dict) and 'source' in row]
     sources.extend({'label':k['source'],'title':'Caregiver guidance' if parent else 'Centre guidance'} for k in knowledge)
     known={source['label'] for source in sources}
-    unknown=set(re.findall(r'\[([HDPGASKCRVT]\d+)\]',reply))-known
+    unknown=set(re.findall(r'\[([HDPGASKCRVTU]\d+)\]',reply))-known
     if unknown:
-        reply=re.sub(r'\[([HDPGASKCRVT]\d+)\]',lambda m:m.group(0) if m.group(1) in known else '',reply)
+        reply=re.sub(r'\[([HDPGASKCRVTU]\d+)\]',lambda m:m.group(0) if m.group(1) in known else '',reply)
         notice='Some AI reference labels could not be verified. Ask the clinical team to review the answer.'
     return reply,{'child_id':child.id,'child_name':child.name,'model':client.model,'context_sources':sources,'notice':notice}
 
@@ -271,27 +286,10 @@ def clinical_child_by_name(name:str,user=Depends(require_roles('center_head','th
     return {'child_id':child.id,'child_name':child.name}
 
 
-def _clinical_message_child(db,user,data):
-    # Candidate names are access-scoped; do not hydrate private clinical JSON.
-    centre_children=db.query(models.Child.id,models.Child.name).filter(
-        models.Child.center_id==center_id_for(user),models.Child.deleted_at.is_(None),
-        child_scope(db,user,models.Child.id)).all()
-    matches=[c for c in centre_children if re.search(r'(?<!\w)'+re.escape(c.name.strip())+r'(?!\w)',data.message,re.IGNORECASE)]
-    if len({c.name.casefold() for c in matches})>1:
-        raise AppError(422,'MULTIPLE_CHILDREN','Ask about one child at a time so records cannot be mixed')
-    if len(matches)>1:
-        match=next((c for c in matches if c.id==data.child_id),None)
-        if match is None:raise AppError(409,'CHILD_AMBIGUOUS','Open the correct child profile to start chat')
-    elif matches:match=matches[0]
-    else:return resolve_chat_child(db,user,child_id=data.child_id,child_name=data.child_name)
-    return get_child(db,user,match.id)
-
-
 @ai_router.post('/chat')
 def clinical_chat(data:ClinicalChatWrite,user=Depends(require_roles('center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
-    child=_clinical_message_child(db,user,data)
-    same_child=(data.child_id==child.id) if data.child_id else bool(data.child_name and data.child_name.casefold()==child.name.casefold())
-    recent=[turn.model_dump() for turn in data.history] if same_child else []
+    child=resolve_chat_child(db,user,child_id=data.child_id,child_name=data.child_name)
+    recent=[turn.model_dump() for turn in data.history] if data.child_id or data.child_name else []
     reply,metadata=_chat_answer(db,user,child,req_str({'message':data.message},'message',1,10000),recent,input_mode=data.input_mode)
     db.commit()
     return {'role':'assistant','content':reply,'created_at':datetime.now(timezone.utc).isoformat(),**metadata,

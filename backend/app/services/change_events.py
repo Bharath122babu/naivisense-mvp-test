@@ -20,7 +20,7 @@ RESOURCES = {
     models.DietRequest: ('diet_requests',), models.Attendance: ('sessions',),
     models.Notification: ('notifications',), models.Payment: ('payments',),
     models.SystemSetting: ('accounts',), models.ChatThread: ('chat',), models.ChatMessage: ('chat',),
-    models.SessionFeedback: ('sessions',), models.SessionChangeRequest: ('sessions',),
+    models.SessionFeedback: ('sessions','accounts'), models.SessionChangeRequest: ('sessions',),
     models.KnowledgeDocument: ('knowledge',), models.KnowledgeChunk: ('knowledge',),
 }
 TRACKED = set(RESOURCES)

@@ -72,6 +72,10 @@ def test_therapist_overview_ratings_are_live_and_centre_scoped(client,family):
     assert client.patch(f'/api/v1/sessions/{second}/feedback',headers=family['P'],json={'rating':4}).status_code==200
     updated=overview(family['H'])[family['therapist']['_id']]
     assert updated['session_rating_average']==4.5 and updated['session_rating_count']==2
+    with SessionLocal() as db:
+        revision=db.query(models.ResourceRevision).filter_by(center_id=family['center']['id'],
+            child_id=family['child']['_id'],resource='accounts').one()
+        assert revision.revision==3
     for auth in [family['P'],family['T']]:
         assert client.get('/api/v1/users/therapists-overview',headers=auth).status_code==403
 

@@ -116,6 +116,29 @@ def test_old_local_database_upgrades_before_metadata_creates_new_tables(tmp_path
         with engine.connect() as db:assert db.execute(sa.text('SELECT version_num FROM alembic_version')).scalar_one()==CURRENT_REVISION
     finally:engine.dispose()
 
+
+def test_active_chat_migration_preserves_duplicate_threads_and_messages(tmp_path):
+    from app import models
+    engine=sa.create_engine('sqlite:///'+str(tmp_path/'chat-duplicates.db'))
+    now=datetime.now(timezone.utc)
+    threads=models.ChatThread.__table__
+    messages=models.ChatMessage.__table__
+    try:
+        Base.metadata.create_all(engine)
+        with engine.begin() as db:
+            db.execute(sa.text('DROP INDEX uq_chat_thread_one_active'))
+            command.stamp(migration_config(db),'0012_data_foundation')
+            scope={'center_id':'centre','parent_id':'parent','child_id':'child','is_active':True}
+            db.execute(threads.insert(),[dict(scope,id='older',updated_at=now.replace(year=2020)),
+                                         dict(scope,id='newer',updated_at=now)])
+            db.execute(messages.insert().values(thread_id='older',role='user',content='Preserved'))
+            command.upgrade(migration_config(db),'head')
+            assert dict(db.execute(sa.select(threads.c.id,threads.c.is_active)).all())=={'older':False,'newer':True}
+            assert db.scalar(sa.select(messages.c.content))=='Preserved'
+            with pytest.raises(sa.exc.IntegrityError),db.begin_nested():
+                db.execute(threads.insert().values(**scope,id='duplicate'))
+    finally:engine.dispose()
+
 def test_membership_upgrade_preserves_existing_accounts_and_children(tmp_path):
     from app.schema_compat import upgrade_local
     engine=sa.create_engine('sqlite:///'+str(tmp_path/'membership-upgrade.db'))

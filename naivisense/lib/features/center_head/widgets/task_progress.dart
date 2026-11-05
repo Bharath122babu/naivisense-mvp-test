@@ -1,3 +1,4 @@
+import '../../../core/utils/plan_schedule.dart';
 import '../../../data/models/home_plan.dart';
 import '../../../data/repositories/home_plans_repository.dart';
 
@@ -50,31 +51,14 @@ class TaskProgress {
   });
 }
 
-const _dayNames = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-];
-
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-/// Whether [task] was actually expected on [day], per its own real
-/// schedule — `daysOfWeek` uses the backend's lowercase day-name strings
-/// (`'monday'..'sunday'`), matched against Dart's own `DateTime.weekday`
-/// (1=Monday..7=Sunday), not a separate numbering convention.
-bool _isExpectedOn(HomePlanTask task, DateTime day) {
-  if (task.frequency != 'weekly') return true;
-  if (task.daysOfWeek.isEmpty) return false;
-  final dayName = _dayNames[day.weekday - 1];
-  return task.daysOfWeek.any((d) => d.toLowerCase() == dayName);
-}
+bool _isExpectedOn(HomePlanTask task, DateTime day) =>
+    !isFlexibleWeekly(task.frequency, task.daysOfWeek) &&
+    isPlanItemScheduled(task.frequency, task.daysOfWeek, day);
 
 /// The single log that "counts" for [day] — the most recently logged
 /// one, if a task was somehow logged more than once in a day.

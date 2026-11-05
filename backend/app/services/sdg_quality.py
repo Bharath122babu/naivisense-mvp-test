@@ -9,6 +9,7 @@ from sqlalchemy import text, func
 from .. import models
 from ..db import Base
 from .center_time import aware
+from .plan_schedule import occurrence_start, scheduled_on
 from .synthetic_workflows import _guard
 
 
@@ -84,7 +85,7 @@ def verify_sdg_quality(db, center_id, *, as_of=None):
             check(assessment is not None and assessment.child_id == review.child_id and aware(assessment.date) <= aware(review.period_end), 'review_assessment_time')
     for cls, link, item_key, plan_cls, kind in [(models.HomeTaskLog,'home_plan_id','task_id',models.HomePlan,'home'),
                                                (models.MealLog,'diet_plan_id','meal_id',models.DietPlan,'diet')]:
-        weeks = set()
+        occurrences = set()
         for log in db.query(cls).filter_by(center_id=center_id):
             plan = db.get(plan_cls,getattr(log,link))
             items = plan.tasks if kind == 'home' else plan.meals
@@ -92,8 +93,9 @@ def verify_sdg_quality(db, center_id, *, as_of=None):
             check(plan.child_id == log.child_id and item is not None and db.get(models.Child,log.child_id).parent_id == log.logged_by, 'care_log_relationship')
             check(aware(log.logged_at) <= now and aware(plan.start_date).date() <= log.log_date <= aware(plan.end_date).date(), 'care_log_time')
             if item and item.get('frequency') == 'weekly':
-                key = (plan.id,getattr(log,item_key),log.log_date.isocalendar()[:2])
-                check(key not in weeks,'one_weekly_completion'); weeks.add(key)
+                key = (plan.id,getattr(log,item_key),occurrence_start(item,log.log_date))
+                check(scheduled_on(item,log.log_date),'weekly_completion_scheduled')
+                check(key not in occurrences,'one_weekly_completion'); occurrences.add(key)
         for verification in db.query(models.Verification).filter_by(center_id=center_id,log_type=kind):
             log = db.get(cls,verification.log_id)
             check(log is not None and log.child_id == verification.child_id, 'verification_relationship')

@@ -17,6 +17,7 @@ from ..services.ai_limits import ai_budget
 from ..services.rag import retrieve
 from ..services.ai_context import ai_child_context
 from ..services.center_time import today,aware,center_zone
+from ..services.plan_schedule import occurrence_window, scheduled_on, weekday_index
 from ..operations import commit_result
 
 home_router=APIRouter(prefix="/home-plans",tags=["home-plans"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
@@ -59,12 +60,8 @@ def _recurrence(item, field):
     if frequency not in {'daily','weekly'}:
         raise AppError(422,'VALIDATION_ERROR',f'Invalid {field} frequency')
     days=ensure_list(item.get('days_of_week',[]),'days_of_week',7)
-    names={'mon','monday','tue','tuesday','wed','wednesday','thu','thursday',
-           'fri','friday','sat','saturday','sun','sunday'}
-    for day in days:
-        if isinstance(day,bool) or not ((isinstance(day,int) and 0<=day<=6) or
-                                      (isinstance(day,str) and day.lower() in names)):
-            raise AppError(422,'VALIDATION_ERROR','days_of_week must contain valid weekday names or integers 0-6 (Monday=0)')
+    if any(weekday_index(day) is None for day in days):
+        raise AppError(422,'VALIDATION_ERROR','days_of_week must contain valid weekday names or integers 0-6 (Monday=0)')
     return frequency,days
 
 
@@ -270,7 +267,7 @@ def home_update(plan_id:str,data:dict=Body(...),user=Depends(require_roles("ther
         d=db.get(models.AiDraft,p.draft_id)
         if d:d.structured_content={k:(v.isoformat() if isinstance(v,datetime) else v) for k,v in vals.items()}
     db.commit();return home_plan_dict(p)
-def _home_occurrence(db,user,plan_id,task_id,log_date):
+def _home_occurrence(db,user,plan_id,task_id,log_date,*,require_scheduled=False):
     plan=db.get(models.HomePlan,plan_id)
     if not plan:raise AppError(404,'NOT_FOUND','Plan not found')
     child=get_child(db,user,plan.child_id,True)
@@ -279,10 +276,11 @@ def _home_occurrence(db,user,plan_id,task_id,log_date):
     task=next((t for t in (plan.tasks or []) if str(t.get('task_id'))==task_id),None)
     if not task or task.get('archived'):raise AppError(404,'NOT_FOUND','Task not found')
     query=db.query(models.HomeTaskLog).filter_by(home_plan_id=plan.id,task_id=task_id,child_id=child.id)
-    if task.get('frequency')=='weekly':
-        monday=day-timedelta(days=day.weekday());query=query.filter(models.HomeTaskLog.log_date>=monday,models.HomeTaskLog.log_date<monday+timedelta(days=7))
-    else:query=query.filter_by(log_date=day)
+    start,end=occurrence_window(task,day)
+    query=query.filter(models.HomeTaskLog.log_date>=start,models.HomeTaskLog.log_date<end)
     log=query.populate_existing().with_for_update().first()
+    if require_scheduled and not log and not scheduled_on(task,day):
+        raise AppError(422,'CARE_ITEM_NOT_SCHEDULED','This task is not scheduled for that day')
     verification=db.query(models.Verification).filter_by(log_id=log.id,log_type='home').populate_existing().with_for_update().one_or_none() if log else None
     return plan,child,day,log,verification
 
@@ -307,7 +305,7 @@ def home_log(request:Request,plan_id:str,task_id:str,note:str=Form("Completed"),
     from ..services.storage import save_upload_sync,commit_upload,enqueue_replaced_media,delete_media_file
     from pathlib import Path
     note=req_str({'note':note},'note',0,5000)
-    plan,child,day,log,verification=_home_occurrence(db,user,plan_id,task_id,log_date)
+    plan,child,day,log,verification=_home_occurrence(db,user,plan_id,task_id,log_date,require_scheduled=True)
     if image and log:_unreviewed(log,verification,user)
     path=None;url=None
     if image:
@@ -319,7 +317,7 @@ def home_log(request:Request,plan_id:str,task_id:str,note:str=Form("Completed"),
         if image:
             user=get_current_user(request,request.headers.get('authorization'),db)
             if identity!=(user.id,center_id_for(user),user.role):raise AppError(409,'ACCESS_CHANGED','Your access changed during upload')
-            plan,child,day,log,verification=_home_occurrence(db,user,plan_id,task_id,log_date)
+            plan,child,day,log,verification=_home_occurrence(db,user,plan_id,task_id,log_date,require_scheduled=True)
             if snapshot!=(plan.child_id,plan.updated_at,day,log.id if log else None):
                 raise AppError(409,'PLAN_CHANGED','The task or progress record changed during upload; refresh before trying again')
             if log:_unreviewed(log,verification,user)
@@ -393,16 +391,16 @@ def diet_log(plan_id:str,meal_id:str,data:dict=Body(default={}),user=Depends(req
     c=get_child(db,user,p.child_id,True)
     p=db.query(models.DietPlan).filter_by(id=plan_id).populate_existing().with_for_update().one()
     day=_log_day(db,p,data.get("log_date"))
-    if not any(str(m.get("meal_id"))==meal_id for m in (p.meals or [])):raise AppError(404,"NOT_FOUND","Meal not found")
-    meal=next(m for m in p.meals if str(m.get('meal_id'))==meal_id)
+    meal=next((m for m in p.meals or [] if str(m.get('meal_id'))==meal_id),None)
+    if meal is None:raise AppError(404,"NOT_FOUND","Meal not found")
     query=db.query(models.MealLog).filter_by(diet_plan_id=p.id,meal_id=meal_id,child_id=c.id)
-    if meal.get('frequency')=='weekly':
-        monday=day-timedelta(days=day.weekday());query=query.filter(models.MealLog.log_date>=monday,models.MealLog.log_date<monday+timedelta(days=7))
-    else:query=query.filter_by(log_date=day)
+    start,end=occurrence_window(meal,day)
+    query=query.filter(models.MealLog.log_date>=start,models.MealLog.log_date<end)
     existing=query.first()
     if existing:
         verification=db.query(models.Verification).filter_by(log_id=existing.id,log_type='diet').first()
         return _log_result(db,existing,verification,'diet')
+    if not scheduled_on(meal,day):raise AppError(422,'CARE_ITEM_NOT_SCHEDULED','This meal is not scheduled for that day')
     if data.get('status','completed')!='completed':raise AppError(422,'VALIDATION_ERROR','A new meal log must be completed')
     l=models.MealLog(center_id=c.center_id,diet_plan_id=p.id,child_id=c.id,meal_id=meal_id,logged_by=user.id,status="completed",notes=req_str({"note":data.get("notes") or ""},"note",0,5000),log_date=day);db.add(l);db.flush()
     verification=models.Verification(center_id=c.center_id,log_id=l.id,log_type='diet',child_id=c.id);db.add(verification)

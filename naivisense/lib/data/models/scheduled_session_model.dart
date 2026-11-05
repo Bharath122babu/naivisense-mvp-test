@@ -42,17 +42,18 @@ class ScheduledSessionModel {
   }
 
   static const List<String> _weekDays = [
-    '',
+    'Sun',
     'Mon',
     'Tue',
     'Wed',
     'Thu',
     'Fri',
     'Sat',
-    'Sun',
   ];
 
-  String get daysLabel => days.map((d) => _weekDays[d]).join(', ');
+  String get daysLabel => days
+      .map((d) => d >= 0 && d < _weekDays.length ? _weekDays[d] : d.toString())
+      .join(', ');
 
   String get timeLabel => '$fromTime - $toTime';
 }

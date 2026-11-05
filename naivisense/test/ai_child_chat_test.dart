@@ -148,10 +148,23 @@ void main() {
                 },
               ),
             );
-          await showChat(tester, repo, clinical: clinical, child: clinical
-            ? const ChildModel(id:'clinical-child',name:'Riya',ageYears:6,
-                diagnosis:[],severity:'mild',centerId:'centre',therapists:[],parentId:'parent')
-            : null);
+          await showChat(
+            tester,
+            repo,
+            clinical: clinical,
+            child: clinical
+                ? const ChildModel(
+                    id: 'clinical-child',
+                    name: 'Riya',
+                    ageYears: 6,
+                    diagnosis: [],
+                    severity: 'mild',
+                    centerId: 'centre',
+                    therapists: [],
+                    parentId: 'parent',
+                  )
+                : null,
+          );
           await tester.enterText(
             find.byType(TextField),
             'What is the plan today?',
@@ -201,7 +214,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets(
-    'named clinician switch binds following messages and clears previous child bubbles',
+    'explicit child switch keeps cancelled drafts and clears previous child bubbles on success',
     (tester) async {
       const child = ChildModel(
         id: 'first-child',
@@ -222,6 +235,18 @@ void main() {
       repo.replyChildName = 'Mira Dev';
       await tester.enterText(find.byType(TextField), 'Review Mira Dev');
       await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Riya'), findsOneWidget);
+      expect(find.text('Old child question'), findsOneWidget);
+      await tester.tap(find.text('Change child'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Review Mira Dev'), findsOneWidget);
+      await tester.tap(find.text('Change child'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Mira Dev');
+      await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(find.text('Mira Dev'), findsOneWidget);
       expect(find.text('Old child question'), findsNothing);
@@ -246,11 +271,15 @@ void main() {
   testWidgets('initialization failure has a working retry', (tester) async {
     final repo = FakeChatRepository()
       ..initError = const AppException(
-        'Connection lost',
-        code: 'CONNECTION_ERROR',
+        'The service is temporarily unavailable. Check whether your changes were saved.',
+        code: 'SERVICE_UNAVAILABLE',
+        statusCode: 503,
       );
     await showChat(tester, repo);
-    expect(find.text('Connection lost'), findsOneWidget);
+    expect(
+      find.text('AI chat could not load right now. Please try again.'),
+      findsOneWidget,
+    );
     expect(find.byType(CircularProgressIndicator), findsNothing);
     repo.initError = null;
     await tester.tap(find.text('Retry'));

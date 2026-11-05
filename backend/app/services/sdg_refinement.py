@@ -15,6 +15,7 @@ from ..routers.children import _validate_care_context
 from ..routers.plans import _validate_home, _validate_diet
 from ..schema_version import CURRENT_REVISION
 from .center_time import aware
+from .plan_schedule import occurrence_start, scheduled_on
 from .synthetic_workflows import _guard, _id, workflow_counts
 
 ZONE = ZoneInfo('Asia/Kolkata')
@@ -276,26 +277,24 @@ def refine_sdg(db, center_id, *, as_of=None):
 def _refine_logs(db, child, plan, kind, now, changed):
     cls, link, item_key, items = (models.HomeTaskLog, 'home_plan_id', 'task_id', plan.tasks) if kind == 'home' else (models.MealLog, 'diet_plan_id', 'meal_id', plan.meals)
     lookup = {str(item[item_key]): item for item in items}
-    seen_weeks = set()
+    seen_occurrences = set()
     for log in db.query(cls).filter(getattr(cls, link) == plan.id).order_by(cls.log_date, cls.id).all():
         if not _fictional_log(log):
             continue  # Preserve manually submitted records.
         item = lookup.get(getattr(log, item_key))
-        week = (getattr(log, item_key), log.log_date.isocalendar()[:2])
         stale = log.log_date < now.astimezone(ZONE).date() - timedelta(days=27) or log.log_date > aware(plan.end_date).astimezone(ZONE).date()
-        wrong_day = item and item.get('frequency') == 'weekly' and item.get('days_of_week') and log.log_date.strftime('%a').lower() not in item['days_of_week']
-        duplicate_week = item and item.get('frequency') == 'weekly' and week in seen_weeks
-        if not item or stale or duplicate_week or wrong_day:
+        occurrence = (getattr(log, item_key), occurrence_start(item, log.log_date)) if item else None
+        if not item or stale or occurrence in seen_occurrences or not scheduled_on(item, log.log_date):
             _remove_log(db, log, kind)
             changed['repetitive_logs_removed'] += 1
             continue
-        seen_weeks.add(week)
         hour = {'morning':8, 'afternoon':16, 'evening':19}.get(item.get('time_of_day'), 19)
         logged = datetime.combine(log.log_date, time(hour), ZONE).astimezone(timezone.utc)
         if logged > now:
             _remove_log(db, log, kind)
             changed['future_logs_removed'] += 1
             continue
+        seen_occurrences.add(occurrence)
         log.logged_at = logged
         log.created_at = logged
         log.notes = ['We tried the agreed routine with a short break.', 'Completed with caregiver support.',
@@ -318,14 +317,17 @@ def _refine_logs(db, child, plan, kind, now, changed):
 def _new_home_logs(db, child, plan, now, rng):
     from .sdg_seed import _verification
     start = aware(plan.start_date).astimezone(ZONE).date()
+    seen_occurrences = set()
     for offset in range(8):
         day = start + timedelta(days=offset)
         for task in plan.tasks:
-            if task['frequency'] == 'weekly' and day.strftime('%a').lower() not in task['days_of_week']:
+            occurrence = (task['task_id'], occurrence_start(task, day))
+            if occurrence in seen_occurrences or not scheduled_on(task, day):
                 continue
             logged = datetime.combine(day, time({'morning':8,'afternoon':16,'evening':19}[task['time_of_day']]), ZONE).astimezone(timezone.utc)
             if logged > now or rng.random() > .78:
                 continue
+            seen_occurrences.add(occurrence)
             log = models.HomeTaskLog(id=hashlib.sha256((plan.id+task['task_id']+day.isoformat()).encode()).hexdigest()[:24],
                 center_id=child.center_id, home_plan_id=plan.id, child_id=child.id, task_id=task['task_id'],
                 log_date=day, logged_by=child.parent_id, status='completed', logged_at=logged,

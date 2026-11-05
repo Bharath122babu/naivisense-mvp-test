@@ -11,12 +11,13 @@ def request_json(url,headers,payload,timeout=45.0):
     if not 0<float(timeout)<=60:
         raise AppError(422,'INVALID_PROVIDER_DEADLINE','Provider deadline must be between zero and 60 seconds')
     deadline=time.monotonic()+float(timeout)
-    # Read/write blocks are short enough that the absolute deadline cannot
-    # overrun the 120-second provider lease, even for a trickling response.
-    limits=httpx.Timeout(min(5,float(timeout)),connect=min(5,float(timeout)),write=min(5,float(timeout)),pool=min(2,float(timeout)))
+    # Allow model inference time while keeping a late read within the provider lease.
+    limits=httpx.Timeout(min(45,float(timeout)),connect=min(5,float(timeout)),write=min(5,float(timeout)),pool=min(2,float(timeout)))
     try:
         with httpx.Client(timeout=limits,follow_redirects=False) as client:
             with client.stream('POST',url,headers=headers,json=payload) as response:
+                if time.monotonic()>deadline:
+                    raise AppError(504,'AI_TIMEOUT','AI did not respond in time. Please retry.',retryable=True)
                 if response.status_code>=400:return response.status_code,None
                 body=bytearray()
                 for chunk in response.iter_bytes():

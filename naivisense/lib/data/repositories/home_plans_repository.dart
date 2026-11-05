@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/plan_schedule.dart';
 import '../services/api_service.dart';
 import '../services/error_handler_service.dart';
 import '../models/home_plan.dart';
@@ -225,17 +226,22 @@ class AiHomePlanDraftModel {
   }
 }
 
-/// A completion applies to its centre calendar day (or its weekly period).
+/// A completion applies to its centre calendar day (or its flexible week).
 bool taskLoggedForPeriod(
   HomePlanTask task,
   Iterable<HomeTaskLogEntry> logs,
   DateTime now,
 ) {
   final today = DateTime(now.year, now.month, now.day);
-  final first = task.frequency == 'weekly'
-      ? today.subtract(Duration(days: today.weekday - 1))
+  final flexibleWeek = isFlexibleWeekly(task.frequency, task.daysOfWeek);
+  final first = flexibleWeek
+      ? DateTime(today.year, today.month, today.day - today.weekday + 1)
       : today;
-  final end = first.add(Duration(days: task.frequency == 'weekly' ? 7 : 1));
+  final end = DateTime(
+    first.year,
+    first.month,
+    first.day + (flexibleWeek ? 7 : 1),
+  );
   return logs.any((log) {
     final day = log.logDate ?? log.loggedAt;
     if (day == null || log.taskId != task.taskId || log.status == 'rejected')
@@ -243,4 +249,20 @@ bool taskLoggedForPeriod(
     final date = DateTime(day.year, day.month, day.day);
     return !date.isBefore(first) && date.isBefore(end);
   });
+}
+
+List<({HomePlanTask task, bool logged})> tasksForToday(
+  HomePlanModel plan,
+  Iterable<HomeTaskLogEntry> logs,
+) {
+  final today = plan.centerNow;
+  final planLogs = logs.where((log) => log.planId == plan.id).toList();
+  final entries = <({HomePlanTask task, bool logged})>[];
+  for (final task in plan.tasks) {
+    final logged = taskLoggedForPeriod(task, planLogs, today);
+    if (logged || isPlanItemScheduled(task.frequency, task.daysOfWeek, today)) {
+      entries.add((task: task, logged: logged));
+    }
+  }
+  return entries;
 }

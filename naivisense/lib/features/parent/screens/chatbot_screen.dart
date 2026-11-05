@@ -115,12 +115,22 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
       final error = ErrorHandlerService.handle(e);
       setState(() {
         _loading = false;
-        _error = error.message;
+        _error = _loadError(error);
         _needsName =
             error.code == 'CHILD_REQUIRED' || error.code == 'CHILD_NOT_FOUND';
       });
     }
   }
+
+  String _loadError(AppException error) => switch (error.code) {
+    'CONNECTION_ERROR' =>
+      'Cannot open AI chat. Check your connection and try again.',
+    'TIMEOUT' ||
+    'AI_TIMEOUT' => 'Opening AI chat took too long. Please try again.',
+    _ when (error.statusCode ?? 0) >= 500 =>
+      'AI chat could not load right now. Please try again.',
+    _ => error.message,
+  };
 
   void _scrollToBottom({bool force = false}) {
     final shouldFollow =
@@ -195,15 +205,15 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
 
       if (!mounted || generation != _contextGeneration) return;
 
+      if (widget.clinical &&
+          reply.childId != null &&
+          reply.childId != _clinicalChildId) {
+        throw const AppException(
+          'AI returned a response for a different child. Your message is kept.',
+          code: 'AI_CHILD_MISMATCH',
+        );
+      }
       setState(() {
-        if (widget.clinical && reply.childId != null) {
-          if (reply.childId != _clinicalChildId) {
-            _messages
-              ..clear()
-              ..add(userMsg);
-          }
-          _clinicalChildId = reply.childId;
-        }
         _messages.add(reply);
         _childName = reply.childName ?? _childName;
         _sending = false;
@@ -250,8 +260,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
 
   Future<void> _changeChild() async {
     await ref.read(voiceInputProvider).cancel();
-    _controller.clear();
-    _voiceUsed = false;
+    if (!mounted) return;
     _nameController.clear();
     final name = await showDialog<String>(
       context: context,
@@ -283,17 +292,22 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
           .read(chatbotRepositoryProvider)
           .resolveChildName(name);
       if (!mounted) return;
+      final childId = child['child_id'] as String;
       setState(() {
-        _clinicalChildId = child['child_id'] as String;
+        if (childId != _clinicalChildId) {
+          ++_contextGeneration;
+          _clinicalChildId = childId;
+          _messages.clear();
+          _controller.clear();
+          _voiceUsed = false;
+        }
         _childName = child['child_name'] as String;
-        _messages.clear();
-        _controller.clear();
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      AppToast.showError(context, ErrorHandlerService.handle(e).message);
+      AppToast.showError(context, _loadError(ErrorHandlerService.handle(e)));
     }
   }
 

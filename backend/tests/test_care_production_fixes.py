@@ -29,6 +29,35 @@ def home(client,family):
 def endpoint(plan):return f'/api/v1/home-plans/{plan}/tasks/t1/log'
 
 
+@pytest.mark.parametrize('kind',['home','diet'])
+def test_weekly_logs_track_each_scheduled_day(client,family,monkeypatch,kind):
+    from app.routers import plans
+    monday=date(2026,11,2)
+    day=[monday+timedelta(days=1)]
+    monkeypatch.setattr(plans,'today',lambda *_:day[0])
+    child_id=family['child']['_id']
+    payload=(home_payload if kind=='home' else diet_payload)(child_id)
+    payload.update(start_date='2026-11-02T00:00:00Z',end_date='2026-11-30T00:00:00Z')
+    item=payload['tasks' if kind=='home' else 'meals'][0]
+    item.update(frequency='weekly',days_of_week=[0,'Tue'])
+    created=client.post(f'/api/v1/{kind}-plans',headers=family['T'],json=payload)
+    assert created.status_code==200,created.text
+    plan=created.json()['_id']
+    path=endpoint(plan) if kind=='home' else f"/api/v1/diet-plans/{plan}/meals/{item['meal_id']}/log"
+
+    def complete(value):
+        body={'log_date':value.isoformat()}
+        return client.post(path,headers=family['P'],**({'data':body} if kind=='home' else {'json':body}))
+
+    first,second,retry=complete(monday),complete(day[0]),complete(day[0])
+    assert all(result.status_code==200 for result in (first,second,retry)),[r.text for r in (first,second,retry)]
+    assert first.json()['log']['_id']!=second.json()['log']['_id']==retry.json()['log']['_id']
+    day[0]+=timedelta(days=1)
+    blocked=complete(day[0])
+    assert blocked.status_code==422 and blocked.json()['error']['code']=='CARE_ITEM_NOT_SCHEDULED'
+    assert progress_metrics.occurrence_count(item,monday,day[0])==2
+
+
 @pytest.mark.parametrize('raw,decision',[('completed','approved'),('completed','rejected'),('approved','pending'),('rejected',None)])
 def test_parent_cannot_undo_reviewed_occurrence(client,family,raw,decision):
     plan=home(client,family)
@@ -311,6 +340,7 @@ def test_local_0010_schema_upgrades_to_current_with_nullable_retirement(tmp_path
     try:
         Base.metadata.create_all(local)
         with local.begin() as connection:
+            connection.execute(sa.text('DROP INDEX uq_chat_thread_one_active'))
             for table in ('ai_generation_runs','media_assets','consent_events'):connection.execute(sa.text(f'DROP TABLE {table}'))
             for column in ('birth_date','intake_schema_versions'):connection.execute(sa.text(f'ALTER TABLE children DROP COLUMN {column}'))
             for table in ('home_plans','diet_plans'):connection.execute(sa.text(f'ALTER TABLE {table} DROP COLUMN retired_at'))

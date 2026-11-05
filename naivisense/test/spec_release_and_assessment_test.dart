@@ -154,6 +154,16 @@ void main() {
         taskLoggedForPeriod(weekly, [today], DateTime(2026, 10, 12)),
         isFalse,
       );
+      final scheduled = HomePlanTask.fromJson({
+        'task_id': 'task',
+        'frequency': 'weekly',
+        'days_of_week': ['mon', 'tue'],
+      });
+      expect(taskLoggedForPeriod(scheduled, [today], now), isTrue);
+      expect(
+        taskLoggedForPeriod(scheduled, [today], DateTime(2026, 10, 6)),
+        isFalse,
+      );
     },
   );
   testWidgets('missing domain and measured zero have distinct labels', (

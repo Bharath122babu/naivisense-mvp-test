@@ -13,6 +13,7 @@ from ..routers.assessments import compute,_snapshot
 from ..routers.plans import _validate_home,_validate_diet
 from .centre_codes import assign_code
 from .center_time import aware
+from .plan_schedule import occurrence_start, scheduled_on
 
 ZONE=ZoneInfo('Asia/Kolkata')
 
@@ -178,11 +179,15 @@ def import_sdg(db,data,*,as_of=None,password_factory=None):
                 plan=models.HomePlan(id=stable_id(raw['ref']),center_id=head.id,child_id=child.id,therapist_id=actors[raw['therapist_ref']].id,
                     is_active=active,created_at=at(raw['start_day']),updated_at=at(raw['start_day']),**values)
                 db.add(plan);db.flush()
+                seen_occurrences=set()
                 for day in range(raw['start_day'],min(raw['end_day']+1,60)):
                     if at(day,20)>as_of:continue
+                    local_day=at(day,20).astimezone(ZONE).date()
                     for task in plan.tasks:
-                        if task['frequency']=='weekly' and calendar.day_abbr[(base+timedelta(days=day)).weekday()].lower() not in task['days_of_week']:continue
+                        occurrence=(task['task_id'],occurrence_start(task,local_day))
+                        if occurrence in seen_occurrences or not scheduled_on(task,local_day):continue
                         if rng.random()>source['behaviour']['home_task_completion']:continue
+                        seen_occurrences.add(occurrence)
                         logged=at(day,20)
                         log=models.HomeTaskLog(center_id=head.id,home_plan_id=plan.id,child_id=child.id,task_id=task['task_id'],
                             log_date=logged.astimezone(ZONE).date(),logged_by=parent.id,status='completed',logged_at=logged,
@@ -196,10 +201,15 @@ def import_sdg(db,data,*,as_of=None,password_factory=None):
                 plan=models.DietPlan(center_id=head.id,child_id=child.id,therapist_id=actors[raw['dietician_ref']].id,
                     is_active=True,created_at=at(raw['start_day']),updated_at=at(raw['start_day']),**_validate_diet(payload))
                 db.add(plan);db.flush()
+                seen_occurrences=set()
                 for day in range(raw['start_day'],min(raw['end_day']+1,60)):
                     if at(day,20)>as_of:continue
+                    local_day=at(day,20).astimezone(ZONE).date()
                     for meal in plan.meals:
+                        occurrence=(meal['meal_id'],occurrence_start(meal,local_day))
+                        if occurrence in seen_occurrences or not scheduled_on(meal,local_day):continue
                         if rng.random()>source['behaviour']['meal_plan_adherence']:continue
+                        seen_occurrences.add(occurrence)
                         logged=at(day,20)
                         log=models.MealLog(center_id=head.id,diet_plan_id=plan.id,child_id=child.id,meal_id=meal['meal_id'],
                             log_date=logged.astimezone(ZONE).date(),logged_by=parent.id,status='completed',logged_at=logged,

@@ -164,7 +164,7 @@ class SessionsRepository {
     required String childId,
   }) async {
     try {
-      final res = await _api.get('/parent/child/$childId/sessions/history');
+      final res = await _api.get('/parent/child/$childId/schedule');
 
       if (res.data == null) return [];
 

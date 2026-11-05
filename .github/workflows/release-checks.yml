@@ -2,7 +2,7 @@ name: Test, build and deliver MVP
 
 on:
   push:
-    branches: [main, 'release/**', 'cleanup/**']
+    branches: [main, 'release/**', 'cleanup/**', 'feature/**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -152,8 +152,8 @@ jobs:
     name: Capacity
     uses: ./.github/workflows/production-verification.yml
     with:
-      users: ${{ github.event_name == 'pull_request' && 50 || 250 }}
-      duration_seconds: ${{ github.event_name == 'pull_request' && 30 || 600 }}
+      users: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/')) && 50 || 250 }}
+      duration_seconds: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/')) && 30 || 600 }}
 
   quality:
     name: CI quality gate
@@ -177,7 +177,7 @@ jobs:
 
   android:
     name: Signed Android build
-    if: github.event_name != 'pull_request' && inputs.operations_only != true
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/feature/') && inputs.operations_only != true
     needs: [backend, postgres-business, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -263,7 +263,7 @@ jobs:
 
   package:
     name: Verify and package APK and complete source ZIP
-    if: github.event_name != 'pull_request' && inputs.operations_only != true
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/feature/') && inputs.operations_only != true
     needs: [quality, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

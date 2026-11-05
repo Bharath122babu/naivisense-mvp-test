@@ -143,6 +143,14 @@ void main() {
   });
 
   group('computeTaskProgress — weekly task on specific days', () {
+    for (final day in ['fri', 'Friday', '4']) {
+      test('Recognizes stored weekday $day', () {
+        final task = _weeklyTask(daysOfWeek: [day]);
+        final progress = computeTaskProgress(task, const [], now: DateTime(2026, 9, 11));
+        expect(progress.last7Days.where((day) => day.expected).length, 1);
+        expect(progress.last7Days.last.expected, isTrue);
+      });
+    }
     test('Only the task\'s own listed days are "expected"; other days are neutral, not missed', () {
       final now = DateTime(2026, 9, 11, 10);
       final todayName = _weekdayNameOf(now);

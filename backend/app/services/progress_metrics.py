@@ -1,18 +1,14 @@
 from datetime import date,datetime,timedelta,timezone
 from .. import models
 from .center_time import today,aware,center_zone
+from .plan_schedule import flexible_weekly, occurrence_start, scheduled_on, weekday_index
 
 def occurrence_count(item,start,end):
     if end<start:return 0
-    days=item.get('days_of_week') or []
-    weekdays=['mon','tue','wed','thu','fri','sat','sun']
-    selected={int(day) if isinstance(day,int) else weekdays.index(str(day).lower()[:3]) for day in days if isinstance(day,int) and 0<=day<=6 or str(day).lower()[:3] in weekdays}
-    selected=selected or set(range(7))
-    if item.get('frequency')=='weekly':
-        first=start-timedelta(days=start.weekday());last=end-timedelta(days=end.weekday())
-        if first==last:return int(any(start.weekday()<=day<=end.weekday() for day in selected))
-        weeks=(last-first).days//7+1
-        return weeks-int(not any(day>=start.weekday() for day in selected))-int(not any(day<=end.weekday() for day in selected))
+    if flexible_weekly(item):
+        return (occurrence_start(item,end)-occurrence_start(item,start)).days//7+1
+    days=item.get('days_of_week') if item.get('frequency')=='weekly' else None
+    selected={weekday_index(day) for day in days}-{None} if days else set(range(7))
     weeks,remainder=divmod((end-start).days+1,7)
     return weeks*len(selected)+sum((start.weekday()+offset)%7 in selected for offset in range(remainder))
 
@@ -54,9 +50,9 @@ def _plan_pct(db,child,kind):
             if item.get('archived'):continue
             due=occurrence_count(item,start,end)
             logs=[log for log in logs_by_item.get((plan.id,str(item.get(item_key))),[]) if natural_start<=log.log_date<=natural_end]
-            def key(day):return day.isocalendar()[:2] if item.get('frequency')=='weekly' else day
+            def key(day):return occurrence_start(item,day)
             def expected_occurrence(day):
-                if item.get('frequency')!='weekly':return start<=day<=end
+                if not flexible_weekly(item):return start<=day<=end and scheduled_on(item,day)
                 monday=day-timedelta(days=day.weekday())
                 sunday=monday+timedelta(days=min(6,(date.max-monday).days))
                 return occurrence_count(item,max(start,monday),min(end,sunday))>0

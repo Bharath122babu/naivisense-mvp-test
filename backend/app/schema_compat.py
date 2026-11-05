@@ -22,7 +22,10 @@ def upgrade_local(engine):
             retired = all(inspector.has_table(table) and 'retired_at' in {c['name'] for c in inspector.get_columns(table)}
                           for table in ('home_plans', 'diet_plans'))
             foundation = retired and all(inspector.has_table(table) for table in ('consent_events','media_assets','ai_generation_runs')) and 'intake_schema_versions' in {c['name'] for c in inspector.get_columns('children')}
-            revision = ('0012_data_foundation' if foundation else
+            active_threads = foundation and any(index['name']=='uq_chat_thread_one_active'
+                for index in inspector.get_indexes('chat_threads'))
+            revision = ('0013_active_chat_threads' if active_threads else
+                        '0012_data_foundation' if foundation else
                         '0011_plan_retirement' if retired and inspector.has_table('clinical_revisions') else
                         '0010_clinical_revisions' if inspector.has_table('clinical_revisions') else
                         '0009_resource_revisions' if inspector.has_table('resource_revisions') else

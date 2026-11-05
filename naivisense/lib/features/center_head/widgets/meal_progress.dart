@@ -1,3 +1,4 @@
+import '../../../core/utils/plan_schedule.dart';
 import '../../../data/models/diet_plan.dart';
 import '../../../data/repositories/diet_plans_repository.dart';
 import 'task_progress.dart' show TodayStatus, DayProgress, PlanWeeklyRollup;
@@ -32,16 +33,6 @@ class MealProgress {
   });
 }
 
-const _dayNames = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-];
-
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 bool _sameDay(DateTime a, DateTime b) =>
@@ -50,12 +41,9 @@ bool _sameDay(DateTime a, DateTime b) =>
 /// Whether [meal] was actually expected on [day], per its own real
 /// schedule — same `daysOfWeek`/`DateTime.weekday` matching convention as
 /// `task_progress.dart`'s `_isExpectedOn`.
-bool _isExpectedOn(Meal meal, DateTime day) {
-  if (meal.frequency != 'weekly') return true;
-  if (meal.daysOfWeek.isEmpty) return false;
-  final dayName = _dayNames[day.weekday - 1];
-  return meal.daysOfWeek.any((d) => d.toLowerCase() == dayName);
-}
+bool _isExpectedOn(Meal meal, DateTime day) =>
+    !isFlexibleWeekly(meal.frequency, meal.daysOfWeek) &&
+    isPlanItemScheduled(meal.frequency, meal.daysOfWeek, day);
 
 /// The single log that "counts" for [day] — the most recently logged one,
 /// if a meal was somehow logged more than once in a day.

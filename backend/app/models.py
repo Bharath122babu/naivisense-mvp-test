@@ -514,6 +514,8 @@ Index("uq_payments_provider_order",Payment.razorpay_order_id,unique=True)
 Index("uq_payments_provider_payment",Payment.razorpay_payment_id,unique=True)
 Index("uq_home_plan_one_active", HomePlan.child_id, unique=True, postgresql_where=HomePlan.is_active.is_(True), sqlite_where=HomePlan.is_active.is_(True))
 Index("uq_diet_plan_one_active", DietPlan.child_id, unique=True, postgresql_where=DietPlan.is_active.is_(True), sqlite_where=DietPlan.is_active.is_(True))
+Index("uq_chat_thread_one_active", ChatThread.center_id, ChatThread.parent_id, ChatThread.child_id, unique=True,
+    postgresql_where=ChatThread.is_active.is_(True), sqlite_where=ChatThread.is_active.is_(True))
 
 
 class Operation(Base):

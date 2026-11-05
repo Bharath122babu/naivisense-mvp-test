@@ -278,6 +278,7 @@ def test_non_finite_assessment_values_are_validation_errors(value):
 def test_weekly_task_can_be_undone_without_deleting_previous_weeks(client,family,monkeypatch):
     from app.routers import plans
     payload=home_payload(family['child']['_id']);payload['tasks'][0]['frequency']='weekly'
+    payload['tasks'][0]['days_of_week']=[]
     payload['start_date']='2026-09-01T00:00:00Z';payload['end_date']='2026-11-01T00:00:00Z'
     plan=client.post('/api/v1/home-plans',headers=family['T'],json=payload).json()['_id']
     monday=date(2026,10,5)
