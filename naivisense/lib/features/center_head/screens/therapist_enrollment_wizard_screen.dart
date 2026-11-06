@@ -2,6 +2,7 @@ import 'package:naivisense/shared/widgets/invitation_link_dialog.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:naivisense/core/utils/calendar_date.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -431,18 +432,10 @@ class _TherapistEnrollmentWizardScreenState
     return Scaffold(
       backgroundColor: AppColors.background,
 
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        elevation: 0,
-
-        title: Text(
-          widget.isEditing ? 'Edit Therapist' : 'Enroll New Therapist',
-          style: TextStyle(
-            fontSize: r.sp(18, tablet: 20, desktop: 22),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-
+      appBar: AppTopBar(
+        title: widget.isEditing ? 'Edit Therapist Profile' : 'Enroll New Therapist',
+        subtitle: 'Staff onboarding, credentials & therapy domains',
+        showAccountMenu: false,
         leading: IconButton(
           tooltip: 'Close',
           icon: const Icon(Icons.close),

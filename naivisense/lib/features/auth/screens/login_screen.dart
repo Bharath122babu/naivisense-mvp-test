@@ -64,7 +64,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _phoneError = hasPhone ? null : 'Mobile number is required');
     if (!validForm || !hasPhone) return;
 
-    await ref.read(authProvider.notifier).login(_completePhone, _passCtr.text);
+    var phone = _completePhone.isNotEmpty ? _completePhone : _phoneCtr.text.trim();
+    phone = phone.replaceAll(RegExp(r'[\s\-()]'), '');
+    while (phone.startsWith('+91+91') || phone.startsWith('+9191')) {
+      phone = '+91${phone.substring(phone.startsWith('+91+91') ? 6 : 5)}';
+    }
+    if (phone.startsWith('+91+') || phone.startsWith('++')) {
+      phone = '+${phone.replaceAll('+', '')}';
+    }
+    if (RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+      phone = '+91$phone';
+    }
+
+    await ref.read(authProvider.notifier).login(phone, _passCtr.text);
   }
 
   @override

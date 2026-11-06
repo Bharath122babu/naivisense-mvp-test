@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/session.dart';
@@ -385,15 +386,10 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
           backgroundColor: AppColors.background,
           resizeToAvoidBottomInset: true,
 
-          appBar: AppBar(
-            title: Text(
-              'Edit Session',
-              style: TextStyle(
-                fontSize: responsive.sp(18, tablet: 20, desktop: 22),
-              ),
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
+          appBar: AppTopBar(
+            title: 'Edit Session',
+            subtitle: 'Update scheduled date, time or recurrence',
+            showAccountMenu: false,
             leading: IconButton(
               tooltip: 'Close',
               icon: const Icon(Icons.close),
