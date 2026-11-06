@@ -32,6 +32,7 @@ from .routers.google import router as google_router
 from .realtime import sio, manager
 from .body_limit import BodyLimitMiddleware
 from .schema_version import CURRENT_REVISION
+from .services.database_policy import require_runtime_role
 from .routers.centre import router as centre_router
 from .routers.admin import router as admin_router
 from .routers.knowledge_jobs import router as knowledge_jobs_router
@@ -46,8 +47,7 @@ async def _runtime_lifespan(application: FastAPI):
         with engine.connect() as db:
             if db.execute(text('SELECT version_num FROM alembic_version')).scalar_one()!=CURRENT_REVISION:
                 raise RuntimeError('Apply current Alembic migrations before starting production')
-            if db.execute(text('SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls FROM pg_roles WHERE rolname=current_user')).scalar_one():
-                raise RuntimeError('Production API must use the restricted application database role')
+            require_runtime_role(db)
     if settings.auto_create_schema:
         if engine.dialect.name == "postgresql":
             raise RuntimeError("PostgreSQL schema must be initialized with Alembic; AUTO_CREATE_SCHEMA is only supported for local SQLite/tests")
@@ -245,6 +245,8 @@ def ready():
                 revision=c.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one_or_none()
                 if revision != CURRENT_REVISION:
                     raise RuntimeError("database migration is not at expected revision")
+                if settings.production_like:
+                    require_runtime_role(c)
         if settings.redis_url:
             try:
                 import redis

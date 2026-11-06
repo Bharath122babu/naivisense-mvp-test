@@ -47,6 +47,7 @@ services:
     restart: unless-stopped
     environment:
       ENVIRONMENT: production
+      REQUIRE_POSTGRES: "true"
       LOG_DIR: /app/logs
       REDIS_URL: redis://redis:6379/0
       API_WORKERS: ${API_WORKERS:-2}

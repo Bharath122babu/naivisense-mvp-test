@@ -1,7 +1,7 @@
 """Cloud URL compatibility and explicit refusal of local-database fallback."""
 from dataclasses import replace
 import pytest
-from app.config import Settings, _database_url
+from app.config import Settings, _database_url, get_settings
 
 
 @pytest.mark.parametrize('scheme', ['postgres://', 'postgresql://', 'postgresql+psycopg://'])
@@ -13,6 +13,23 @@ def test_managed_database_url_uses_the_installed_driver(monkeypatch, scheme):
 def test_local_url_is_preserved(monkeypatch):
     monkeypatch.setenv('DATABASE_URL', 'sqlite:///local-test.db')
     assert _database_url() == 'sqlite:///local-test.db'
+
+
+@pytest.mark.parametrize('environment',['development','test','testing'])
+@pytest.mark.parametrize('guard',['REQUIRE_POSTGRES','REQUIRE_MANAGED_DATA'])
+def test_explicit_postgres_guard_is_enforced_before_engine_creation(monkeypatch,environment,guard):
+    monkeypatch.setenv('ENVIRONMENT',environment)
+    monkeypatch.setenv('PUBLIC_TEST_MODE','false')
+    monkeypatch.setenv('REQUIRE_POSTGRES','false')
+    monkeypatch.setenv('REQUIRE_MANAGED_DATA','false')
+    monkeypatch.setenv(guard,'true')
+    monkeypatch.setenv('DATABASE_URL','sqlite:///must-not-create.db')
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError,match='PostgreSQL'):
+            get_settings()
+    finally:
+        get_settings.cache_clear()
 
 
 def test_managed_test_profile_rejects_sqlite_missing_redis_and_auto_creation():

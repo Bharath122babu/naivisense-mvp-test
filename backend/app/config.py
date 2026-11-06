@@ -124,6 +124,13 @@ class Settings:
     def secure_http(self) -> bool:
         return self.production_like or self.public_test_mode
 
+    def validate_database_backend(self) -> None:
+        if self.require_postgres or self.require_managed_data:
+            if not self.database_url.startswith('postgresql+psycopg://') or self.auto_create_schema:
+                raise RuntimeError('Explicit database requirements need migrated PostgreSQL; SQLite fallback and schema auto-creation are disabled')
+        if self.require_managed_data and not self.redis_url.startswith(('redis://','rediss://')):
+            raise RuntimeError('Managed data requires an explicit Redis connection')
+
     def validate_public_test(self) -> None:
         """Protect a disposable HTTPS demo without relaxing production rules."""
         if not self.public_test_mode:
@@ -221,6 +228,7 @@ def get_settings() -> Settings:
         if len(s.blob_media_prefix)>128 or not re.fullmatch(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*',s.blob_media_prefix):
             raise RuntimeError('BLOB_MEDIA_PREFIX must be a safe relative namespace')
     if s.environment.strip().lower() not in {'development','test','testing','staging','production'}:raise RuntimeError('ENVIRONMENT must be development, test, staging or production')
+    s.validate_database_backend()
     if s.max_request_bytes <= 0 or s.upload_max_bytes <= 0 or s.video_upload_max_bytes <= 0:
         raise RuntimeError("Request/upload size limits must be positive")
     if not 1<=s.api_workers<=16:raise RuntimeError('API_WORKERS must be between 1 and 16')

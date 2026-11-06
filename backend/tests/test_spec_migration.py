@@ -26,6 +26,19 @@ def migration_config(connection,schema=None):
     config.attributes['keep_log_keeper']=True;config.attributes['version_table_schema']=schema
     return config
 
+
+@pytest.mark.parametrize('scheme',['postgres://','postgresql://','postgresql+psycopg://'])
+def test_alembic_uses_installed_psycopg_driver_for_managed_urls(tmp_path,monkeypatch,scheme):
+    monkeypatch.setenv('DATABASE_URL',scheme+'app:private-placeholder@db.example.test/care')
+    local=sa.create_engine('sqlite:///'+str(tmp_path/'url-routing.db'))
+    try:
+        with local.connect() as connection:
+            config=migration_config(connection)
+            command.current(config)
+            assert config.get_main_option('sqlalchemy.url')=='postgresql+psycopg://app:private-placeholder@db.example.test/care'
+    finally:
+        local.dispose()
+
 @pytest.fixture(params=['sqlite','postgres'])
 def legacy_engine(request,tmp_path):
     if request.param=='sqlite':
