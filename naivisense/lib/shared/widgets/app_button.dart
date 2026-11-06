@@ -99,36 +99,45 @@ class AppButton extends StatelessWidget {
         break;
     }
 
-    final content = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (loading) ...[
-          SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: foregroundColor,
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    final content = AnimatedSwitcher(
+      duration: disableAnimations ? Duration.zero : AppDuration.fast,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: Row(
+        key: ValueKey<bool>(loading),
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (loading) ...[
+            SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: foregroundColor,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+          ] else if (icon != null) ...[
+            Icon(icon, size: AppIconSize.md, color: foregroundColor),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'NaiviIntro',
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: foregroundColor,
+              ),
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
-        ] else if (icon != null) ...[
-          Icon(icon, size: AppIconSize.md, color: foregroundColor),
-          const SizedBox(width: AppSpacing.xs),
         ],
-        Flexible(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: foregroundColor,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
 
     final style = ButtonStyle(

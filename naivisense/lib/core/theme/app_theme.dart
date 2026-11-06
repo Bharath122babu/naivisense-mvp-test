@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_tokens.dart';
+import 'page_transitions.dart';
 
 class AppTheme {
   AppTheme._();
@@ -271,6 +272,67 @@ class AppTheme {
           fontSize: 13,
           color: AppColors.textPrimary,
         ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surface,
+        elevation: 6,
+        shadowColor: const Color(0x1F0F172A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: const BorderSide(color: AppColors.divider, width: 1.0),
+        ),
+        titleTextStyle: const TextStyle(
+          fontFamily: 'NaiviIntro',
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+        contentTextStyle: const TextStyle(
+          fontFamily: 'NaiviIntro',
+          fontSize: 14,
+          color: AppColors.textSecondary,
+          height: 1.4,
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: AppColors.primaryBlue,
+        unselectedLabelColor: AppColors.textSecondary,
+        labelStyle: const TextStyle(
+          fontFamily: 'NaiviIntro',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontFamily: 'NaiviIntro',
+          fontSize: 14,
+          fontWeight: FontWeight.normal,
+        ),
+        indicatorColor: AppColors.primaryBlue,
+        indicatorSize: TabBarIndicatorSize.tab,
+        dividerColor: AppColors.divider,
+      ),
+      expansionTileTheme: const ExpansionTileThemeData(
+        backgroundColor: Colors.transparent,
+        collapsedBackgroundColor: Colors.transparent,
+        textColor: AppColors.textPrimary,
+        collapsedTextColor: AppColors.textPrimary,
+        iconColor: AppColors.primaryBlue,
+        collapsedIconColor: AppColors.textSecondary,
+        shape: Border(),
+        collapsedShape: Border(),
+        tilePadding: EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: NaiviPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.windows: NaiviPageTransitionsBuilder(),
+          TargetPlatform.macOS: NaiviPageTransitionsBuilder(),
+          TargetPlatform.linux: NaiviPageTransitionsBuilder(),
+        },
       ),
     );
   }

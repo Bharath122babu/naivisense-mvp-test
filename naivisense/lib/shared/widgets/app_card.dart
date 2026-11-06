@@ -17,7 +17,7 @@ enum AppCardVariant {
   clinical,
 }
 
-class AppCard extends StatelessWidget {
+class AppCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final VoidCallback? onTap;
@@ -40,50 +40,65 @@ class AppCard extends StatelessWidget {
   });
 
   @override
+  State<AppCard> createState() => _AppCardState();
+}
+
+class _AppCardState extends State<AppCard> {
+  bool _isHovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    final effectiveRadius = radius ?? AppRadius.lg;
+    final effectiveRadius = widget.radius ?? AppRadius.lg;
     final borderRadius = BorderRadius.circular(effectiveRadius);
 
     Color backgroundColor;
     List<BoxShadow>? shadows;
     Border? border;
 
-    switch (variant) {
+    final isInteractive = widget.onTap != null;
+    final hovered = isInteractive && _isHovered;
+
+    switch (widget.variant) {
       case AppCardVariant.outlined:
-        backgroundColor = color ?? AppColors.surface;
-        shadows = null;
+        backgroundColor = widget.color ?? AppColors.surface;
+        shadows = hovered ? AppShadows.subtle : null;
         border = Border.all(
-          color: borderSide?.color ?? AppColors.divider,
-          width: borderSide?.width ?? 1.0,
+          color: hovered
+              ? (widget.accentColor ?? AppColors.primaryBlue.withValues(alpha: 0.4))
+              : (widget.borderSide?.color ?? AppColors.divider),
+          width: widget.borderSide?.width ?? 1.0,
         );
         break;
       case AppCardVariant.elevated:
-        backgroundColor = color ?? AppColors.surface;
-        shadows = AppShadows.card;
+        backgroundColor = widget.color ?? AppColors.surface;
+        shadows = hovered ? AppShadows.elevated : AppShadows.card;
         border = Border.all(
-          color: borderSide?.color ?? AppColors.divider.withValues(alpha: 0.5),
-          width: borderSide?.width ?? 1.0,
+          color: widget.borderSide?.color ?? AppColors.divider.withValues(alpha: 0.5),
+          width: widget.borderSide?.width ?? 1.0,
         );
         break;
       case AppCardVariant.filled:
-        backgroundColor = color ?? AppColors.card;
-        shadows = null;
-        border = borderSide != null ? Border.all(color: borderSide!.color, width: borderSide!.width) : null;
+        backgroundColor = widget.color ?? AppColors.card;
+        shadows = hovered ? AppShadows.subtle : null;
+        border = widget.borderSide != null
+            ? Border.all(color: widget.borderSide!.color, width: widget.borderSide!.width)
+            : (hovered ? Border.all(color: AppColors.controlBorder, width: 1.0) : null);
         break;
       case AppCardVariant.clinical:
-        backgroundColor = color ?? AppColors.surface;
-        shadows = AppShadows.subtle;
-        final indicator = accentColor ?? AppColors.primaryBlue;
+        backgroundColor = widget.color ?? AppColors.surface;
+        shadows = hovered ? AppShadows.card : AppShadows.subtle;
+        final indicator = widget.accentColor ?? AppColors.primaryBlue;
         border = Border(
-          left: BorderSide(color: indicator, width: 4.0),
-          top: BorderSide(color: AppColors.divider, width: 1.0),
-          right: BorderSide(color: AppColors.divider, width: 1.0),
-          bottom: BorderSide(color: AppColors.divider, width: 1.0),
+          left: BorderSide(color: indicator, width: hovered ? 5.0 : 4.0),
+          top: BorderSide(color: hovered ? AppColors.controlBorder : AppColors.divider, width: 1.0),
+          right: BorderSide(color: hovered ? AppColors.controlBorder : AppColors.divider, width: 1.0),
+          bottom: BorderSide(color: hovered ? AppColors.controlBorder : AppColors.divider, width: 1.0),
         );
         break;
     }
 
     final mediaQuery = MediaQuery.of(context);
+    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final screenWidth = mediaQuery.size.width;
 
     Widget cardContent = LayoutBuilder(
@@ -94,18 +109,18 @@ class AppCard extends StatelessWidget {
         final defaultPadding = (availableWidth * 0.04).clamp(12.0, 16.0);
 
         return Padding(
-          padding: padding ?? EdgeInsets.all(defaultPadding),
+          padding: widget.padding ?? EdgeInsets.all(defaultPadding),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: availableWidth),
-            child: child,
+            child: widget.child,
           ),
         );
       },
     );
 
-    if (onTap != null) {
+    if (widget.onTap != null) {
       cardContent = InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
         borderRadius: borderRadius,
         splashColor: AppColors.primaryBlue.withValues(alpha: 0.06),
         highlightColor: AppColors.primaryBlue.withValues(alpha: 0.03),
@@ -113,7 +128,11 @@ class AppCard extends StatelessWidget {
       );
     }
 
-    return Container(
+    Widget container = AnimatedContainer(
+      duration: disableAnimations || !isInteractive
+          ? Duration.zero
+          : AppDuration.fast,
+      curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: borderRadius,
@@ -126,5 +145,16 @@ class AppCard extends StatelessWidget {
         child: cardContent,
       ),
     );
+
+    if (isInteractive) {
+      return MouseRegion(
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
+        cursor: SystemMouseCursors.click,
+        child: container,
+      );
+    }
+
+    return container;
   }
 }
