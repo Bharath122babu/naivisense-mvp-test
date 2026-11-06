@@ -510,12 +510,10 @@ class _CpChildObservationScreenState
 
                     // Part 3 will replace this section
                     concerns.when(
-                      loading: () => const LinearProgressIndicator(),
+                      skipLoadingOnReload: true,
+                      loading: () => const sw.CardSkeleton(contentLines: 3),
 
-                      error: (_, _) => const Text(
-                        'Could not load concerns',
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
+                      error: (e, _) => sw.AppErrorState.fromException(e),
 
                       data: (list) {
                         final open = list
@@ -523,10 +521,7 @@ class _CpChildObservationScreenState
                             .toList();
 
                         if (open.isEmpty) {
-                          return const Text(
-                            'No open concerns',
-                            style: TextStyle(color: AppColors.textSecondary),
-                          );
+                          return const sw.AppEmptyState.noAlerts(compact: true);
                         }
 
                         return Column(
@@ -601,11 +596,9 @@ class _CpChildObservationScreenState
 
           resizeToAvoidBottomInset: true,
 
-          appBar: AppBar(
-            title: Text(widget.child.name, overflow: TextOverflow.ellipsis),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            leading: BackButton(onPressed: () => Navigator.pop(context)),
+          appBar: AppTopBar(
+            title: widget.child.name,
+            subtitle: 'Clinical Observations & Concerns',
           ),
 
           body: SafeArea(child: body),
