@@ -1,6 +1,5 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
-import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/repositories/diet_plans_repository.dart';
@@ -286,10 +285,11 @@ class _CreateDietChartScreenState extends ConsumerState<CreateDietChartScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           resizeToAvoidBottomInset: true,
-          appBar: const AppTopBar(
-            title: 'Create Diet Chart',
-            subtitle: 'Schedule meals, hydration & dietary instructions',
-            showAccountMenu: false,
+          appBar: AppBar(
+            title: const Text('Create Diet Chart'),
+            backgroundColor: AppColors.surface,
+            elevation: 0,
+            leading: BackButton(onPressed: () => Navigator.pop(context)),
           ),
           body: responsiveBody,
         );

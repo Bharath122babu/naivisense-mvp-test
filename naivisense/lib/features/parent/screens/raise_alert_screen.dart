@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import '../../../shared/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -221,10 +220,15 @@ class _RaiseAlertScreenState extends ConsumerState<RaiseAlertScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           resizeToAvoidBottomInset: true,
-          appBar: AppTopBar(
-            title: 'Raise Clinical Alert',
-            subtitle: widget.child.name,
-            showAccountMenu: false,
+          appBar: AppBar(
+            title: Text(
+              'Raise Alert — ${widget.child.name}',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: ui.ssp(18)),
+            ),
+            backgroundColor: AppColors.surface,
+            elevation: 0,
+            leading: BackButton(onPressed: () => context.pop()),
           ),
           body: SafeArea(child: body),
         );

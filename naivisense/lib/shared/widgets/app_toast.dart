@@ -1,40 +1,35 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_tokens.dart';
 import '../../core/utils/responsive.dart';
 
-/// Semantic toast alert types for user feedback.
-enum AppToastType {
-  error,
-  success,
-  info,
-}
+/// Kind of toast — only `error` is wired up anywhere today, but the type
+/// exists so a `success`/`info` variant can be added later without a new
+/// widget.
+enum AppToastType { error }
 
 /// A transient, self-dismissing notification anchored near the top-left of
 /// the screen — the app's replacement for `ScaffoldMessenger.showSnackBar`
-/// wherever a transient alert needs to reach the user.
+/// wherever a **transient error** (not a persistent inline form error) needs
+/// to reach the user. The boundary: persistent `state.error` boxes on forms
+/// are left alone on purpose, this is only for one-off "that action failed"
+/// notifications.
 ///
-/// Inserts directly into the app's root `Overlay` so it renders reliably
-/// above dialogs, bottom sheets, and nested navigators.
+/// Not `ScaffoldMessenger`-based (so it doesn't require a `Scaffold`
+/// ancestor and always renders above dialogs/bottom sheets/nested
+/// navigators) — it inserts directly into the app's root `Overlay`.
 class AppToast {
   AppToast._();
 
   static _ToastHandle? _current;
 
-  /// Shows an error toast with [message].
+  /// Shows an error toast with [message]. If one is already showing, it is
+  /// dismissed immediately and replaced rather than stacking a second one
+  /// on top — a burst of near-simultaneous failures (e.g. several providers
+  /// failing to load at once) should read as one notification, not a
+  /// pile-up.
   static void showError(BuildContext context, String message) {
     show(context, message: message, type: AppToastType.error);
-  }
-
-  /// Shows a success toast with [message] for completed operations.
-  static void showSuccess(BuildContext context, String message) {
-    show(context, message: message, type: AppToastType.success);
-  }
-
-  /// Shows an informational toast with [message].
-  static void showInfo(BuildContext context, String message) {
-    show(context, message: message, type: AppToastType.info);
   }
 
   static void show(
@@ -45,7 +40,9 @@ class AppToast {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
 
-    // Dismiss whatever's currently showing to avoid stacking bursts
+    // Dismiss whatever's currently showing. Its handle was fully wired up
+    // in an earlier frame (it can only exist here if its own `_AppToastCard`
+    // already built), so this is always safe to call synchronously.
     _current?.dismissImmediately();
 
     final handle = _ToastHandle();
@@ -70,7 +67,10 @@ class AppToast {
   }
 }
 
-/// Bridges `AppToast.show` to the card's close animation.
+/// Bridges `AppToast.show` (called before the card's `State` exists) to the
+/// card's own close animation (wired up once its `initState` runs, on the
+/// next frame). `dismissImmediately` before that point is a safe no-op —
+/// there is nothing on screen yet to dismiss.
 class _ToastHandle {
   VoidCallback? _closeNow;
   void dismissImmediately() => _closeNow?.call();
@@ -87,8 +87,17 @@ class _AppToastCard extends StatefulWidget {
 
   final String message;
   final AppToastType type;
+
+  /// Called by the manual close (×) tap — routed back through `AppToast`'s
+  /// handle so a second `show()` call can also trigger it.
   final VoidCallback onRequestClose;
+
+  /// Called once the exit animation finishes — removes this card's
+  /// `OverlayEntry` from the tree.
   final VoidCallback onFinished;
+
+  /// Registered once, during `initState`, so `AppToast.show` can obtain a
+  /// handle that closes *this* card without a `GlobalKey`.
   final ValueChanged<VoidCallback> registerCloseNow;
 
   @override
@@ -101,8 +110,8 @@ class _AppToastCardState extends State<_AppToastCard>
   static const _lifeDuration = Duration(seconds: 5);
   static const _exitDuration = Duration(milliseconds: 220);
 
-  late final AnimationController _transition;
-  late final AnimationController _life;
+  late final AnimationController _transition; // 0 = hidden, 1 = shown
+  late final AnimationController _life; // 1 -> 0 over the visible window
   late final Animation<Offset> _slide;
   late final Animation<double> _fade;
   bool _closing = false;
@@ -110,20 +119,21 @@ class _AppToastCardState extends State<_AppToastCard>
   @override
   void initState() {
     super.initState();
-    widget.registerCloseNow(_startExit);
 
     _transition = AnimationController(vsync: this, duration: _enterDuration);
-    _life = AnimationController(vsync: this, duration: _lifeDuration)
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) _startExit();
-      });
+    _life = AnimationController(vsync: this, duration: _lifeDuration);
 
-    final curve = CurvedAnimation(parent: _transition, curve: Curves.easeOutCubic);
     _slide = Tween<Offset>(
-      begin: const Offset(0, -0.2),
+      begin: const Offset(-0.06, -0.4),
       end: Offset.zero,
-    ).animate(curve);
-    _fade = Tween<double>(begin: 0, end: 1).animate(curve);
+    ).animate(CurvedAnimation(parent: _transition, curve: Curves.easeOutCubic));
+    _fade = CurvedAnimation(parent: _transition, curve: Curves.easeOut);
+
+    _life.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _startExit();
+    });
+
+    widget.registerCloseNow(_startExit);
 
     final reduceMotion = WidgetsBinding
         .instance
@@ -160,6 +170,11 @@ class _AppToastCardState extends State<_AppToastCard>
 
   @override
   void dispose() {
+    // Guards `_startExit` against firing after this — e.g. this card was
+    // torn down by something other than its own exit animation (the whole
+    // screen navigated away), yet `AppToast._current` still points at this
+    // instance's now-stale close handle. Without this, a later `show()`
+    // call replacing it would call into a disposed AnimationController.
     _closing = true;
     _transition.dispose();
     _life.dispose();
@@ -214,14 +229,10 @@ class _ToastBody extends StatelessWidget {
 
   Color get _accent => switch (type) {
     AppToastType.error => AppColors.error,
-    AppToastType.success => AppColors.success,
-    AppToastType.info => AppColors.primaryBlue,
   };
 
   IconData get _icon => switch (type) {
     AppToastType.error => Icons.error_outline_rounded,
-    AppToastType.success => Icons.check_circle_outline_rounded,
-    AppToastType.info => Icons.info_outline_rounded,
   };
 
   @override
@@ -231,9 +242,15 @@ class _ToastBody extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _accent.withValues(alpha: .25)),
-        boxShadow: AppShadows.elevated,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .12),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -250,7 +267,7 @@ class _ToastBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(AppSpacing.xxs + 2),
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: _accent.withValues(alpha: .12),
                     shape: BoxShape.circle,
@@ -261,7 +278,7 @@ class _ToastBody extends StatelessWidget {
                     size: r.icon(18, tablet: 19),
                   ),
                 ),
-                r.gapW(AppSpacing.sm),
+                r.gapW(10),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 3),
@@ -270,7 +287,6 @@ class _ToastBody extends StatelessWidget {
                       maxLines: 4,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'NaiviIntro',
                         fontSize: r.sp(13.5, tablet: 14),
                         height: 1.3,
                         color: AppColors.textPrimary,
@@ -282,21 +298,26 @@ class _ToastBody extends StatelessWidget {
                 IconButton(
                   tooltip: 'Dismiss message',
                   onPressed: onClose,
-                  icon: const Icon(Icons.close_rounded, size: AppIconSize.md),
-                  color: AppColors.textSecondary,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
+          // The depleting line: reaching empty and the toast dismissing are
+          // the same event — `life` (the animation this bar renders) is the
+          // exact animation whose completion triggers the exit transition.
           AnimatedBuilder(
             animation: life,
-            builder: (context, _) => LinearProgressIndicator(
-              value: 1 - life.value,
-              minHeight: 2.5,
-              backgroundColor: _accent.withValues(alpha: 0.12),
-              valueColor: AlwaysStoppedAnimation<Color>(_accent),
+            builder: (context, _) => Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: life.value.clamp(0.0, 1.0),
+                child: Container(height: 3, color: _accent),
+              ),
             ),
           ),
         ],

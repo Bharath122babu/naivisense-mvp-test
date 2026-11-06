@@ -1,11 +1,9 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
-import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/state_widgets.dart' as sw;
 import '../../../core/theme/app_colors.dart';
-import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/models/payment.dart';
 import '../../../data/repositories/payments_repository.dart';
@@ -140,9 +138,17 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppTopBar(
-        title: 'Payments & Invoices',
-        subtitle: 'Track center fees, receipts, and subscriptions',
+      appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        foregroundColor: AppColors.textPrimary,
+        elevation: 0,
+        title: Text(
+          'Payments',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: r.sp(20, tablet: 22, desktop: 24),
+          ),
+        ),
         actions: r.isMobile
             ? null
             : [
@@ -185,34 +191,17 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               ),
             )
           : null,
-      body: NaiviRefreshIndicator(
+      body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(paymentsListProvider);
           ref.invalidate(paymentsSummaryProvider);
           ref.invalidate(allParentsProvider);
           ref.invalidate(centerChildrenProvider);
-          await Future.wait(
-            [
-              ref.read(paymentsListProvider.future),
-              ref.read(paymentsSummaryProvider.future),
-              ref.read(allParentsProvider.future),
-              ref.read(centerChildrenProvider.future),
-            ].map(
-              (read) => read.then<void>(
-                (_) {},
-                onError: (Object _, StackTrace _) {},
-              ),
-            ),
-          );
         },
         child: payments.when(
-          skipLoadingOnReload: true,
-          loading: () => const SingleChildScrollView(
-            padding: EdgeInsets.all(16),
-            child: sw.TableSkeleton(rows: 5),
-          ),
-          error: (e, _) => sw.AppErrorState.fromException(
-            e,
+          loading: () => const sw.LoadingWidget(),
+          error: (e, _) => sw.ErrorWidget(
+            message: ErrorHandlerService.handle(e).message,
             onRetry: () {
               ref.invalidate(paymentsListProvider);
               ref.invalidate(paymentsSummaryProvider);

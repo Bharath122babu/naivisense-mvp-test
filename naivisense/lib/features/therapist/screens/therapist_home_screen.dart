@@ -31,21 +31,10 @@ class TherapistHomeScreen extends ConsumerWidget {
     final sessions = ref.watch(therapistSessionsProvider);
     final pending = ref.watch(therapistPendingVerificationsProvider);
 
-    Future<void> doRefresh() async {
+    void doRefresh() {
       ref.invalidate(therapistChildrenProvider);
       ref.invalidate(therapistSessionsProvider);
       ref.invalidate(therapistPendingVerificationsProvider);
-
-      await Future.wait(
-        [
-          ref.read(therapistChildrenProvider.future),
-          ref.read(therapistSessionsProvider.future),
-          ref.read(therapistPendingVerificationsProvider.future),
-        ].map(
-          (read) =>
-              read.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
-        ),
-      );
     }
 
     Future<void> openCreateSession() async {
@@ -67,10 +56,9 @@ class TherapistHomeScreen extends ConsumerWidget {
         ? double.infinity
         : responsive.maxWidth;
 
-    final scrollBody = NaiviRefreshIndicator(
-      onRefresh: doRefresh,
+    final scrollBody = RefreshIndicator(
+      onRefresh: () async => doRefresh(),
       child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
           SliverSafeArea(
@@ -103,16 +91,14 @@ class TherapistHomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const SessionHubButton(),
                       TherapistStatsSection(
                         children: children,
                         sessions: sessions,
                         pending: pending,
                       ),
 
-                      responsive.gapH(16),
-                      const Center(child: SessionHubButton()),
-
-                      responsive.gapH(24),
+                      responsive.gapH(28),
 
                       TodaySessions(sessions: sessions, children: children),
 

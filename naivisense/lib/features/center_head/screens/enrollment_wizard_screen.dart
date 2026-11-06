@@ -3,7 +3,6 @@ import 'package:naivisense/shared/widgets/date_form_field.dart';
 import 'parent_enrollment_screen.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
-import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/schedule_entry.dart';
@@ -550,10 +549,12 @@ class _EnrollmentWizardScreenState
 
         return Scaffold(
           backgroundColor: AppColors.background,
-          appBar: AppTopBar(
-            title: widget.isEditing ? 'Edit Child Profile' : 'New Child Enrollment',
-            subtitle: 'Multi-step clinical registration wizard',
-            showAccountMenu: false,
+          appBar: AppBar(
+            title: Text(
+              widget.isEditing ? 'Edit Child' : 'New Child Enrollment',
+            ),
+            backgroundColor: AppColors.surface,
+            elevation: 0,
             leading: IconButton(
               tooltip: 'Close',
               icon: const Icon(Icons.close),

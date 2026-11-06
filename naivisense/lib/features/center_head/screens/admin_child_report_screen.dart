@@ -14,7 +14,6 @@ import 'package:naivisense/features/center_head/widgets/session_history_section.
 import 'package:naivisense/features/center_head/widgets/staff_section.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/models/child.dart';
@@ -65,24 +64,12 @@ class AdminChildReportScreen extends ConsumerWidget {
 
   const AdminChildReportScreen({super.key, required this.child});
 
-  Future<void> _refreshAll(WidgetRef ref) async {
+  void _refreshAll(WidgetRef ref) {
     ref.invalidate(adminChildSessionsProvider(child.id));
     ref.invalidate(adminChildPlanProvider(child.id));
     ref.invalidate(adminChildDietPlanProvider(child.id));
     ref.invalidate(adminChildAlertsProvider(child.id));
     ref.invalidate(childAssessmentsProvider(child.id));
-    await Future.wait(
-      [
-        ref.read(adminChildSessionsProvider(child.id).future),
-        ref.read(adminChildPlanProvider(child.id).future),
-        ref.read(adminChildDietPlanProvider(child.id).future),
-        ref.read(adminChildAlertsProvider(child.id).future),
-        ref.read(childAssessmentsProvider(child.id).future),
-      ].map(
-        (read) =>
-            read.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
-      ),
-    );
   }
 
   @override
@@ -198,7 +185,7 @@ class AdminChildReportScreen extends ConsumerWidget {
     // the inner body, so the gesture silently did nothing — which is
     // exactly "refresh is not there".
     Widget refreshableTab(Widget child) {
-      return NaiviRefreshIndicator(
+      return RefreshIndicator(
         notificationPredicate: (notification) =>
             notification.metrics.axis == Axis.vertical,
         onRefresh: () async => _refreshAll(ref),

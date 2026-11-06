@@ -1,7 +1,4 @@
 import 'package:naivisense/shared/widgets/account_menu.dart';
-import 'package:naivisense/shared/widgets/app_top_bar.dart';
-import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
-import 'package:naivisense/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -33,18 +30,29 @@ class DieticianHomeScreen extends ConsumerWidget {
         return Scaffold(
           backgroundColor: AppColors.background,
 
-          appBar: AppTopBar(
-            title: 'Dietetics & Nutrition',
-            subtitle: 'Hi, ${user?.name.split(' ').first ?? 'Dietician'} · Clinical diet plans',
-            showBackButton: false,
+          appBar: AppBar(
+            title: Text(
+              'Hi, ${user?.name.split(' ').first ?? 'Dietician'}',
+              style: TextStyle(
+                fontSize: isMobile ? 20 : 24,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            backgroundColor: AppColors.surface,
+            elevation: 0,
+            actions: [
+              const AccountMenu(),
+              IconButton(
+                tooltip: 'Sign out',
+                icon: Icon(Icons.logout, size: isMobile ? 22 : 26),
+                onPressed: () => ref.read(authProvider.notifier).logout(),
+              ),
+            ],
           ),
 
-          body: NaiviRefreshIndicator(
+          body: RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(dieticianRequestsProvider);
-              await ref
-                  .read(dieticianRequestsProvider.future)
-                  .then<void>((_) {}, onError: (Object _, StackTrace _) {});
             },
 
             child: Center(
@@ -66,17 +74,24 @@ class DieticianHomeScreen extends ConsumerWidget {
                     if (update.error != null) _EmptyHint(update.error!),
 
                     requests.when(
-                      skipLoadingOnReload: true,
-                      loading: () => const sw.TableSkeleton(rows: 3),
+                      loading: () => const LinearProgressIndicator(),
 
-                      error: (e, _) => sw.AppErrorState.fromException(
-                        e,
-                        onRetry: () => ref.invalidate(dieticianRequestsProvider),
+                      error: (_, __) => Column(
+                        children: [
+                          const _EmptyHint("Could not load requests"),
+                          TextButton(
+                            onPressed: () =>
+                                ref.invalidate(dieticianRequestsProvider),
+                            child: const Text('Retry'),
+                          ),
+                        ],
                       ),
 
                       data: (list) {
                         if (list.isEmpty) {
-                          return sw.AppEmptyState.noPendingRequests();
+                          return const _EmptyHint(
+                            "No diet plan requests assigned to you",
+                          );
                         }
 
                         return Column(

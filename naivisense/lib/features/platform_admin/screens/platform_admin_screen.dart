@@ -6,9 +6,6 @@ import '../../../data/services/api_service.dart';
 import '../../../data/services/error_handler_service.dart';
 import '../../../data/services/media_service.dart';
 import '../../../shared/widgets/account_menu.dart';
-import '../../../shared/widgets/app_top_bar.dart';
-import '../../../shared/widgets/state_widgets.dart' as sw;
-import '../../../shared/widgets/app_card.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/add_centre_form.dart';
 
@@ -159,10 +156,16 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: const AppTopBar(
-      title: 'Platform Administration',
-      subtitle: 'Registered centres and system access',
-      showBackButton: false,
+    appBar: AppBar(
+      title: const Text('Centres'),
+      actions: [
+        const AccountMenu(),
+        IconButton(
+          tooltip: 'Sign out',
+          icon: const Icon(Icons.logout),
+          onPressed: () => ref.read(authProvider.notifier).logout(),
+        ),
+      ],
     ),
     body: Center(
       child: ConstrainedBox(
@@ -230,27 +233,19 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
               ),
             Expanded(
               child: _loading
-                  ? const SingleChildScrollView(
-                      padding: EdgeInsets.all(16),
-                      child: sw.CardSkeleton(contentLines: 4),
-                    )
+                  ? const Center(child: CircularProgressIndicator())
                   : _centres.isEmpty
-                  ? sw.AppEmptyState(
-                      title: 'No Centres Found',
-                      description: 'No clinic centres match status "$_status".',
-                      icon: Icons.business_outlined,
-                    )
+                  ? const Center(child: Text('No centres with this status'))
                   : ListView.builder(
                       itemCount: _centres.length,
                       itemBuilder: (context, index) {
                         final centre = _centres[index];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 6,
+                            vertical: 8,
                           ),
-                          child: AppCard(
-                            variant: AppCardVariant.outlined,
+                          child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

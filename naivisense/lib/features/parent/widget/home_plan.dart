@@ -9,7 +9,6 @@ import 'package:naivisense/features/parent/widget/simple_section.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
 import '../../../data/models/home_plan.dart';
 import '../../../data/repositories/home_plans_repository.dart';
-import '../../../shared/widgets/state_widgets.dart' as sw;
 
 class HomePlanSection extends ConsumerWidget {
   const HomePlanSection({super.key, required this.plan});
@@ -21,18 +20,14 @@ class HomePlanSection extends ConsumerWidget {
     final r = Responsive(context);
 
     return plan.when(
-      skipLoadingOnReload: true,
-      loading: () => const sw.ClinicalSectionSkeleton(
-        title: 'Home Care Plan',
-        icon: Icons.home_outlined,
-      ),
+      loading: () => const Center(child: CircularProgressIndicator()),
 
       error: (error, stack) =>
-          sw.AppErrorState.fromException(error),
+          _buildMessage(r, Icons.error_outline, 'Unable to load home plan'),
 
       data: (homePlan) {
         if (homePlan == null) {
-          return sw.AppEmptyState.noPlans(compact: true);
+          return _buildMessage(r, Icons.home_outlined, 'No active home plan');
         }
 
         return _buildPlan(context, ref, r, homePlan);

@@ -14,7 +14,6 @@ import 'package:naivisense/features/parent/widget/open_alerts_section.dart';
 import 'package:naivisense/features/parent/widget/section_header.dart';
 import 'package:naivisense/features/parent/widget/session_card.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
-import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
 
 /// Resolves a session's therapist name against the child's already-loaded
 /// therapist assignments — no new API call, matching by therapist id since
@@ -204,12 +203,23 @@ class _TasksSection extends ConsumerWidget {
         r.gapH(16),
 
         plan.when(
-          skipLoadingOnReload: true,
-          loading: () => const sw.CardSkeleton(contentLines: 3),
-          error: (e, _) => sw.AppErrorState.fromException(e),
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => const EmptyHint(
+            message: 'Unable to load home plan',
+            icon: Icons.error_outline,
+          ),
           data: (homePlan) {
+            // Was `homePlan == null || homePlan.tasks.isEmpty` — a plan
+            // that exists (backend returned it, is_active) but happens to
+            // have zero tasks was shown as "No active home plan", which is
+            // simply wrong: there IS an active plan, it just has no tasks
+            // yet. Only an actually-missing plan gets that message now;
+            // an active-but-taskless plan still shows its own card.
             if (homePlan == null) {
-              return sw.AppEmptyState.noPlans(compact: true);
+              return const EmptyHint(
+                message: 'No active home plan',
+                icon: Icons.home_outlined,
+              );
             }
 
             final logs =
