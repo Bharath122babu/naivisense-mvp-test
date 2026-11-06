@@ -27,9 +27,6 @@ def send_center_email(db:Session,center_id:str,to_email:str,subject:str,body:str
     except Exception:
         return False
 
-def send_recovery_email(to_email:str,link:str)->bool:
-    return send_account_email(to_email,"Reset your NaiviSense password","Use this link to reset your password. It expires in 30 minutes and can be used once.\n\n"+link+"\n\nIf you did not request this, ignore this email.")
-
 def send_account_email(to_email:str,subject:str,body:str)->bool:
     settings=get_settings()
     if not all((settings.recovery_smtp_host,settings.recovery_smtp_user,settings.recovery_smtp_password,settings.recovery_smtp_from)):

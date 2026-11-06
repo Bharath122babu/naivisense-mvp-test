@@ -42,10 +42,6 @@ def auth_url(db:Session,center_id:str,platform:str='web')->str:
     params={"client_id":settings.google_client_id,"redirect_uri":settings.google_redirect_uri,"response_type":"code","scope":"openid email https://www.googleapis.com/auth/calendar.events","access_type":"offline","prompt":"consent","state":state}
     return AUTH+"?"+urlencode(params)
 
-def decode_state(state:str)->str:
-    return state_claims(state)['center_id']
-
-
 def state_claims(state):
     try:
         claims=jwt.decode(state,settings.google_oauth_state_secret,algorithms=['HS256'],options={'require':['exp','iat','center_id','nonce']})

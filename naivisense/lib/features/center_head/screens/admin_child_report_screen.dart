@@ -161,14 +161,8 @@ class AdminChildReportScreen extends ConsumerWidget {
     );
   }
 
-  /// Mobile only now — the collapsing gradient hero (`ChildHeroAppBar`)
-  /// with its tab dock fused into the same gradient (Seamless Band), via
-  /// `NestedScrollView`. Tablet moved to `_buildDesktopLayout`'s
-  /// persistent left rail + vertical tab list instead of this top
-  /// header, so `_PinnedTabBarDelegate` below and `ChildHeroAppBar`'s own
-  /// `_buildTabletHero` path are unreached from here now — left in place
-  /// rather than deleted, since removing them is a separate cleanup this
-  /// task didn't ask for.
+  /// Mobile keeps the child identity and tabs above one scrollable per tab.
+  /// Wider screens use the persistent rail in `_buildDesktopLayout`.
   Widget _buildCompactLayout(
     WidgetRef ref,
     Responsive r, {
