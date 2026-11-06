@@ -143,15 +143,15 @@ class _VerificationQueueScreenState extends ConsumerState<VerificationQueueScree
                   r.gapH(14, tablet: 16, desktop: 18),
 
                   items.when(
-                    loading: () => const sw.LoadingWidget(),
-                    error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message,
-                      onRetry: () => ref.invalidate(verificationListProvider)),
+                    skipLoadingOnReload: true,
+                    loading: () => const sw.TableSkeleton(rows: 4),
+                    error: (e, _) => sw.AppErrorState.fromException(
+                      e,
+                      onRetry: () => ref.invalidate(verificationListProvider),
+                    ),
                     data: (list) {
                       if (list.isEmpty) {
-                        return const sw.EmptyWidget(
-                          message: 'No submissions to verify',
-                          icon: Icons.fact_check_outlined,
-                        );
+                        return sw.AppEmptyState.noPendingRequests();
                       }
 
                       String childName(String childId) {

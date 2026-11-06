@@ -213,9 +213,13 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
           );
         },
         child: payments.when(
-          loading: () => const sw.LoadingWidget(),
-          error: (e, _) => sw.ErrorWidget(
-            message: ErrorHandlerService.handle(e).message,
+          skipLoadingOnReload: true,
+          loading: () => const SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: sw.TableSkeleton(rows: 5),
+          ),
+          error: (e, _) => sw.AppErrorState.fromException(
+            e,
             onRetry: () {
               ref.invalidate(paymentsListProvider);
               ref.invalidate(paymentsSummaryProvider);
