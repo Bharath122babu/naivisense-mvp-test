@@ -2,9 +2,6 @@ import 'package:flutter/foundation.dart';
 import '../../../core/utils/video_type.dart';
 import '../../../data/services/error_handler_service.dart';
 import 'package:naivisense/shared/widgets/account_menu.dart';
-import 'package:naivisense/shared/widgets/app_top_bar.dart';
-import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
-import 'package:naivisense/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -29,40 +26,29 @@ class ClinicalPsychologistHomeScreen extends ConsumerWidget {
         // Responsive spacing
         final horizontalPadding = isMobile ? 16.0 : 24.0;
 
-        Widget body = NaiviRefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(cpChildrenProvider);
-            final list = await ref
-                .read(cpChildrenProvider.future)
-                .catchError((_) => <ChildModel>[]);
-            final futures = <Future<void>>[];
-            for (final child in list) {
-              ref.invalidate(cpChildConcernsProvider(child.id));
-              futures.add(
-                ref
-                    .read(cpChildConcernsProvider(child.id).future)
-                    .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
-              );
-            }
-            if (futures.isNotEmpty) {
-              await Future.wait(futures);
-            }
-          },
+        Widget body = RefreshIndicator(
+          onRefresh: () async => ref.invalidate(cpChildrenProvider),
           child: children.when(
-            skipLoadingOnReload: true,
-            loading: () => const SingleChildScrollView(
-              padding: EdgeInsets.all(16),
-              child: sw.ChildGridSkeleton(count: 3),
-            ),
-            error: (e, _) => sw.AppErrorState.fromException(
-              e,
-              onRetry: () => ref.invalidate(cpChildrenProvider),
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, _) => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Could not load children'),
+                  TextButton(
+                    onPressed: () => ref.invalidate(cpChildrenProvider),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
             ),
             data: (list) {
               if (list.isEmpty) {
-                return sw.AppEmptyState.noChildren(
-                  onAction: () => ref.invalidate(cpChildrenProvider),
-                  actionLabel: 'Refresh Roster',
+                return const Center(
+                  child: Text(
+                    'No children assigned',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
                 );
               }
 
@@ -97,10 +83,21 @@ class ClinicalPsychologistHomeScreen extends ConsumerWidget {
 
         return Scaffold(
           backgroundColor: AppColors.background,
-          appBar: AppTopBar(
-            title: 'Clinical Psychology',
-            subtitle: 'Hi, ${user?.name.split(' ').first ?? 'Psychologist'} · Behavioral tracking',
-            showBackButton: false,
+          appBar: AppBar(
+            title: Text(
+              'Hi, ${user?.name.split(' ').first ?? 'Psychologist'}',
+              style: TextStyle(fontSize: isMobile ? 18 : 20),
+            ),
+            backgroundColor: AppColors.surface,
+            elevation: 0,
+            actions: [
+              const AccountMenu(),
+              IconButton(
+                tooltip: 'Sign out',
+                icon: Icon(Icons.logout, size: isMobile ? 24 : 26),
+                onPressed: () => ref.read(authProvider.notifier).logout(),
+              ),
+            ],
           ),
           body: SafeArea(child: body),
         );
@@ -510,10 +507,12 @@ class _CpChildObservationScreenState
 
                     // Part 3 will replace this section
                     concerns.when(
-                      skipLoadingOnReload: true,
-                      loading: () => const sw.CardSkeleton(contentLines: 3),
+                      loading: () => const LinearProgressIndicator(),
 
-                      error: (e, _) => sw.AppErrorState.fromException(e),
+                      error: (_, _) => const Text(
+                        'Could not load concerns',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
 
                       data: (list) {
                         final open = list
@@ -521,7 +520,10 @@ class _CpChildObservationScreenState
                             .toList();
 
                         if (open.isEmpty) {
-                          return const sw.AppEmptyState.noAlerts(compact: true);
+                          return const Text(
+                            'No open concerns',
+                            style: TextStyle(color: AppColors.textSecondary),
+                          );
                         }
 
                         return Column(
@@ -596,9 +598,11 @@ class _CpChildObservationScreenState
 
           resizeToAvoidBottomInset: true,
 
-          appBar: AppTopBar(
-            title: widget.child.name,
-            subtitle: 'Clinical Observations & Concerns',
+          appBar: AppBar(
+            title: Text(widget.child.name, overflow: TextOverflow.ellipsis),
+            backgroundColor: AppColors.surface,
+            elevation: 0,
+            leading: BackButton(onPressed: () => Navigator.pop(context)),
           ),
 
           body: SafeArea(child: body),

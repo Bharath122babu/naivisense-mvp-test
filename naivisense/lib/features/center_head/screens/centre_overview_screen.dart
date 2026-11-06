@@ -20,7 +20,6 @@ import 'package:naivisense/features/center_head/widgets/quick_actions_section.da
 import 'package:naivisense/features/center_head/widgets/recent_activity_section.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../../features/auth/providers/auth_provider.dart';
 import '../providers/center_head_provider.dart';
 
@@ -189,7 +188,7 @@ class _MobileScaffold extends StatelessWidget {
             constraints: BoxConstraints(
               maxWidth: r.isDesktop ? 1200 : r.maxWidth,
             ),
-            child: NaiviRefreshIndicator(
+            child: RefreshIndicator(
               onRefresh: onRefresh,
               child: CustomScrollView(
                 slivers: [
@@ -603,7 +602,7 @@ class _RailScaffold extends StatelessWidget {
               top: 0,
               right: 0,
               bottom: 0,
-              child: NaiviRefreshIndicator(
+              child: RefreshIndicator(
                 onRefresh: onRefresh,
                 child: CustomScrollView(
                   slivers: [

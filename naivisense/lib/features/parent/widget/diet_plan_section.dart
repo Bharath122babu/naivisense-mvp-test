@@ -7,7 +7,6 @@ import 'package:naivisense/features/parent/widget/bullet_item.dart';
 import 'package:naivisense/features/parent/widget/meal_card.dart';
 import 'package:naivisense/features/parent/widget/simple_section.dart';
 import '../../../data/models/diet_plan.dart';
-import '../../../shared/widgets/state_widgets.dart' as sw;
 
 class DietPlanSection extends StatelessWidget {
   const DietPlanSection({super.key, required this.dietPlan});
@@ -19,18 +18,14 @@ class DietPlanSection extends StatelessWidget {
     final r = Responsive(context);
 
     return dietPlan.when(
-      skipLoadingOnReload: true,
-      loading: () => const sw.ClinicalSectionSkeleton(
-        title: 'Diet Plan',
-        icon: Icons.restaurant_outlined,
-      ),
+      loading: () => const Center(child: CircularProgressIndicator()),
 
       error: (error, stack) =>
-          sw.AppErrorState.fromException(error),
+          _message(r, Icons.error_outline, 'Unable to load diet plan'),
 
       data: (plan) {
         if (plan == null) {
-          return sw.AppEmptyState.noPlans(compact: true);
+          return _message(r, Icons.restaurant_outlined, 'No active diet plan');
         }
 
         return _buildPlan(r, plan);

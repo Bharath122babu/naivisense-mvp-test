@@ -17,20 +17,6 @@ class BrandLogo extends StatelessWidget {
       height: size,
       fit: BoxFit.cover,
       semanticLabel: 'NaiviSense logo',
-      errorBuilder: (context, error, stackTrace) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: const Color(0xFF2869B2),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          Icons.spa_rounded,
-          size: size * 0.7,
-          color: Colors.white,
-        ),
-      ),
     ),
   );
 }

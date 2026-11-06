@@ -27,14 +27,24 @@ class ScheduledSessions extends StatelessWidget {
         r.gapH(12, tablet: 16, desktop: 20),
 
         scheduledSession.when(
-          skipLoadingOnReload: true,
-          loading: () => const sw.SessionListSkeleton(count: 2),
+          loading: () => const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: CircularProgressIndicator(),
+            ),
+          ),
 
-          error: (e, _) => sw.AppErrorState.fromException(e),
+          error: (_, __) => const sw.EmptyWidget(
+            message: "Unable to load scheduled sessions",
+            icon: Icons.error_outline,
+          ),
 
           data: (sessions) {
             if (sessions.isEmpty) {
-              return sw.AppEmptyState.noSessions(compact: true);
+              return const sw.EmptyWidget(
+                message: "No recurring schedule set",
+                icon: Icons.calendar_month_outlined,
+              );
             }
 
             return Column(

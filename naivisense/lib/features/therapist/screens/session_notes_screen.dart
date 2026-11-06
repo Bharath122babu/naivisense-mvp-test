@@ -3,7 +3,6 @@ import 'dart:async';
 import '../../../data/services/api_service.dart';
 import '../../../data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
-import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/features/therapist/widgets/mood_selector.dart';
@@ -425,10 +424,12 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
 
           return Scaffold(
             backgroundColor: AppColors.background,
-            appBar: AppTopBar(
-              title: widget.isEditing ? "Edit Session Notes" : "Session Notes",
-              subtitle: "Clinical observations, milestones & next steps",
-              showAccountMenu: false,
+            appBar: AppBar(
+              title: Text(
+                widget.isEditing ? "Edit Session Notes" : "Session Notes",
+              ),
+              backgroundColor: AppColors.surface,
+              elevation: 0,
             ),
             body: _restoring
                 ? const Center(child: CircularProgressIndicator())

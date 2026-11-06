@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/data/repositories/verification_repository.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../shared/widgets/state_widgets.dart' as sw;
 import '../providers/center_head_provider.dart';
@@ -143,15 +142,15 @@ class _VerificationQueueScreenState extends ConsumerState<VerificationQueueScree
                   r.gapH(14, tablet: 16, desktop: 18),
 
                   items.when(
-                    skipLoadingOnReload: true,
-                    loading: () => const sw.TableSkeleton(rows: 4),
-                    error: (e, _) => sw.AppErrorState.fromException(
-                      e,
-                      onRetry: () => ref.invalidate(verificationListProvider),
-                    ),
+                    loading: () => const sw.LoadingWidget(),
+                    error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message,
+                      onRetry: () => ref.invalidate(verificationListProvider)),
                     data: (list) {
                       if (list.isEmpty) {
-                        return sw.AppEmptyState.noPendingRequests();
+                        return const sw.EmptyWidget(
+                          message: 'No submissions to verify',
+                          icon: Icons.fact_check_outlined,
+                        );
                       }
 
                       String childName(String childId) {

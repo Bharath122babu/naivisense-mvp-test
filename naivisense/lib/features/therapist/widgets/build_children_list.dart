@@ -75,17 +75,13 @@ class ChildrenListSection extends StatelessWidget {
         r.gapH(16),
 
         children.when(
-          skipLoadingOnReload: true,
-          loading: () => const sw.ChildGridSkeleton(count: 3),
-          error: (e, _) => sw.AppErrorState.fromException(
-            e,
-            onRetry: () => ref.invalidate(therapistChildrenProvider),
-          ),
+          loading: () => const sw.LoadingWidget(),
+          error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message),
           data: (list) {
             if (list.isEmpty) {
-              return sw.AppEmptyState.noChildren(
-                onAction: () => ref.invalidate(therapistChildrenProvider),
-                actionLabel: 'Refresh Roster',
+              return const sw.EmptyWidget(
+                message: 'No children assigned yet',
+                icon: Icons.child_care,
               );
             }
 
