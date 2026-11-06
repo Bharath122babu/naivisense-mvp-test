@@ -179,6 +179,30 @@ void main() {
   });
 
   group('computePlanWeeklyRollup', () {
+    for (final status in ['approved', 'pending', 'completed', 'rejected']) {
+      test('Flexible weekly task counts one occurrence with $status', () {
+        final task = _weeklyTask(daysOfWeek: const []);
+        final logs = [
+          HomeTaskLogEntry(planId: 'p1', taskId: task.taskId, status: status,
+              logDate: DateTime(2026, 9, 7), loggedAt: DateTime(2026, 9, 7, 9)),
+        ];
+        final now = DateTime(2026, 9, 11);
+        final progress = computeTaskProgress(task, logs, now: now);
+        expect(progress.today, switch (status) {
+          'approved' => TodayStatus.done,
+          'rejected' => TodayStatus.rejected,
+          _ => TodayStatus.awaitingReview,
+        });
+        final rollup = computePlanWeeklyRollup([task], logs, now: now);
+        expect(rollup.expected, 1);
+        expect(rollup.approved, status == 'approved' ? 1 : 0);
+        expect(rollup.pending, status == 'pending' || status == 'completed' ? 1 : 0);
+        final next = computePlanWeeklyRollup([task], logs, now: DateTime(2026, 9, 14));
+        expect(next.expected, 1);
+        expect(next.approved, 0);
+        expect(next.pending, 0);
+      });
+    }
     test('Sums approved/pending/expected across every task, from the same log list', () {
       final now = DateTime(2026, 9, 11, 10);
       final daily = _dailyTask();

@@ -53,24 +53,28 @@ class TaskProgress {
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
 bool _isExpectedOn(HomePlanTask task, DateTime day) =>
     !isFlexibleWeekly(task.frequency, task.daysOfWeek) &&
     isPlanItemScheduled(task.frequency, task.daysOfWeek, day);
 
-/// The single log that "counts" for [day] — the most recently logged
-/// one, if a task was somehow logged more than once in a day.
-HomeTaskLogEntry? _logForDay(List<HomeTaskLogEntry> logsForTask, DateTime day) {
+/// Latest log for the day, or its calendar week for a flexible weekly task.
+HomeTaskLogEntry? _logForDay(
+  List<HomeTaskLogEntry> logsForTask,
+  DateTime day, {
+  bool flexibleWeek = false,
+}) {
   HomeTaskLogEntry? best;
   for (final log in logsForTask) {
     final logDay = log.logDate ?? log.loggedAt;
-    if (logDay == null || !_sameDay(logDay, day)) continue;
+    if (logDay == null ||
+        !samePlanOccurrence(logDay, day, flexibleWeek: flexibleWeek)) {
+      continue;
+    }
     if (best == null ||
         (log.loggedAt != null &&
-            (best.loggedAt == null || log.loggedAt!.isAfter(best.loggedAt!))))
+            (best.loggedAt == null || log.loggedAt!.isAfter(best.loggedAt!)))) {
       best = log;
+    }
   }
   return best;
 }
@@ -98,7 +102,8 @@ TaskProgress computeTaskProgress(
       }(),
   ];
 
-  final todayLog = _logForDay(logsForTask, today);
+  final flexibleWeek = isFlexibleWeekly(task.frequency, task.daysOfWeek);
+  final todayLog = _logForDay(logsForTask, today, flexibleWeek: flexibleWeek);
   final todayStatus = switch (todayLog?.status) {
     'approved' => TodayStatus.done,
     'pending' || 'completed' => TodayStatus.awaitingReview,
@@ -117,7 +122,9 @@ TaskProgress computeTaskProgress(
   return TaskProgress(
     today: todayStatus,
     last7Days: days,
-    approvedThisWeek: days.where((d) => d.status == 'approved').length,
+    approvedThisWeek: flexibleWeek
+        ? (todayStatus == TodayStatus.done ? 1 : 0)
+        : days.where((d) => d.status == 'approved').length,
     missedThisWeek: days.where((d) => d.missed).length,
     lastLoggedAt: mostRecent?.loggedAt,
     lastLoggedStatus: mostRecent?.status,
@@ -154,11 +161,17 @@ PlanWeeklyRollup computePlanWeeklyRollup(
 
   for (final task in tasks) {
     final progress = computeTaskProgress(task, allLogs, now: now);
+    if (isFlexibleWeekly(task.frequency, task.daysOfWeek)) {
+      expected++;
+      if (progress.today == TodayStatus.done) approved++;
+      if (progress.today == TodayStatus.awaitingReview) pending++;
+      continue;
+    }
     for (final day in progress.last7Days) {
       if (!day.expected) continue;
       expected++;
       if (day.status == 'approved') approved++;
-      if (day.status == 'pending') pending++;
+      if (day.status == 'pending' || day.status == 'completed') pending++;
     }
   }
 

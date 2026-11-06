@@ -11,6 +11,25 @@ const _weekdays = [
 bool isFlexibleWeekly(String frequency, List<String> weekdays) =>
     frequency == 'weekly' && weekdays.isEmpty;
 
+bool samePlanOccurrence(
+  DateTime logged,
+  DateTime target, {
+  bool flexibleWeek = false,
+}) {
+  final day = DateTime(logged.year, logged.month, logged.day);
+  final first = DateTime(
+    target.year,
+    target.month,
+    flexibleWeek ? target.day - target.weekday + 1 : target.day,
+  );
+  final end = DateTime(
+    first.year,
+    first.month,
+    first.day + (flexibleWeek ? 7 : 1),
+  );
+  return !day.isBefore(first) && day.isBefore(end);
+}
+
 bool isPlanItemScheduled(
   String frequency,
   List<String> weekdays,

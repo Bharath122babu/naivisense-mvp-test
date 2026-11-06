@@ -232,22 +232,13 @@ bool taskLoggedForPeriod(
   Iterable<HomeTaskLogEntry> logs,
   DateTime now,
 ) {
-  final today = DateTime(now.year, now.month, now.day);
   final flexibleWeek = isFlexibleWeekly(task.frequency, task.daysOfWeek);
-  final first = flexibleWeek
-      ? DateTime(today.year, today.month, today.day - today.weekday + 1)
-      : today;
-  final end = DateTime(
-    first.year,
-    first.month,
-    first.day + (flexibleWeek ? 7 : 1),
-  );
   return logs.any((log) {
     final day = log.logDate ?? log.loggedAt;
-    if (day == null || log.taskId != task.taskId || log.status == 'rejected')
+    if (day == null || log.taskId != task.taskId || log.status == 'rejected') {
       return false;
-    final date = DateTime(day.year, day.month, day.day);
-    return !date.isBefore(first) && date.isBefore(end);
+    }
+    return samePlanOccurrence(day, now, flexibleWeek: flexibleWeek);
   });
 }
 
