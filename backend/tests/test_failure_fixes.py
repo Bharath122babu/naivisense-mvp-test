@@ -39,8 +39,19 @@ def test_email_failure_retries_after_restart_without_exposing_link(client,monkey
     monkeypatch.setattr(mail,'send_account_email',lambda *a:False)
     assert client.post('/api/v1/auth/forgot-password',json={'email':'retry@example.com'}).status_code==202
     ident=_reset_job(uid)
-    # Critical account mail must not expire behind general refresh events.
-    assert asyncio.run(jobs.run_once())
+    # Older account mail may already be pending in this session-scoped database.
+    # Every claim before our link must still outrank general refresh events.
+    with SessionLocal() as db:account_jobs=db.query(models.Job).filter_by(kind='account_email').count()
+    original_claim=jobs.claim
+    def account_mail_first(*args,**kwargs):
+        job=original_claim(*args,**kwargs)
+        assert job and job['kind']=='account_email'
+        return job
+    monkeypatch.setattr(jobs,'claim',account_mail_first)
+    for _ in range(account_jobs):
+        assert asyncio.run(jobs.run_once())
+        with SessionLocal() as db:
+            if db.get(models.Job,ident).attempts:break
     with SessionLocal() as db:
         row=db.get(models.Job,ident)
         assert row.status=='pending' and row.attempts==1 and row.error_code=='EMAIL_DELIVERY_FAILED'
