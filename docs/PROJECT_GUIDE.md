@@ -66,9 +66,17 @@ python tools/run_local.py --port 8080
 ```
 
 The launcher creates `.venv-local`, installs `backend/requirements.lock`, and keeps
-development-only configuration/database state in ignored `.local`. The app, API
+development-only configuration/database state in ignored `.local`. A configured
+`.local/database.env` selects PostgreSQL with automatic schema creation disabled.
+`.local/database.required` prevents fallback after loss of that profile.
+Fresh development checkouts without a profile retain the SQLite fixture workflow.
+The app, API
 and Socket.IO share `http://127.0.0.1:8000`; interactive API docs are at `/docs`.
-SQLite is for isolated development/tests. Production requires PostgreSQL migrations.
+SQLite is for isolated development/tests. PostgreSQL with pgvector is the final
+production database. The reference deployment uses PostgreSQL 17 and CI covers
+16/17/18. Explicit `REQUIRE_POSTGRES=true` and `REQUIRE_MANAGED_DATA=true` database
+requirements apply before engine creation in every environment. Production uses
+Alembic, separate migration/runtime roles and no SQLite fallback.
 
 Flutter can be on `PATH`, at `~/.naivisense/toolchains/flutter-sdk`, or in the
 older `.local/flutter-sdk` location. Android test builds also discover
@@ -162,11 +170,15 @@ Gemini is configured by `GEMINI_API_KEY`, `GEMINI_MODEL` and
 Missing/rejected credentials return explicit errors. Renaming a key file does not
 repair authentication. Changing embedding space requires re-embedding the corpus.
 
-Clinician chat resolves full child names within current authorization. Switching
-children discards previous-child history; duplicate names require the correct profile,
-and multiple-child requests are rejected. Parent chat binds to the parent's selected
-child and reads published home/diet plans, parent-visible progress and caregiver
-guidance. Private clinician notes/draft plans stay outside parent context.
+Clinician chat uses an explicit child ID or authorized full-name selection.
+Mentioning another child in a question keeps the current selection. The Change
+child action resolves current authorization and clears the previous conversation
+after a successful switch. Cancelling preserves the draft. Duplicate names require
+the correct profile. Parent chat binds to the parent's selected child and reads
+published home/diet plans, parent-visible progress, upcoming appointments and
+caregiver guidance. Private clinician notes/draft plans stay outside parent context.
+Gemini reference embeddings require separate operator approval and child-specific
+provider permission.
 
 Answers use authorized record context and cited source labels. Knowledge retrieval
 is centre/audience scoped; suggestions are not diagnoses or approved care changes.
@@ -235,6 +247,7 @@ MVP signing identity; `build_android.py` requires production signing properties.
 | `production-verification.yml` | Reusable isolated mixed capacity test with media, sockets and simulated AI |
 | `deploy-production.yml` | Manual exact-commit production promotion |
 | `managed-backup.yml` | Managed export, isolated restore and incident reporting |
+| `clinic-pilot-backup.yml` | Separate current-database backup, private off-host publication and downloaded restore; schedule explicitly gated |
 
 The **CI quality gate** rejects failed/cancelled/skipped required tests. Packaging
 also requires Android signature/package verification and extraction of the actual
@@ -299,22 +312,50 @@ The managed-backup workflow uses a read-only login, frozen snapshot, encrypted
 media/credential components and isolated PostgreSQL 18 restore. Its test bundle
 cap/short artifact retention is not production retention. GitHub incident delivery
 does not establish human acknowledgment. Keep failed-run evidence in Actions.
+
+For the current managed database, `managed_backup.py --output NEW_PRIVATE_DIR
+--publish` also uploads the fixed encrypted-component allowlist to private Blob,
+downloads it and verifies a fresh isolated restore. Supply secrets through private
+process configuration, including an independent `BACKUP_ENCRYPTION_KEY`,
+`MANAGED_BACKUP_DATABASE_URL`, `FIELD_ENCRYPTION_KEY` and Blob credentials. Set
+`MANAGED_BACKUP_EXPECTED_DATABASE` to reject an unintended source and configure
+`MANAGED_BACKUP_DESTINATION_PREFIX`. Media uses `MEDIA_STORAGE_BACKEND=vercel_blob`
+and the configured media prefix, or `local` with an explicit `UPLOAD_DIR` on a
+trusted runner. Missing referenced files fail recovery. Metadata has a configurable
+`BACKUP_MAX_METADATA_BYTES` budget, default 16 MiB; total managed bundle capacity
+is separately bounded by `MANAGED_BACKUP_MAX_BYTES`.
+
+The new workflow reads its credentials from the `clinic-pilot-recovery` repository
+environment. Its daily schedule requires `CLINIC_PILOT_BACKUP_ENABLED=true` and
+reviewed source on the default branch. Secondary artifacts retain seven days;
+private Blob expiration and production retention need separate configuration.
+`tools/verify_dependency_outages.py` performs labelled disposable PostgreSQL/Redis
+stop/start and API restart checks; the release recovery job runs it too. For a
+small isolated workload, use `python tools/verify_linux_capacity.py --users 50
+--duration 60`. These commands do not accept live targets or send provider work.
 Logs are bounded/sanitized. Inspect request IDs, not private payloads or credentials.
 `backend/scripts/manage_jobs.py` lists failed deliveries; `--retry JOB_ID` retries a
 specific repaired job. Email is at least once; Calendar inserts use deterministic IDs.
 
 ## Deployment status and remaining acceptance
 
-See [BACKEND_HARDENING.md](BACKEND_HARDENING.md) for the current backend fixes,
-revision `0011_plan_retirement`, recurring scheduling switch and API rollout notes.
+See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the final local audit,
+current `0013_active_chat_threads` schema, verification evidence and open launch
+gates. The source includes PostgreSQL/Redis configuration and automated Docker
+recovery. The current local app uses the isolated managed `naivisense_current`
+database on PostgreSQL 18 at schema `0013`, with a restricted runtime role.
+Its synthetic cohort was copied from a frozen SQLite snapshot with row-count and
+content verification. The Vercel team connection is authorized.
 
-The source includes PostgreSQL/Redis configuration and automated Docker recovery.
-The public MVP uses managed PostgreSQL/private media but a sleeping application
-sandbox, which may be behind this source's schema. Final durable host/origin,
-Redis activation and complete production provider acceptance remain separate.
-Passing source CI is not evidence of live deployment.
+The existing managed backup/restore workflow passed on 5 November for its original
+database. On 6 November, `naivisense_current` passed consistent encrypted backup,
+private off-host retrieval and isolated restore. Its separate read-only backup
+login and scheduler credentials are configured. The workflow is included in the final
+feature-branch delivery; its schedule remains disabled pending default-branch review
+and deliberate activation. The existing public MVP and older
+databases remain separate from the local application's current profile.
 
-Record acceptance on the release/issue tracker rather than adding dated files:
+Record release acceptance against the exact source and configuration:
 
 - Final-host migrations, Redis/TLS/pub-sub, media persistence and measured load/outage behavior.
 - Received recovery email/one-use reset; real Calendar consent, authorized attendee invitations and event create/update/delete.

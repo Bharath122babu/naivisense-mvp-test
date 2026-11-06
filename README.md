@@ -22,6 +22,14 @@ python tools/run_local.py --host 127.0.0.1
 
 The launcher creates its Python environment, builds Flutter web and serves the app and API together at **http://127.0.0.1:8000**. Use `--api-only` for backend development, or `--no-build` after an existing web build. Stop it with Ctrl+C.
 
+When configured, the launcher reads its PostgreSQL connection from the ignored
+`.local/database.env` file. A `.local/database.required` marker prevents startup
+if that profile is lost. Preserve `.local/dev_secrets.json` with the database
+configuration. Existing data requires its original encryption key, and startup
+rejects missing or damaged keys.
+A fresh development checkout without a database profile uses the SQLite fixture
+workflow below.
+
 ### Fictional care cohort on a fresh checkout
 
 Before the first launch, create the demo database using the committed synthetic fixture:
@@ -91,6 +99,14 @@ python tools/build_web.py
 Backend tests use disposable data. PostgreSQL and Redis integration checks require their isolated test services; see the [project guide](docs/PROJECT_GUIDE.md).
 
 ## Configuration and delivery
+
+PostgreSQL with pgvector is the final production database. The reference deployment
+uses PostgreSQL 17 and CI covers PostgreSQL 16/17/18. The configured managed
+database for the current synthetic cohort uses PostgreSQL 18. Keep
+`REQUIRE_POSTGRES=true` and `AUTO_CREATE_SCHEMA=false` for deployed PostgreSQL.
+Use the separate migration and restricted runtime credentials. The local launcher
+supports a required PostgreSQL profile and an isolated SQLite workflow on fresh
+development checkouts.
 
 For the local launcher, put `AI_GENERATION_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite` and your `GEMINI_API_KEY` in `.local/ai.env`. The file is ignored by Git; the launcher reads only those three settings. Restart the launcher after changing it. Provider availability and successful generation are separate checks; a timeout remains an error, not a generated answer.
 
