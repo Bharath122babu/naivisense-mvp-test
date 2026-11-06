@@ -525,8 +525,9 @@ class _Dropdown<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DropdownButtonFormField<T>(
-      initialValue: value,
       isExpanded: true,
+      itemHeight: null,
+      initialValue: value,
       decoration: InputDecoration(
         filled: true,
         fillColor: AppColors.surface,
@@ -598,6 +599,7 @@ Future<void> showComposeNotificationDialog(BuildContext context) {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Close',
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.of(dialogContext).pop(),
                     ),

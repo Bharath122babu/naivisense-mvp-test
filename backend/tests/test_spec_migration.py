@@ -10,8 +10,10 @@ from app.schema_version import CURRENT_REVISION
 
 def legacy_schema(engine,create=True):
     metadata=sa.MetaData()
-    added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'}}
+    added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'},'home_plans':{'retired_at'},'diet_plans':{'retired_at'}}
+    added['children']={'birth_date','intake_schema_versions'}
     for table in Base.metadata.sorted_tables:
+        if table.name in {'consent_events','media_assets','ai_generation_runs'}:continue
         if table.name in {'invitations','centre_code_sequences','session_feedback','session_change_requests','session_note_drafts','ai_leases','centre_join_requests','resource_revisions','clinical_revisions'}:continue
         columns=[column._copy() for column in table.columns if column.name not in added.get(table.name,set())]
         sa.Table(table.name,metadata,*columns)
@@ -23,6 +25,19 @@ def migration_config(connection,schema=None):
     config.set_main_option('script_location',str(root/'alembic'));config.attributes['connection']=connection
     config.attributes['keep_log_keeper']=True;config.attributes['version_table_schema']=schema
     return config
+
+
+@pytest.mark.parametrize('scheme',['postgres://','postgresql://','postgresql+psycopg://'])
+def test_alembic_uses_installed_psycopg_driver_for_managed_urls(tmp_path,monkeypatch,scheme):
+    monkeypatch.setenv('DATABASE_URL',scheme+'app:private-placeholder@db.example.test/care')
+    local=sa.create_engine('sqlite:///'+str(tmp_path/'url-routing.db'))
+    try:
+        with local.connect() as connection:
+            config=migration_config(connection)
+            command.current(config)
+            assert config.get_main_option('sqlalchemy.url')=='postgresql+psycopg://app:private-placeholder@db.example.test/care'
+    finally:
+        local.dispose()
 
 @pytest.fixture(params=['sqlite','postgres'])
 def legacy_engine(request,tmp_path):
@@ -114,13 +129,40 @@ def test_old_local_database_upgrades_before_metadata_creates_new_tables(tmp_path
         with engine.connect() as db:assert db.execute(sa.text('SELECT version_num FROM alembic_version')).scalar_one()==CURRENT_REVISION
     finally:engine.dispose()
 
+
+def test_active_chat_migration_preserves_duplicate_threads_and_messages(tmp_path):
+    from app import models
+    engine=sa.create_engine('sqlite:///'+str(tmp_path/'chat-duplicates.db'))
+    now=datetime.now(timezone.utc)
+    threads=models.ChatThread.__table__
+    messages=models.ChatMessage.__table__
+    try:
+        Base.metadata.create_all(engine)
+        with engine.begin() as db:
+            db.execute(sa.text('DROP INDEX uq_chat_thread_one_active'))
+            command.stamp(migration_config(db),'0012_data_foundation')
+            scope={'center_id':'centre','parent_id':'parent','child_id':'child','is_active':True}
+            db.execute(threads.insert(),[dict(scope,id='older',updated_at=now.replace(year=2020)),
+                                         dict(scope,id='newer',updated_at=now)])
+            db.execute(messages.insert().values(thread_id='older',role='user',content='Preserved'))
+            command.upgrade(migration_config(db),'head')
+            assert dict(db.execute(sa.select(threads.c.id,threads.c.is_active)).all())=={'older':False,'newer':True}
+            assert db.scalar(sa.select(messages.c.content))=='Preserved'
+            with pytest.raises(sa.exc.IntegrityError),db.begin_nested():
+                db.execute(threads.insert().values(**scope,id='duplicate'))
+    finally:engine.dispose()
+
 def test_membership_upgrade_preserves_existing_accounts_and_children(tmp_path):
     from app.schema_compat import upgrade_local
     engine=sa.create_engine('sqlite:///'+str(tmp_path/'membership-upgrade.db'))
     metadata=sa.MetaData()
     for table in Base.metadata.sorted_tables:
+        if table.name in {'consent_events','media_assets','ai_generation_runs'}:continue
         if table.name not in {'centre_join_requests','resource_revisions','clinical_revisions'}:
-            sa.Table(table.name,metadata,*[col._copy() for col in table.columns if not (table.name in {'goals','reviews'} and col.name=='version')])
+            sa.Table(table.name,metadata,*[col._copy() for col in table.columns
+                if not (table.name in {'goals','reviews'} and col.name=='version')
+                and not (table.name in {'home_plans','diet_plans'} and col.name=='retired_at')
+                and not (table.name=='children' and col.name in {'birth_date','intake_schema_versions'})])
     metadata.create_all(engine)
     now=datetime.now(timezone.utc)
     with engine.begin() as db:

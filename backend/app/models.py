@@ -186,6 +186,8 @@ class Child(Base, IdTsMixin):
     name: Mapped[str]=mapped_column(String(120))
     nickname: Mapped[str|None]=mapped_column(String(120), nullable=True)
     dob: Mapped[datetime]=mapped_column(DateTime(timezone=True))
+    birth_date: Mapped[date|None]=mapped_column(Date,nullable=True)
+    intake_schema_versions: Mapped[dict]=mapped_column(JSONType,default=dict,server_default='{}')
     gender: Mapped[str]=mapped_column(String(16))
     photo_url: Mapped[str|None]=mapped_column(Text, nullable=True)
     diagnosis: Mapped[list]=mapped_column(JSONType, default=list)
@@ -358,6 +360,7 @@ class HomePlan(Base, IdTsMixin):
     tasks: Mapped[list]=mapped_column(JSONType, default=list)
     ai_draft_diff: Mapped[dict|None]=mapped_column(JSONType, nullable=True)
     is_active: Mapped[bool]=mapped_column(Boolean, default=True, index=True)
+    retired_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
     draft_id: Mapped[str|None]=mapped_column(String(24), ForeignKey("ai_drafts.id", ondelete="SET NULL"), nullable=True)
 
 class HomeTaskLog(Base, IdTsMixin):
@@ -391,6 +394,7 @@ class DietPlan(Base, IdTsMixin):
     safety: Mapped[list]=mapped_column(JSONType, default=list)
     notes: Mapped[str]=mapped_column(Text, default="")
     is_active: Mapped[bool]=mapped_column(Boolean, default=True, index=True)
+    retired_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
     draft_id: Mapped[str|None]=mapped_column(String(24), ForeignKey("ai_drafts.id", ondelete="SET NULL"), nullable=True)
 
 class MealLog(Base, IdTsMixin):
@@ -510,6 +514,8 @@ Index("uq_payments_provider_order",Payment.razorpay_order_id,unique=True)
 Index("uq_payments_provider_payment",Payment.razorpay_payment_id,unique=True)
 Index("uq_home_plan_one_active", HomePlan.child_id, unique=True, postgresql_where=HomePlan.is_active.is_(True), sqlite_where=HomePlan.is_active.is_(True))
 Index("uq_diet_plan_one_active", DietPlan.child_id, unique=True, postgresql_where=DietPlan.is_active.is_(True), sqlite_where=DietPlan.is_active.is_(True))
+Index("uq_chat_thread_one_active", ChatThread.center_id, ChatThread.parent_id, ChatThread.child_id, unique=True,
+    postgresql_where=ChatThread.is_active.is_(True), sqlite_where=ChatThread.is_active.is_(True))
 
 
 class Operation(Base):
@@ -535,4 +541,53 @@ class Job(Base, IdTsMixin):
     available_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False,default=utcnow,index=True)
     lease_until: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
     owner: Mapped[str|None]=mapped_column(String(32),nullable=True)
+    error_code: Mapped[str|None]=mapped_column(String(80),nullable=True)
+
+
+class ConsentEvent(Base):
+    __tablename__='consent_events'
+    id: Mapped[str]=mapped_column(String(24),primary_key=True,default=new_id)
+    center_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'),index=True)
+    child_id: Mapped[str]=mapped_column(String(24),ForeignKey('children.id',ondelete='RESTRICT'),index=True)
+    recorded_by: Mapped[str|None]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'),nullable=True)
+    guardian_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'))
+    purpose: Mapped[str]=mapped_column(String(40))
+    decision: Mapped[str]=mapped_column(String(16))
+    authority: Mapped[str]=mapped_column(String(40),default='centre_recorded')
+    policy_version: Mapped[str]=mapped_column(String(40),default='backend-v1')
+    providers: Mapped[list]=mapped_column(JSONType,default=list)
+    effective_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    recorded_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    record_hash: Mapped[str]=mapped_column(String(64))
+
+
+class MediaAsset(Base,IdTsMixin):
+    __tablename__='media_assets'
+    url: Mapped[str]=mapped_column(String(255),unique=True)
+    storage_backend: Mapped[str]=mapped_column(String(24))
+    content_type: Mapped[str]=mapped_column(String(120))
+    size_bytes: Mapped[int]=mapped_column(Integer)
+    sha256: Mapped[str]=mapped_column(String(64))
+    owner_id: Mapped[str|None]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'),nullable=True)
+    center_id: Mapped[str|None]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'),nullable=True,index=True)
+    child_id: Mapped[str|None]=mapped_column(String(24),ForeignKey('children.id',ondelete='RESTRICT'),nullable=True,index=True)
+    state: Mapped[str]=mapped_column(String(24),default='unlinked',index=True)
+    scan_state: Mapped[str]=mapped_column(String(24),default='not_scanned')
+    deleted_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+
+
+class AiGenerationRun(Base,IdTsMixin):
+    __tablename__='ai_generation_runs'
+    center_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'),index=True)
+    child_id: Mapped[str]=mapped_column(String(24),ForeignKey('children.id',ondelete='RESTRICT'),index=True)
+    actor_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'))
+    purpose: Mapped[str]=mapped_column(String(80))
+    provider: Mapped[str]=mapped_column(String(24))
+    model: Mapped[str]=mapped_column(String(120))
+    contract_version: Mapped[str]=mapped_column(String(40),default='care-context-v1')
+    status: Mapped[str]=mapped_column(String(32),default='started',index=True)
+    manifest: Mapped[dict]=mapped_column(JSONType)
+    prompt_hash: Mapped[str]=mapped_column(String(64))
+    output_hash: Mapped[str|None]=mapped_column(String(64),nullable=True)
+    draft_id: Mapped[str|None]=mapped_column(String(24),ForeignKey('ai_drafts.id',ondelete='RESTRICT'),nullable=True)
     error_code: Mapped[str|None]=mapped_column(String(80),nullable=True)

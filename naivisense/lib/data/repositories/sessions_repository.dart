@@ -88,7 +88,10 @@ class SessionsRepository {
         '/session-notes/$sessionId/notes',
         data: notes,
       );
-      return SessionModel.fromJson(res.data['data']);
+      return SessionModel.fromJson({
+        ...Map<String, dynamic>.from(res.data['data'] as Map),
+        'recurrence': res.data['recurrence'],
+      });
     } catch (e) {
       throw ErrorHandlerService.handle(e);
     }
@@ -103,7 +106,10 @@ class SessionsRepository {
         '/session-notes/$sessionId/notes',
         data: notes,
       );
-      return SessionModel.fromJson(res.data['data']);
+      return SessionModel.fromJson({
+        ...Map<String, dynamic>.from(res.data['data'] as Map),
+        'recurrence': res.data['recurrence'],
+      });
     } catch (e) {
       throw ErrorHandlerService.handle(e);
     }
@@ -158,7 +164,7 @@ class SessionsRepository {
     required String childId,
   }) async {
     try {
-      final res = await _api.get('/parent/child/$childId/sessions/history');
+      final res = await _api.get('/parent/child/$childId/schedule');
 
       if (res.data == null) return [];
 

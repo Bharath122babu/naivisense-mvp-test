@@ -10,7 +10,7 @@ from ..db import get_db
 from .. import models
 from ..security import hash_password, verify_password, issue_access, issue_refresh, decode_token, get_current_user, new_id
 from ..serializers import user_dict
-from ..validation import req_str, ensure_phone, ensure_role, ensure_email
+from ..validation import req_str, ensure_phone, ensure_email
 from ..errors import AppError
 from ..config import get_settings
 from ..services.jobs import enqueue
@@ -31,6 +31,8 @@ def _password(data):
     return value
 def _tokens(db:Session,u:models.User,request:Request):
     rid=new_id(); refresh=issue_refresh(u,rid)
+    db.info['actor_id']=u.id
+    db.info['access_session_id']=rid
     db.add(models.RefreshSession(id=rid,user_id=u.id,token_hash=_hash_token(refresh),expires_at=datetime.now(timezone.utc)+timedelta(days=settings.refresh_ttl_days),user_agent=request.headers.get("user-agent"),ip_address=request.client.host if request.client else None)); db.commit()
     return {"accessToken":issue_access(u,rid),"refreshToken":refresh}
 
@@ -46,35 +48,6 @@ def _limit(request,db,action,account=None):
     ip=getattr(request.state,'client_ip',None) or (request.client.host if request.client else "unknown")
     consume(db,f"auth:{action}:ip:{ip}",settings.auth_rate_limit_per_minute)
     if account: consume(db,f"auth:{action}:account:{account}",10)
-
-@router.post("/register",status_code=201)
-def register(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
-    _limit(request,db,"register")
-    if settings.secure_http:
-        consume(db,'centre-register:ip:'+request.state.client_ip,5,86400)
-        consume(db,'centre-register:global',100,86400)
-    # Public registration creates an isolated center tenant only. Staff/parent
-    # accounts must be enrolled by their center head; this closes self-assigned
-    # tenant/role escalation present in the legacy service.
-    role=ensure_role(data.get("role","center_head"))
-    if role!="center_head": raise AppError(403,"PUBLIC_ROLE_FORBIDDEN","Public registration is limited to center heads")
-    name=req_str(data,"name",2,100); phone=ensure_phone(data.get("phone")); password=_password(data)
-    email=ensure_email(data.get("email"))
-    if settings.production_like and not email:
-        raise AppError(422,"VALIDATION_ERROR","Recovery email is required")
-    if db.query(models.User).filter(models.User.phone==phone).first(): raise AppError(409,"CONFLICT","Phone number already registered")
-    if email and db.query(models.User).filter(models.User.email==email).first(): raise AppError(409,"CONFLICT","Email already registered")
-    uid=new_id(); u=models.User(id=uid,name=name,phone=phone,email=email,password_hash=hash_password(password),role=role,center_id=uid)
-    db.add(u); db.flush()
-    db.add(models.CenterProfile(user_id=uid,center_name=req_str({'center_name':data.get('center_name') or name},'center_name',2,160),
-        city=req_str(data,'city',0,80) if data.get('city') is not None else None,
-        address=req_str(data,'address',0,2000) if data.get('address') is not None else None,
-        registration_number=req_str(data,'registration_number',0,80) if data.get('registration_number') is not None else None,status='pending'))
-    db.flush()
-    if settings.production_like:
-        _verification_email(db,u)
-        return {"user":user_dict(u),"verificationRequired":True,"centreStatus":"pending"}
-    tokens=_tokens(db,u,request); return _auth_response(u,tokens,request,response)
 
 @router.post("/login")
 def login(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
@@ -113,6 +86,8 @@ def refresh(request:Request,response:Response,data:dict=Body(default={}),db:Sess
     new_rid=new_id(); new_refresh=issue_refresh(u,new_rid); now=datetime.now(timezone.utc)
     row.revoked_at=now; row.replaced_by=new_rid
     db.add(models.RefreshSession(id=new_rid,user_id=u.id,token_hash=_hash_token(new_refresh),expires_at=now+timedelta(days=settings.refresh_ttl_days),user_agent=request.headers.get("user-agent"),ip_address=request.client.host if request.client else None)); db.commit()
+    db.info['actor_id']=u.id
+    db.info['access_session_id']=new_rid
     t={"accessToken":issue_access(u,new_rid),"refreshToken":new_refresh}; return _auth_response(u,t,request,response)
 
 @router.post("/logout",status_code=204)
@@ -170,7 +145,7 @@ def reset_password(request:Request,data:dict=Body(...),db:Session=Depends(get_db
     db.commit()
     return {"message":"Password updated. Sign in with the new password."}
 
-def _verification_email(db,u):
+def _verification_email(db,u,*,commit=True):
     now=datetime.now(timezone.utc)
     token=secrets.token_urlsafe(32)
     db.query(models.EmailVerification).filter_by(user_id=u.id,used_at=None).delete()
@@ -178,7 +153,7 @@ def _verification_email(db,u):
     link=settings.public_app_url.rstrip("/")+"/#/verify-email?token="+quote(token,safe="")
     enqueue(db,'account_email',{'user_id':u.id,'purpose':'verify','token_hash':_hash_token(token),'to':u.email,
         'subject':'Verify your NaiviSense email','body':'Confirm your email using this one-time link. It expires in 30 minutes.\n\n'+link},'verify-email:'+_hash_token(token))
-    db.commit()
+    if commit:db.commit()
 
 @router.post("/verify-email")
 def verify_email(request:Request,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):

@@ -6,7 +6,6 @@ import '../../../core/utils/responsive.dart';
 import '../../../data/models/session.dart';
 import '../widget/mood_note.dart';
 import '../widget/session_actions.dart';
-import '../widget/score_band.dart';
 import '../widget/score_tile.dart';
 import '../widget/section_header.dart';
 
@@ -30,7 +29,16 @@ class SessionDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = Responsive(context);
-    final notes = session.notes ?? const SessionNotes(mood:'Not recorded',attentionScore:null,communicationScore:null,motorScore:null,behaviorScore:null,activities:[]);
+    final notes =
+        session.notes ??
+        const SessionNotes(
+          mood: 'Not recorded',
+          attentionScore: null,
+          communicationScore: null,
+          motorScore: null,
+          behaviorScore: null,
+          activities: [],
+        );
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -55,7 +63,8 @@ class SessionDetailScreen extends StatelessWidget {
                   // (approved design's "grouped sections"/dashboard
                   // treatment); mobile keeps the already-approved stacked
                   // order, unchanged.
-                  if (r.isMobile) ...[
+                  if (r.isMobile ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
                     _OverviewCard(
                       session: session,
                       therapistName: therapistName,
@@ -142,8 +151,11 @@ class SessionDetailScreen extends StatelessWidget {
                     _AdditionalNotesCard(notes: notes, r: r),
                   ],
 
-                  if(session.notes==null) const Text('Session summary is pending or has not been published.'),
-                  SessionActions(session:session),
+                  if (session.notes == null)
+                    const Text(
+                      'Session summary is pending or has not been published.',
+                    ),
+                  SessionActions(session: session),
                   r.gapH(24),
                 ],
               ),
@@ -168,7 +180,16 @@ class _OverviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final notes = session.notes ?? const SessionNotes(mood:'Not recorded',attentionScore:null,communicationScore:null,motorScore:null,behaviorScore:null,activities:[]);
+    final notes =
+        session.notes ??
+        const SessionNotes(
+          mood: 'Not recorded',
+          attentionScore: null,
+          communicationScore: null,
+          motorScore: null,
+          behaviorScore: null,
+          activities: [],
+        );
 
     return Container(
       width: double.infinity,
@@ -181,32 +202,31 @@ class _OverviewCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      session.typeLabel,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: r.sp(18, tablet: 19, desktop: 21),
-                      ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    session.typeLabel,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: r.sp(18, tablet: 19, desktop: 21),
                     ),
-                    r.gapH(4),
-                    Text(
-                      '${AppDateUtils.formatDate(session.scheduledAt)} · '
-                      '${AppDateUtils.formatTime(session.scheduledAt)}',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: r.sp(13, tablet: 14, desktop: 15),
-                      ),
+                  ),
+                  r.gapH(4),
+                  Text(
+                    '${AppDateUtils.formatDate(session.scheduledAt)} · '
+                    '${AppDateUtils.formatTime(session.scheduledAt)}',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: r.sp(13, tablet: 14, desktop: 15),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 12),
               MoodBadge(mood: notes.mood, responsive: r),
             ],
           ),
@@ -275,33 +295,29 @@ class _InfoItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: r.icon(16), color: AppColors.textSecondary),
-        r.gapW(6),
-        Text(
-          '$label: ',
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: r.sp(12.5),
-          ),
-        ),
-        // Flexible + ellipsis: this Row sits inside a `Wrap`, which does
-        // give its children a bounded max-width — a long therapist name
-        // with neither could overflow instead of eliding. Same fix as
-        // `_DomainChip` in child_detail_progress_tab.dart, found the same
-        // way in this QA pass.
-        Flexible(
-          child: Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
-              fontSize: r.sp(12.5),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20, color: AppColors.textSecondary),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
             ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -317,41 +333,45 @@ class _ScoresGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Always 2 columns: on mobile this grid is full-width (2x2 reads best
-    // for 4 tiles); on tablet/desktop it now sits in a half-width column
-    // next to the overview card, where a wider grid would be cramped.
-    const gridCount = 2;
-    final aspectRatio = r.isDesktop ? 1.5 : 1.25;
-
-    return GridView.count(
-      crossAxisCount: gridCount,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisSpacing: r.w(12),
-      mainAxisSpacing: r.h(12),
-      childAspectRatio: aspectRatio,
-      children: [
-        ScoreTile(
-          title: 'Attention',
-          score: notes.attentionScore,
-          color: scoreBandColor(notes.attentionScore),
-        ),
-        ScoreTile(
-          title: 'Communication',
-          score: notes.communicationScore,
-          color: scoreBandColor(notes.communicationScore),
-        ),
-        ScoreTile(
-          title: 'Motor Skills',
-          score: notes.motorScore,
-          color: scoreBandColor(notes.motorScore),
-        ),
-        ScoreTile(
-          title: 'Social/Behavior',
-          score: notes.behaviorScore,
-          color: scoreBandColor(notes.behaviorScore),
-        ),
-      ],
+    final cards = <Widget>[
+      ScoreTile(
+        title: 'Attention',
+        score: notes.attentionScore,
+        color: AppColors.primaryBlue,
+      ),
+      ScoreTile(
+        title: 'Communication',
+        score: notes.communicationScore,
+        color: AppColors.primaryBlue,
+      ),
+      ScoreTile(
+        title: 'Motor Skills',
+        score: notes.motorScore,
+        color: AppColors.primaryBlue,
+      ),
+      ScoreTile(
+        title: 'Social/Behavior',
+        score: notes.behaviorScore,
+        color: AppColors.primaryBlue,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+                constraints.maxWidth < 320
+            ? 1
+            : 2;
+        const gap = 12.0;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final card in cards) SizedBox(width: width, child: card),
+          ],
+        );
+      },
     );
   }
 }
@@ -364,31 +384,39 @@ class _ActivityChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: r.w(8),
-      runSpacing: r.h(8),
-      children: activities
-          .map(
-            (activity) => Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: r.w(12),
-                vertical: r.h(7),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.divider),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < activities.length; i++)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: i == activities.length - 1 ? 0 : 10,
               ),
-              decoration: BoxDecoration(
-                color: AppColors.primaryBlue.withValues(alpha: 0.08),
-                borderRadius: r.borderRadius(30),
-              ),
-              child: Text(
-                activity,
-                style: TextStyle(
-                  color: AppColors.primaryBlue,
-                  fontWeight: FontWeight.w500,
-                  fontSize: r.sp(12.5),
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Icon(
+                      Icons.check,
+                      size: 16,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(activities[i])),
+                ],
               ),
             ),
-          )
-          .toList(),
+        ],
+      ),
     );
   }
 }
@@ -408,7 +436,7 @@ class _FeedbackCard extends StatelessWidget {
         NoteRow(
           icon: Icons.check_circle_outline,
           color: AppColors.mintGreen,
-          label: 'What Worked',
+          label: 'Helpful approaches',
           text: notes.whatWorked!,
           responsive: r,
         ),
@@ -419,7 +447,7 @@ class _FeedbackCard extends StatelessWidget {
         NoteRow(
           icon: Icons.cancel_outlined,
           color: AppColors.softCoral,
-          label: "What Didn't Work",
+          label: 'Approaches to adjust',
           text: notes.whatDidntWork!,
           responsive: r,
         ),
@@ -430,7 +458,7 @@ class _FeedbackCard extends StatelessWidget {
         NoteRow(
           icon: Icons.home_outlined,
           color: AppColors.warmYellow,
-          label: 'Homework for You',
+          label: 'Home practice',
           text: notes.homework!,
           responsive: r,
         ),
@@ -509,7 +537,10 @@ class _SummaryCard extends StatelessWidget {
         borderRadius: r.borderRadius(14, tablet: 16, desktop: 18),
         border: Border.all(color: AppColors.divider),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: blocks),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: blocks,
+      ),
     );
   }
 }

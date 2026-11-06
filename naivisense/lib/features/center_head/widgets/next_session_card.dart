@@ -92,7 +92,13 @@ class NextSessionCard extends StatelessWidget {
           ),
         ),
         r.gapH(8, tablet: 9, desktop: 9),
-        if (next == null)
+        if (sessions.valueOrNull == null)
+          Text(
+            sessions.isLoading
+                ? 'Loading next session…'
+                : 'Session information unavailable. Pull to refresh.',
+          )
+        else if (next == null)
           Text(
             'No upcoming session scheduled',
             style: TextStyle(

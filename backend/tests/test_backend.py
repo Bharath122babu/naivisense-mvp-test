@@ -13,17 +13,33 @@ _counter=itertools.count(100)
 
 def auth(token): return {'Authorization':f'Bearer {token}'}
 
+def admin_headers(client):
+    phone='+919870000009'
+    with SessionLocal() as db:
+        if not db.query(models.User).filter_by(phone=phone).first():
+            db.add(models.User(name='Test operator',phone=phone,password_hash=hash_password('operatorpass123'),role='platform_admin',is_verified=True));db.commit()
+    r=client.post('/api/v1/auth/login',json={'phone':phone,'password':'operatorpass123'})
+    assert r.status_code==200,r.text
+    return auth(r.json()['accessToken'])
+
+
+def provision_center(client,payload):
+    return client.post('/api/v1/users/center-heads',headers=admin_headers(client),json=payload)
+
+
 def register_center(client, label='Center'):
     n=next(_counter)
     phone=f'+91987000{n:04d}'
-    r=client.post('/api/v1/auth/register',json={'name':label,'phone':phone,'password':'strongpass123','role':'center_head','center_name':f'{label} Clinic'})
+    r=provision_center(client,{'name':label,'phone':phone,'password':'strongpass123','role':'center_head','center_name':f'{label} Clinic'})
     assert r.status_code==201, r.text
     # Existing workflow fixtures represent already reviewed clinics.
     with SessionLocal() as db:
         profile=db.get(models.CenterProfile,r.json()['user']['_id']);profile.status='active'
+        db.get(models.User,profile.user_id).must_change_password=False
         from app.services.centre_codes import assign_code
         assign_code(db,profile);db.commit()
-    return {'token':r.json()['accessToken'],'refresh':r.json()['refreshToken'],'id':r.json()['user']['_id'],'phone':phone}
+    login=client.post('/api/v1/auth/login',json={'phone':phone,'password':'strongpass123'}).json()
+    return {'token':login['accessToken'],'refresh':login['refreshToken'],'id':r.json()['user']['_id'],'phone':phone}
 
 def bootstrap(client,label='A'):
     center=register_center(client,f'Center {label}')
@@ -63,7 +79,7 @@ def test_health_and_security_headers(client):
 
 def test_public_registration_cannot_escalate_role(client):
     r=client.post('/api/v1/auth/register',json={'name':'Bad','phone':'+919999991111','password':'strongpass123','role':'therapist'})
-    assert r.status_code==403 and r.json()['error']['code']=='PUBLIC_ROLE_FORBIDDEN'
+    assert r.status_code==404
 
 
 def test_error_envelope_is_flutter_compatible(client):
@@ -246,7 +262,7 @@ def test_child_update_rejects_wrong_json_shape(client):
 
 def test_center_coordinates_validate_instead_of_500(client):
     n=next(_counter)
-    r=client.post('/api/v1/users/center-heads',json={'name':'Coord Center','phone':f'+91987300{n:04d}','password':'strongpass123','center_name':'Coord','latitude':'abc'})
+    r=client.post('/api/v1/users/center-heads',headers=admin_headers(client),json={'name':'Coord Center','phone':f'+91987300{n:04d}','password':'strongpass123','center_name':'Coord','latitude':'abc'})
     assert r.status_code==422
 
 
@@ -315,13 +331,18 @@ def test_gemini_temperature_is_forwarded_and_validated(monkeypatch):
     captured={}
     class Response:
         status_code=200
+        def __enter__(self):return self
+        def __exit__(self,*args):return False
+        def iter_bytes(self):
+            import json
+            yield json.dumps(self.json()).encode()
         def json(self):
-            return {"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}
+            return {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]}
     class Client:
         def __init__(self, *args, **kwargs): pass
         def __enter__(self): return self
         def __exit__(self, *args): return False
-        def post(self, url, **kwargs):
+        def stream(self, method, url, **kwargs):
             captured.update(kwargs.get("json") or {})
             return Response()
     monkeypatch.setattr("app.services.gemini.httpx.Client", Client)

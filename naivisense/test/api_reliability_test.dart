@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,28 +76,40 @@ void main() {
     await old;
   });
 
-  test('account switch never shares or returns an earlier account read', () async {
-    final gate = Completer<void>();
-    final started = Completer<void>();
-    var reads = 0;
-    final api = ApiService(client: support.client(support.Adapter((options) async {
-      reads++;
-      if (reads == 1) {
-        started.complete();
-        await gate.future;
-      }
-      return support.jsonBody({}, 200);
-    })));
-    final old = api.get('/children');
-    final rejected = expectLater(old, throwsA(isA<AppException>().having((e) => e.code, 'code', 'ACCOUNT_CHANGED')));
-    await started.future;
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(AppConstants.keyUserId, 'other-user');
-    await api.get('/children');
-    expect(reads, 2);
-    gate.complete();
-    await rejected;
-  });
+  test(
+    'account switch never shares or returns an earlier account read',
+    () async {
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      var reads = 0;
+      final api = ApiService(
+        client: support.client(
+          support.Adapter((options) async {
+            reads++;
+            if (reads == 1) {
+              started.complete();
+              await gate.future;
+            }
+            return support.jsonBody({}, 200);
+          }),
+        ),
+      );
+      final old = api.get('/children');
+      final rejected = expectLater(
+        old,
+        throwsA(
+          isA<AppException>().having((e) => e.code, 'code', 'ACCOUNT_CHANGED'),
+        ),
+      );
+      await started.future;
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(AppConstants.keyUserId, 'other-user');
+      await api.get('/children');
+      expect(reads, 2);
+      gate.complete();
+      await rejected;
+    },
+  );
 
   test(
     'uncertain create keeps identity across new service instances, successful create clears it',
@@ -135,32 +148,40 @@ void main() {
     },
   );
 
-  test(
-    'list continuation is followed without silently dropping later records',
-    () async {
+  for (final path in [
+    '/children',
+    '/users/therapists-overview',
+    '/chatbot/thread/thread-id/messages',
+  ]) {
+    test('$path retains records after the first 100', () async {
       final offsets = <dynamic>[];
       final adapter = support.Adapter((options) {
+        expect(options.path, path);
         offsets.add(options.queryParameters['offset']);
-        if (offsets.length == 1)
+        if (offsets.length == 1) {
           return ResponseBody.fromString(
-            '[{"_id":"a"}]',
+            jsonEncode(List.generate(100, (index) => {'_id': index})),
             200,
             headers: {
               Headers.contentTypeHeader: ['application/json'],
-              'x-next-offset': ['1'],
+              'x-next-offset': ['100'],
             },
           );
+        }
         return support.jsonBody([
-          {'_id': 'b'},
+          {'_id': 100},
         ], 200);
       });
       final result = await ApiService(
         client: support.client(adapter),
-      ).get<List<dynamic>>('/children');
-      expect(result.data!.map((e) => e['_id']), ['a', 'b']);
-      expect(offsets, [null, 1]);
-    },
-  );
+      ).get(path);
+      expect(
+        (result.data as List).map((e) => e['_id']),
+        List.generate(101, (i) => i),
+      );
+      expect(offsets, [null, 100]);
+    });
+  }
 
   test('explicit pagination returns one page', () async {
     var calls = 0;

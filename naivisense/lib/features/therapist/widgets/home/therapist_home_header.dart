@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/account_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -9,7 +10,8 @@ import 'package:naivisense/data/models/session.dart';
 import 'package:naivisense/data/repositories/verification_repository.dart';
 import 'package:naivisense/features/auth/providers/auth_provider.dart';
 import 'package:naivisense/features/therapist/screens/therapist_profile_screen.dart';
-import 'package:naivisense/features/therapist/widgets/session_card.dart' show isNotesOwed;
+import 'package:naivisense/features/therapist/widgets/session_card.dart'
+    show isNotesOwed;
 
 /// Soonest session that hasn't ended yet (in progress or upcoming), across
 /// all of a therapist's loaded sessions — computed client-side the same
@@ -55,7 +57,9 @@ class TherapistHomeHeader extends ConsumerWidget {
   ) {
     final now = DateTime.now();
     final candidates =
-        allSessions.where((s) => s.status == 'scheduled' && s.endAt.isAfter(now)).toList()
+        allSessions
+            .where((s) => s.status == 'scheduled' && s.endAt.isAfter(now))
+            .toList()
           ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
     if (candidates.isEmpty) return null;
 
@@ -121,7 +125,10 @@ class TherapistHomeHeader extends ConsumerWidget {
         ? null
         : Container(
             width: double.infinity,
-            padding: EdgeInsets.symmetric(horizontal: r.w(16), vertical: r.h(14)),
+            padding: EdgeInsets.symmetric(
+              horizontal: r.w(16),
+              vertical: r.h(14),
+            ),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: .16),
               borderRadius: r.borderRadius(14),
@@ -137,8 +144,6 @@ class TherapistHomeHeader extends ConsumerWidget {
                 r.gapH(4),
                 Text(
                   '${nextSession.childName} · ${nextSession.sessionLabel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,
@@ -161,6 +166,8 @@ class TherapistHomeHeader extends ConsumerWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const AccountMenu(color: Colors.white),
+        r.gapW(4),
         _HeaderIconButton(
           icon: Icons.person_outline,
           tooltip: 'My Profile',
@@ -170,7 +177,7 @@ class TherapistHomeHeader extends ConsumerWidget {
           ),
           r: r,
         ),
-        r.gapW(8),
+        r.gapW(4),
         _HeaderIconButton(
           icon: Icons.logout,
           tooltip: 'Logout',
@@ -205,7 +212,7 @@ class TherapistHomeHeader extends ConsumerWidget {
           // Desktop: greeting / next-session / actions sit side by side,
           // matching ParentHomeHeader's desktop arrangement exactly.
           // Mobile/tablet keep the stacked layout.
-          child: r.isDesktop
+          child: r.isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -222,11 +229,23 @@ class TherapistHomeHeader extends ConsumerWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [Expanded(child: greeting), actions],
-                    ),
-                    if (nextSessionCard != null) ...[r.gapH(18), nextSessionCard],
+                    if (MediaQuery.sizeOf(context).width < 480 ||
+                        MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
+                      Align(alignment: Alignment.centerRight, child: actions),
+                      const SizedBox(height: 12),
+                      greeting,
+                    ] else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: greeting),
+                          actions,
+                        ],
+                      ),
+                    if (nextSessionCard != null) ...[
+                      r.gapH(18),
+                      nextSessionCard,
+                    ],
                   ],
                 ),
         ),
@@ -255,22 +274,16 @@ class _HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: r.borderRadius(13),
-        child: Container(
-          width: r.w(44),
-          height: r.w(44),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .18),
-            borderRadius: r.borderRadius(13),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, color: Colors.white, size: r.icon(20)),
-        ),
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(48, 48),
+        foregroundColor: Colors.white,
+        backgroundColor: Colors.white.withValues(alpha: .12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
+      icon: Icon(icon, size: 22),
     );
   }
 }

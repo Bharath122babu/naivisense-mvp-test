@@ -3,6 +3,7 @@ import 'package:naivisense/shared/widgets/date_form_field.dart';
 import 'parent_enrollment_screen.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/schedule_entry.dart';
@@ -90,6 +91,7 @@ class _EnrollmentWizardScreenState
   final _consentByCtr = TextEditingController();
   bool _consentGiven = false;
   bool _allowExternalAi = false;
+  String? _expectedEditVersion;
 
   static const _diagnosisOpts = [
     'ASD',
@@ -187,6 +189,7 @@ class _EnrollmentWizardScreenState
       final raw = await ref
           .read(childrenRepositoryProvider)
           .getChildRaw(widget.existingChildId!);
+      _expectedEditVersion = raw['updated_at'] as String?;
 
       _nameCtr.text = raw['name'] as String? ?? '';
       _nicknameCtr.text = raw['nickname'] as String? ?? '';
@@ -456,12 +459,33 @@ class _EnrollmentWizardScreenState
       },
     };
 
+    if (widget.isEditing && _expectedEditVersion != null) {
+      payload['expected_edit_version'] = _expectedEditVersion;
+    }
     final notifier = ref.read(enrollmentProvider.notifier);
     final ok = widget.isEditing
         ? await notifier.update(widget.existingChildId!, payload)
         : await notifier.submit(payload);
 
     if (ok && mounted) {
+      final warning = ref.read(enrollmentProvider).recurrenceWarning;
+      if (warning != null) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Child saved — booking needs attention'),
+            content: Text(warning),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Understood'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+      }
       if (widget.isEditing) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -526,13 +550,12 @@ class _EnrollmentWizardScreenState
 
         return Scaffold(
           backgroundColor: AppColors.background,
-          appBar: AppBar(
-            title: Text(
-              widget.isEditing ? 'Edit Child' : 'New Child Enrollment',
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
+          appBar: AppTopBar(
+            title: widget.isEditing ? 'Edit Child Profile' : 'New Child Enrollment',
+            subtitle: 'Multi-step clinical registration wizard',
+            showAccountMenu: false,
             leading: IconButton(
+              tooltip: 'Close',
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context),
             ),
@@ -709,6 +732,7 @@ class _EnrollmentWizardScreenState
                     cursor: SystemMouseCursors.click,
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
+                      itemHeight: null,
                       initialValue: _gender.isEmpty ? null : _gender,
                       style: TextStyle(
                         fontSize: ui.ssp(14),
@@ -772,6 +796,7 @@ class _EnrollmentWizardScreenState
                       cursor: SystemMouseCursors.click,
                       child: DropdownButtonFormField<String>(
                         isExpanded: true,
+                        itemHeight: null,
                         initialValue: _gender.isEmpty ? null : _gender,
                         style: TextStyle(
                           fontSize: ui.ssp(14),
@@ -810,10 +835,11 @@ class _EnrollmentWizardScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           key: ValueKey(
             'parent-${parents.isLoading}-${parents.hasError}-${list.map((u) => u.id).join(',')}',
           ),
-          isExpanded: true,
           initialValue: available ? _parentId : null,
           style: TextStyle(fontSize: ui.ssp(14), color: AppColors.textPrimary),
           decoration: InputDecoration(
@@ -1490,6 +1516,7 @@ class _EnrollmentWizardScreenState
         children: [
           DropdownButtonFormField<String>(
             isExpanded: true,
+            itemHeight: null,
             initialValue: _caregiverCtr.text.isEmpty
                 ? null
                 : _caregiverCtr.text,
@@ -1845,6 +1872,8 @@ class _EnrollmentWizardScreenState
                           SizedBox(height: gap),
 
                           DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            itemHeight: null,
                             value: sched?.enrollmentMode ?? 'offline',
                             decoration: InputDecoration(
                               labelText: 'Enrollment Mode',
@@ -1998,6 +2027,7 @@ class _EnrollmentWizardScreenState
                 width: ui.isMobile ? double.infinity : 320,
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
+                  itemHeight: null,
                   initialValue: _consentByCtr.text.isEmpty
                       ? null
                       : _consentByCtr.text,

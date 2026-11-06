@@ -1,3 +1,5 @@
+import 'recurrence_outcome.dart';
+
 class SessionSchedule {
   final String enrollmentMode;
   final List<int> days; // 0=Sun, 1=Mon, ..., 6=Sat
@@ -35,6 +37,17 @@ class SessionSchedule {
 }
 
 class TherapistAssignmentModel {
+  String get therapyLabel => switch (therapyType) {
+    'speech' => 'Speech Therapy',
+    'ot' => 'Occupational Therapy',
+    'behavior' => 'Behavioral Therapy',
+    'sensory_integration' => 'Sensory Integration',
+    'special_ed' => 'Special Education',
+    'physical' => 'Physical Therapy',
+    'social_skills' => 'Social Skills',
+    'aba' => 'Applied Behavior Analysis',
+    _ => therapyType,
+  };
   final String therapistId;
   final String therapyType;
   final String? therapistName;
@@ -63,7 +76,7 @@ class TherapistAssignmentModel {
 
       therapistName: raw is Map<String, dynamic>
           ? raw['name'] as String?
-          : null,
+          : j['therapist_name'] as String?,
 
       therapistPhone: raw is Map<String, dynamic>
           ? raw['phone'] as String?
@@ -83,6 +96,9 @@ class TherapistAssignmentModel {
 }
 
 class ChildModel {
+  /// Opaque server concurrency token. Never parse/reformat before sending.
+  final String? editVersion;
+  final RecurrenceOutcome? recurrence;
   final String id;
   final String name;
   final int ageYears;
@@ -110,6 +126,8 @@ class ChildModel {
       therapists.isNotEmpty ? therapists.first.therapistPhone : null;
 
   const ChildModel({
+    this.editVersion,
+    this.recurrence,
     required this.id,
     required this.name,
     required this.ageYears,
@@ -190,6 +208,8 @@ class ChildModel {
         [];
 
     return ChildModel(
+      editVersion: j['updated_at'] as String?,
+      recurrence: RecurrenceOutcome.fromJson(j['recurrence']),
       id: j['_id']?.toString() ?? '',
       name: j['name']?.toString() ?? '',
       ageYears: (j['age_years'] as int?) ?? _ageFromDob(j['dob']?.toString()),
@@ -198,7 +218,7 @@ class ChildModel {
       centerId: _extractId(j['center_id']),
       therapists: therapists,
       parentId: _extractId(parentRaw),
-      parentName: _extractName(parentRaw),
+      parentName: _extractName(parentRaw) ?? j['parent_name'] as String?,
       parentPhone: _extractPhone(parentRaw),
       avatarUrl: (j['avatar_url_signed'] ?? j['avatar_url']) as String?,
       homeContext: j['home_context'] as Map<String, dynamic>?,

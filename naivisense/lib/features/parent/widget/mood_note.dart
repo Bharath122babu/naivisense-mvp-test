@@ -6,11 +6,7 @@ class MoodBadge extends StatelessWidget {
   final String mood;
   final Responsive responsive;
 
-  const MoodBadge({
-    super.key,
-    required this.mood,
-    required this.responsive,
-  });
+  const MoodBadge({super.key, required this.mood, required this.responsive});
 
   @override
   Widget build(BuildContext context) {
@@ -25,40 +21,29 @@ class MoodBadge extends StatelessWidget {
     };
 
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: r.w(10),
-        vertical: r.h(5),
-      ),
+      padding: EdgeInsets.symmetric(horizontal: r.w(10), vertical: r.h(5)),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: r.borderRadius(12),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
             emoji,
-            style: TextStyle(
-              fontSize: r.sp(
-                15,
-                tablet: 16,
-                desktop: 17,
-              ),
-            ),
+            style: TextStyle(fontSize: r.sp(15, tablet: 16, desktop: 17)),
           ),
 
           r.gapW(4),
 
           Text(
-            mood[0].toUpperCase() + mood.substring(1),
+            mood.trim().isEmpty
+                ? 'Not recorded'
+                : mood[0].toUpperCase() + mood.substring(1),
             style: TextStyle(
-              color: color,
+              color: AppColors.textPrimary,
               fontWeight: FontWeight.w600,
-              fontSize: r.sp(
-                12,
-                tablet: 13,
-                desktop: 14,
-              ),
+              fontSize: r.sp(12, tablet: 13, desktop: 14),
             ),
           ),
         ],
@@ -94,15 +79,7 @@ class NoteRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          icon,
-          color: color,
-          size: r.icon(
-            20,
-            tablet: 22,
-            desktop: 24,
-          ),
-        ),
+        Icon(icon, color: color, size: r.icon(20, tablet: 22, desktop: 24)),
 
         r.gapW(8),
 
@@ -113,13 +90,9 @@ class NoteRow extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: color,
+                  color: AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
-                  fontSize: r.sp(
-                    12,
-                    tablet: 13,
-                    desktop: 14,
-                  ),
+                  fontSize: r.sp(12, tablet: 13, desktop: 14),
                 ),
               ),
 
@@ -129,11 +102,7 @@ class NoteRow extends StatelessWidget {
                 text,
                 style: TextStyle(
                   color: AppColors.textPrimary,
-                  fontSize: r.sp(
-                    14,
-                    tablet: 15,
-                    desktop: 16,
-                  ),
+                  fontSize: r.sp(14, tablet: 15, desktop: 16),
                 ),
               ),
             ],

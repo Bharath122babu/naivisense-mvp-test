@@ -1,6 +1,7 @@
 from __future__ import annotations
 from .log_keeper import log_event
 import sqlite3
+import re
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
@@ -34,7 +35,17 @@ async def app_error_handler(request:Request, exc:AppError):
     return error_response(request,exc.status_code,exc.code,exc.message,exc.details,exc.retryable,headers=headers)
 
 async def validation_error_handler(request:Request, exc:RequestValidationError):
-    details=[{k:v for k,v in error.items() if k not in {'input','ctx'}} for error in exc.errors()]
+    # Validator messages/context and arbitrary mapping keys can contain the
+    # submitted password or clinical value. Only expose structural diagnostics.
+    details=[]
+    for error in exc.errors()[:50]:
+        kind=error.get('type','validation_error')
+        kind=kind if isinstance(kind,str) and re.fullmatch(r'[a-z0-9_.]{1,80}',kind) else 'validation_error'
+        loc=[part if (type(part) is int and 0<=part<=1000000) or
+             (index<2 and kind!='extra_forbidden' and isinstance(part,str) and
+              re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,79}',part))
+             else 'field' for index,part in enumerate(error.get('loc',())[:10])]
+        details.append({'type':kind,'loc':loc,'msg':'This field is required' if kind=='missing' else 'Please check this field'})
     return error_response(request,422,"VALIDATION_ERROR","Please check the request fields",details)
 
 async def integrity_error_handler(request:Request, exc:IntegrityError):

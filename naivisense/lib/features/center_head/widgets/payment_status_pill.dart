@@ -10,7 +10,7 @@ import '../../../core/utils/responsive.dart';
 /// muted gray-blue, distinct from the 3 semantic colors already in use,
 /// since a refund is a closed/neutral state rather than a warning.
 class PaymentStatusPill extends StatelessWidget {
-  static const Color refundedColor = Color(0xFF8B95A6);
+  static const Color refundedColor = Color(0xFF526176);
 
   final String status;
   final String label;
@@ -36,7 +36,7 @@ class PaymentStatusPill extends StatelessWidget {
     // (low contrast on its own 14%-alpha chip) — the approved mockup
     // used this darker shade for the Pending pill's text specifically,
     // keeping the pale yellow only as the chip background.
-    final textColor = status == 'pending' ? const Color(0xFFC99A1E) : color;
+    final textColor = status == 'pending' ? AppColors.warning : color;
 
     return Container(
       padding: EdgeInsets.symmetric(

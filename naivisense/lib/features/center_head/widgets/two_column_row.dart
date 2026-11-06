@@ -22,20 +22,24 @@ class TwoColumnRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = Responsive(context);
 
-    if (r.isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [left, r.gapH(18), right],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: crossAxisAlignment,
-      children: [
-        Expanded(child: left),
-        r.gapW(16, tablet: 18, desktop: 20),
-        Expanded(child: right),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 560 ||
+            MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [left, r.gapH(18), right],
+          );
+        }
+        return Row(
+          crossAxisAlignment: crossAxisAlignment,
+          children: [
+            Expanded(child: left),
+            r.gapW(16, tablet: 18, desktop: 20),
+            Expanded(child: right),
+          ],
+        );
+      },
     );
   }
 }

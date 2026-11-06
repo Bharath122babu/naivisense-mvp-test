@@ -15,10 +15,11 @@ class TherapistChildSummary {
 
   factory TherapistChildSummary.fromJson(Map<String, dynamic> j) =>
       TherapistChildSummary(
-        id:          (j['_id'] ?? j['id']) as String? ?? '',
-        name:        j['name'] as String? ?? '',
-        diagnosis:   (j['diagnosis'] as List?)?.map((e) => e.toString()).toList() ?? [],
-        severity:    j['severity'] as String? ?? 'mild',
+        id: (j['_id'] ?? j['id']) as String? ?? '',
+        name: j['name'] as String? ?? '',
+        diagnosis:
+            (j['diagnosis'] as List?)?.map((e) => e.toString()).toList() ?? [],
+        severity: j['severity'] as String? ?? 'mild',
         therapyType: j['therapy_type'] as String? ?? '',
       );
 }
@@ -32,6 +33,8 @@ class TherapistOverview {
   final String qualification;
   final int yearsExperience;
   final List<TherapistChildSummary> children;
+  final double? sessionRatingAverage;
+  final int sessionRatingCount;
 
   const TherapistOverview({
     required this.id,
@@ -42,19 +45,31 @@ class TherapistOverview {
     required this.qualification,
     required this.yearsExperience,
     required this.children,
+    this.sessionRatingAverage,
+    this.sessionRatingCount = 0,
   });
 
-  factory TherapistOverview.fromJson(Map<String, dynamic> j) => TherapistOverview(
-        id:              (j['_id'] ?? j['id']) as String? ?? '',
-        name:            j['name'] as String? ?? '',
-        phone:           j['phone'] as String? ?? '',
-        specialties:     (j['specialties'] as List?)?.map((e) => e.toString()).toList() ?? [],
-        therapyMethods:  (j['therapy_methods'] as List?)?.map((e) => e.toString()).toList() ?? [],
-        qualification:   j['qualification'] as String? ?? '',
-        yearsExperience: (j['years_experience'] as num?)?.toInt() ?? 0,
-        children:        (j['children'] as List?)
-                ?.map((e) => TherapistChildSummary.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-      );
+  factory TherapistOverview.fromJson(
+    Map<String, dynamic> j,
+  ) => TherapistOverview(
+    id: (j['_id'] ?? j['id']) as String? ?? '',
+    name: j['name'] as String? ?? '',
+    phone: j['phone'] as String? ?? '',
+    specialties:
+        (j['specialties'] as List?)?.map((e) => e.toString()).toList() ?? [],
+    therapyMethods:
+        (j['therapy_methods'] as List?)?.map((e) => e.toString()).toList() ??
+        [],
+    qualification: j['qualification'] as String? ?? '',
+    yearsExperience: (j['years_experience'] as num?)?.toInt() ?? 0,
+    sessionRatingAverage: (j['session_rating_average'] as num?)?.toDouble(),
+    sessionRatingCount: (j['session_rating_count'] as num?)?.toInt() ?? 0,
+    children:
+        (j['children'] as List?)
+            ?.map(
+              (e) => TherapistChildSummary.fromJson(e as Map<String, dynamic>),
+            )
+            .toList() ??
+        [],
+  );
 }

@@ -14,6 +14,8 @@ class _ReferenceJobsState extends ConsumerState<ReferenceJobsScreen> {
   String _audience = 'clinical';
   String? _error;
   bool _busy = false;
+  bool _reading = false;
+  bool _refreshQueued = false;
   int? _next;
   final List<Map<String, dynamic>> _jobs = [];
   @override
@@ -30,6 +32,12 @@ class _ReferenceJobsState extends ConsumerState<ReferenceJobsScreen> {
   }
 
   Future<void> _load({bool more = false}) async {
+    if (_reading) {
+      if (!more) _refreshQueued = true;
+      return;
+    }
+    if (more && _next == null) return;
+    _reading = true;
     try {
       final r = await ref
           .read(apiServiceProvider)
@@ -49,6 +57,12 @@ class _ReferenceJobsState extends ConsumerState<ReferenceJobsScreen> {
     } catch (e) {
       if (mounted)
         setState(() => _error = ErrorHandlerService.handle(e).message);
+    } finally {
+      _reading = false;
+      if (_refreshQueued && mounted) {
+        _refreshQueued = false;
+        await _load();
+      }
     }
   }
 
@@ -127,6 +141,8 @@ class _ReferenceJobsState extends ConsumerState<ReferenceJobsScreen> {
             ),
           ),
           DropdownButtonFormField<String>(
+            isExpanded: true,
+            itemHeight: null,
             initialValue: _audience,
             items: const [
               DropdownMenuItem(

@@ -6,6 +6,7 @@ from app.services import jobs, mail
 from app.db import SessionLocal
 from app import models
 import asyncio
+from test_backend import provision_center
 
 
 def test_recovery_requires_delivery_configuration(client):
@@ -20,10 +21,11 @@ def test_recovery_is_single_use_and_revokes_sessions(client,monkeypatch):
     monkeypatch.setattr(mail,'send_account_email',lambda email,subject,body: sent.append((email,body.split('\n')[-1])) or True)
     phone='+919876548761'
     email='recovery-test@example.com'
-    registration=client.post('/api/v1/auth/register',json={'name':'Recovery Head','center_name':'Recovery Clinic','phone':phone,'email':email,'password':'old password'})
+    registration=provision_center(client,{'name':'Recovery Head','center_name':'Recovery Clinic','phone':phone,'email':email,'password':'old password'})
     assert registration.status_code==201,registration.text
-    old_access=registration.json()['accessToken']
-    old_refresh=registration.json()['refreshToken']
+    login=client.post('/api/v1/auth/login',json={'phone':phone,'password':'old password'}).json()
+    old_access=login['accessToken']
+    old_refresh=login['refreshToken']
     unknown=client.post('/api/v1/auth/forgot-password',json={'email':'unknown@example.com'})
     assert unknown.status_code==202
     assert sent==[]

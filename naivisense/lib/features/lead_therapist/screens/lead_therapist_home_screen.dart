@@ -1,5 +1,8 @@
 import '../../sessions/session_hub.dart';
 import 'package:naivisense/shared/widgets/account_menu.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
+import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
+import 'package:naivisense/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -24,37 +27,37 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
         final horizontalPadding = isMobile ? 16.0 : 24.0;
         final sectionSpacing = isMobile ? 12.0 : 16.0;
 
-        Widget body = RefreshIndicator(
+        Widget body = NaiviRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(ltAllOpenConcernsProvider);
             ref.invalidate(ltChildrenProvider);
-            try {
-              await ref.read(ltChildrenProvider.future);
-            } catch (_) {
-              /* The provider renders its retry state. */
-            }
+            await Future.wait(
+              [
+                ref.read(ltChildrenProvider.future),
+                ref.read(ltAllOpenConcernsProvider.future),
+              ].map(
+                (read) => read.then<void>(
+                  (_) {},
+                  onError: (Object _, StackTrace _) {},
+                ),
+              ),
+            );
           },
           child: children.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, _) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Could not load children'),
-                  TextButton(
-                    onPressed: () => ref.invalidate(ltChildrenProvider),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
+            skipLoadingOnReload: true,
+            loading: () => const SingleChildScrollView(
+              padding: EdgeInsets.all(16),
+              child: sw.ChildGridSkeleton(count: 3),
+            ),
+            error: (e, _) => sw.AppErrorState.fromException(
+              e,
+              onRetry: () => ref.invalidate(ltChildrenProvider),
             ),
             data: (list) {
               if (list.isEmpty) {
-                return const Center(
-                  child: Text(
-                    'No children in system',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
+                return sw.AppEmptyState.noChildren(
+                  onAction: () => ref.invalidate(ltChildrenProvider),
+                  actionLabel: 'Refresh Roster',
                 );
               }
 
@@ -62,11 +65,12 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.all(horizontalPadding),
                 children: [
-                  const SessionHubButton(),
-                  _SectionHeader(
+                  const Center(child: SessionHubButton()),
+                  const SizedBox(height: 16),
+                  const AppSectionHeader(
                     title: 'Concern Review Queue',
+                    subtitle: 'Open therapist flags and clinical review requests',
                     icon: Icons.assignment_late_outlined,
-                    isMobile: isMobile,
                   ),
                   SizedBox(height: sectionSpacing),
                   ...list.map(
@@ -91,20 +95,10 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
         return Scaffold(
           backgroundColor: AppColors.background,
           resizeToAvoidBottomInset: true,
-          appBar: AppBar(
-            title: Text(
-              'Hi, ${user?.name.split(' ').first ?? 'Lead Therapist'}',
-              overflow: TextOverflow.ellipsis,
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            actions: [
-              const AccountMenu(),
-              IconButton(
-                icon: Icon(Icons.logout, size: isMobile ? 22 : 24),
-                onPressed: () => ref.read(authProvider.notifier).logout(),
-              ),
-            ],
+          appBar: AppTopBar(
+            title: 'Lead Therapist Dashboard',
+            subtitle: 'Hi, ${user?.name.split(' ').first ?? 'Lead Therapist'} · Care coordination',
+            showBackButton: false,
           ),
           body: body,
         );

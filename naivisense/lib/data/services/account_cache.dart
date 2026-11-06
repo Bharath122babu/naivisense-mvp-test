@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'resource_cache.dart';
 import 'api_service.dart';
+import '../../features/parent/providers/attendance_provider.dart';
+import '../../features/center_head/widgets/recent_activity_section.dart';
+import '../../features/center_head/screens/centre_workspace_pages.dart';
 import '../repositories/children_repository.dart';
 import '../../features/center_head/providers/center_head_provider.dart';
 import '../../features/center_head/providers/enrollment_provider.dart';
@@ -17,6 +20,9 @@ import '../../features/assessments/providers/assessment_provider.dart';
 
 /// Refresh cached reads while preserving in-progress edit and upload state.
 void invalidateAccountReads(Ref ref) {
+  ref.read(attendanceProvider.notifier).reset();
+  ref.invalidate(centreRecentSessionsProvider);
+  ref.invalidate(centreAiStatusProvider);
   ref.read(resourceCacheProvider).reset();
   ref.read(apiServiceProvider).invalidatePendingReads(accountChanged: true);
   ref.invalidate(childAssessmentsProvider);

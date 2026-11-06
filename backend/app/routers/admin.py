@@ -2,7 +2,7 @@
 from datetime import datetime,timezone
 from fastapi import APIRouter,Body,Depends
 from sqlalchemy.orm import Session
-from pydantic import BaseModel,ConfigDict,Field
+from pydantic import BaseModel,ConfigDict,Field,StrictBool
 from typing import Literal
 from .. import models
 from ..db import get_db
@@ -16,14 +16,53 @@ from ..services.media_links import signed_url
 
 router=APIRouter(prefix='/admin',tags=['platform administration'])
 
+
+class JobDisposition(BaseModel):
+    model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
+    action:Literal['retry','discard']
+    reason:str=Field(min_length=5,max_length=1000)
+    accept_possible_duplicate:StrictBool=False
+
+
+def _job_view(row):
+    return {'id':row.id,'kind':row.kind,'status':row.status,'attempts':row.attempts,
+            'error_code':row.error_code,'created_at':iso(row.created_at),'updated_at':iso(row.updated_at),
+            'available_at':iso(row.available_at),'lease_until':iso(row.lease_until),
+            'delivery_may_have_occurred':row.kind in {'email','account_email','calendar'}}
+
+
+@router.get('/jobs')
+def failed_jobs(status:Literal['failed','discarded','pending','processing']='failed',
+        actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope='function'),page:Page=Depends()):
+    return [_job_view(row) for row in page.rows(db.query(models.Job).filter_by(status=status).order_by(models.Job.updated_at,models.Job.id))]
+
+
+@router.post('/jobs/{job_id}/disposition')
+def dispose_job(job_id:str,data:JobDisposition,actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope='function')):
+    row=db.query(models.Job).filter_by(id=job_id).with_for_update().first()
+    if not row:raise AppError(404,'NOT_FOUND','Background job not found')
+    if row.status!='failed':raise AppError(409,'INVALID_JOB_STATE','Only an unresolved failed job can be retried or discarded')
+    if data.action=='retry' and row.kind in {'email','account_email'} and not data.accept_possible_duplicate:
+        raise AppError(409,'DELIVERY_CONFIRMATION_REQUIRED','Email may already have been delivered. Check the outcome before explicitly accepting a possible duplicate.')
+    previous_error=row.error_code
+    if data.action=='retry':
+        row.status='pending';row.attempts=0;row.error_code=None;row.available_at=datetime.now(timezone.utc)
+    else:row.status='discarded'
+    row.owner=None;row.lease_until=None
+    db.add(models.AuditEvent(actor_id=actor.id,action='job.'+data.action,target_id=row.id,
+        details={'reason':data.reason,'kind':row.kind,'previous_error':previous_error,
+                 'accept_possible_duplicate':data.accept_possible_duplicate}))
+    db.commit();return _job_view(row)
+
 class Reason(BaseModel):
     model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
     reason:str=Field(min_length=5,max_length=1000)
 
 def _dict(profile,head):
+    from sqlalchemy.orm import object_session
     return {'_id':profile.user_id,'head_name':head.name,'email':head.email,'phone':head.phone,
         'center_name':profile.center_name,'city':profile.city,'registration_number':profile.registration_number,
-        'registration_doc_url':profile.registration_doc_url,'registration_doc_url_signed':signed_url(profile.registration_doc_url),
+        'registration_doc_url':profile.registration_doc_url,'registration_doc_url_signed':signed_url(profile.registration_doc_url,db=object_session(profile)),
         'created_at':iso(profile.created_at),'status':profile.status,'status_reason':profile.status_reason,'centre_code':profile.centre_code}
 
 @router.get('/centres')

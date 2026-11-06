@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/auth/screens/login_screen.dart';
-import '../../features/auth/screens/register_screen.dart';
+import '../../features/auth/screens/session_recovery_screen.dart';
 import '../../features/auth/screens/join_centre_screen.dart';
 import '../../features/auth/screens/password_recovery_screen.dart';
 import '../../features/auth/screens/account_password_screen.dart';
@@ -47,12 +47,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           state.matchedLocation == '/join-centre' ||
           state.matchedLocation == '/accept-invite' ||
           state.matchedLocation == '/login' ||
-          state.matchedLocation == '/register' ||
           state.matchedLocation == '/forgot-password' ||
           state.matchedLocation == '/reset-password' ||
           state.matchedLocation == '/verify-email';
 
-      if (status == AuthStatus.unknown) return null;
+      if (status == AuthStatus.unavailable ||
+          status == AuthStatus.signOutPending ||
+          status == AuthStatus.unknown ||
+          status == null) {
+        // The application shell shows the recovery gate while retaining the
+        // original deep link (including one-time invitation/reset tokens).
+        return null;
+      }
       if (status == AuthStatus.unauthenticated && !onAuthPage) return '/login';
       if (status == AuthStatus.authenticated) {
         if (state.matchedLocation == '/accept-invite' ||
@@ -84,7 +90,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _ => '/login',
         };
 
-        if (onAuthPage) return home;
+        if (onAuthPage || state.matchedLocation == '/session-recovery')
+          return home;
         // Keep users inside the route tree for their authenticated role. The
         // backend already enforces RBAC; this prevents avoidable 403 screens
         // caused by stale/deep links from another role.
@@ -97,6 +104,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/session-recovery',
+        builder: (ctx, _) => const SessionRecoveryScreen(),
+      ),
       GoRoute(
         path: '/accept-invite',
         builder: (ctx, state) => AccountPasswordScreen(
@@ -128,7 +139,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/login', builder: (ctx, _) => const LoginScreen()),
-      GoRoute(path: '/register', builder: (ctx, _) => const RegisterScreen()),
+      GoRoute(path: '/register', redirect: (ctx, _) => '/login'),
       GoRoute(
         path: '/join-centre',
         builder: (ctx, _) => const JoinCentreScreen(),
@@ -226,8 +237,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
     ],
-    errorBuilder: (_, state) =>
-        Scaffold(body: Center(child: Text('Page not found: ${state.error}'))),
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('This page could not be found.'),
+            TextButton(
+              onPressed: () => context.go('/login'),
+              child: const Text('Return to app'),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
   ref.onDispose(router.dispose);
   return router;

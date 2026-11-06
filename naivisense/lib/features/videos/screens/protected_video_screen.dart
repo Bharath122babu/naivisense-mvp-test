@@ -1,18 +1,19 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/services/storage_service.dart';
 
-class ProtectedVideoScreen extends StatefulWidget {
+class ProtectedVideoScreen extends ConsumerStatefulWidget {
   final String videoId;
   const ProtectedVideoScreen({super.key, required this.videoId});
   @override
-  State<ProtectedVideoScreen> createState() => _ProtectedVideoState();
+  ConsumerState<ProtectedVideoScreen> createState() => _ProtectedVideoState();
 }
 
-class _ProtectedVideoState extends State<ProtectedVideoScreen> {
+class _ProtectedVideoState extends ConsumerState<ProtectedVideoScreen> {
   VideoPlayerController? _controller;
   String? _error;
   bool _loading = true;
@@ -36,7 +37,9 @@ class _ProtectedVideoState extends State<ProtectedVideoScreen> {
     VideoPlayerController? pending;
     try {
       // This also renews HTTP credentials when needed before handing the token to the native player.
-      final response = await ApiService().get('/videos/${widget.videoId}');
+      final response = await ref
+          .read(apiServiceProvider)
+          .get('/videos/${widget.videoId}');
       final data = response.data as Map;
       final base = Uri.parse(AppConstants.baseUrl);
       final uri = base

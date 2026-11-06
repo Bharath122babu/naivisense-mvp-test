@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/features/therapist/widgets/child/section_title.dart';
@@ -402,16 +403,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
           backgroundColor: AppColors.background,
           resizeToAvoidBottomInset: true,
 
-          appBar: AppBar(
-            title: Text(
-              'Schedule Session',
-              style: TextStyle(
-                fontSize: responsive.sp(18, tablet: 20, desktop: 22),
-              ),
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
+          appBar: AppTopBar(
+            title: 'Schedule Session',
+            subtitle: 'Book a therapy slot, domain & recurring plan',
+            showAccountMenu: false,
             leading: IconButton(
+              tooltip: 'Close',
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context, true),
             ),

@@ -24,7 +24,9 @@ class TrendChart extends StatelessWidget {
     final color = lineColor ?? AppColors.primaryBlue;
     final spots = List.generate(
       values.length,
-      (i) => values[i]==null?FlSpot.nullSpot:FlSpot(i.toDouble(), values[i]!),
+      (i) => values[i] == null
+          ? FlSpot.nullSpot
+          : FlSpot(i.toDouble(), values[i]!),
     );
     final spacing = (screenWidth * 0.04).clamp(12.0, 16.0);
     final chartHeight = (screenWidth * 0.45).clamp(160.0, 220.0);
@@ -48,6 +50,9 @@ class TrendChart extends StatelessWidget {
             return SizedBox(
               height: chartHeight,
               child: LineChart(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 150),
                 LineChartData(
                   gridData: const FlGridData(show: false),
                   borderData: FlBorderData(show: false),
@@ -89,7 +94,7 @@ class TrendChart extends StatelessWidget {
                   lineBarsData: [
                     LineChartBarData(
                       spots: spots,
-                      isCurved: true,
+                      isCurved: false,
                       color: color,
                       barWidth: barWidth,
                       dotData: const FlDotData(show: true),
@@ -103,6 +108,32 @@ class TrendChart extends StatelessWidget {
               ),
             );
           },
+        ),
+        Material(
+          type: MaterialType.transparency,
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('View $title data'),
+            children: [
+              if (values.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('No measurements recorded'),
+                ),
+              for (var i = 0; i < values.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${i < labels.length ? labels[i] : 'Entry ${i + 1}'}: '
+                      '${values[i] == null ? 'Not recorded' : values[i]!.toStringAsFixed(1)}',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );

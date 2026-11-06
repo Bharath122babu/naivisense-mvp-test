@@ -31,6 +31,9 @@ class ConsoleDiagnostics {
       'NOT_FOUND',
       'RATE_LIMITED',
       'CONFLICT',
+      'SIGN_OUT_PENDING',
+      'EDIT_CONFLICT',
+      'EDIT_VERSION_REQUIRED',
     }.contains(code)) {
       return;
     }

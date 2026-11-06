@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 import 'package:naivisense/data/models/chat_message.dart';
 import 'package:naivisense/data/models/child.dart';
 import 'package:naivisense/data/repositories/chatbot_repository.dart';
@@ -120,6 +121,70 @@ Future<void> showChat(
 }
 
 void main() {
+  for (final clinical in [false, true]) {
+    for (final failure in [
+      (504, 'AI_TIMEOUT', 'AI took too long to respond.'),
+      (503, 'AI_BUSY', 'AI is handling other requests.'),
+      (429, 'AI_PROVIDER_QUOTA', 'AI usage limit reached.'),
+      (500, 'INTERNAL_ERROR', 'AI could not answer right now.'),
+    ]) {
+      testWidgets(
+        'Chat keeps input with actionable ${failure.$2}, clinical=$clinical',
+        (tester) async {
+          final options = RequestOptions(path: '/ai/chat', method: 'POST');
+          final repo = FakeChatRepository()
+            ..sendError = DioException(
+              requestOptions: options,
+              type: DioExceptionType.badResponse,
+              response: Response(
+                requestOptions: options,
+                statusCode: failure.$1,
+                data: {
+                  'error': {
+                    'code': failure.$2,
+                    'message': 'SECRET provider internals',
+                    'retryable': true,
+                  },
+                },
+              ),
+            );
+          await showChat(
+            tester,
+            repo,
+            clinical: clinical,
+            child: clinical
+                ? const ChildModel(
+                    id: 'clinical-child',
+                    name: 'Riya',
+                    ageYears: 6,
+                    diagnosis: [],
+                    severity: 'mild',
+                    centerId: 'centre',
+                    therapists: [],
+                    parentId: 'parent',
+                  )
+                : null,
+          );
+          await tester.enterText(
+            find.byType(TextField),
+            'What is the plan today?',
+          );
+          await tester.tap(find.byIcon(Icons.send_rounded));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            'What is the plan today?',
+          );
+          expect(find.textContaining(failure.$3), findsOneWidget);
+          expect(find.textContaining('Your message is kept'), findsOneWidget);
+          expect(find.textContaining('changes were saved'), findsNothing);
+          expect(find.textContaining('SECRET'), findsNothing);
+          expect(find.byType(SelectableText), findsNothing);
+        },
+      );
+    }
+  }
   testWidgets('voice transcript is editable and never sends automatically', (
     tester,
   ) async {
@@ -149,7 +214,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets(
-    'named clinician switch binds following messages and clears previous child bubbles',
+    'explicit child switch keeps cancelled drafts and clears previous child bubbles on success',
     (tester) async {
       const child = ChildModel(
         id: 'first-child',
@@ -170,6 +235,18 @@ void main() {
       repo.replyChildName = 'Mira Dev';
       await tester.enterText(find.byType(TextField), 'Review Mira Dev');
       await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Riya'), findsOneWidget);
+      expect(find.text('Old child question'), findsOneWidget);
+      await tester.tap(find.text('Change child'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Review Mira Dev'), findsOneWidget);
+      await tester.tap(find.text('Change child'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Mira Dev');
+      await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(find.text('Mira Dev'), findsOneWidget);
       expect(find.text('Old child question'), findsNothing);
@@ -194,11 +271,15 @@ void main() {
   testWidgets('initialization failure has a working retry', (tester) async {
     final repo = FakeChatRepository()
       ..initError = const AppException(
-        'Connection lost',
-        code: 'CONNECTION_ERROR',
+        'The service is temporarily unavailable. Check whether your changes were saved.',
+        code: 'SERVICE_UNAVAILABLE',
+        statusCode: 503,
       );
     await showChat(tester, repo);
-    expect(find.text('Connection lost'), findsOneWidget);
+    expect(
+      find.text('AI chat could not load right now. Please try again.'),
+      findsOneWidget,
+    );
     expect(find.byType(CircularProgressIndicator), findsNothing);
     repo.initError = null;
     await tester.tap(find.text('Retry'));

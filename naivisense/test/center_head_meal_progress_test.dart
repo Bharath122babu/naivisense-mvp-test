@@ -124,6 +124,14 @@ void main() {
   });
 
   group('computeMealProgress — weekly meal on specific days', () {
+    for (final day in ['fri', 'Friday', '4']) {
+      test('Recognizes stored weekday $day', () {
+        final meal = _weeklyMeal(daysOfWeek: [day]);
+        final progress = computeMealProgress(meal, const [], now: DateTime(2026, 9, 11));
+        expect(progress.last7Days.where((day) => day.expected).length, 1);
+        expect(progress.last7Days.last.expected, isTrue);
+      });
+    }
     test('Only the meal\'s own listed days are "expected"; other days are neutral, not missed', () {
       final now = DateTime(2026, 9, 11, 10);
       final todayName = _weekdayNameOf(now);
@@ -149,6 +157,30 @@ void main() {
   });
 
   group('computeMealsWeeklyRollup', () {
+    for (final status in ['approved', 'pending', 'completed', 'rejected']) {
+      test('Flexible weekly meal counts one occurrence with $status', () {
+        final meal = _weeklyMeal(daysOfWeek: const []);
+        final logs = [
+          MealLogEntry(planId: 'p1', mealId: meal.mealId, status: status,
+              logDate: DateTime(2026, 9, 7), loggedAt: DateTime(2026, 9, 7, 9)),
+        ];
+        final now = DateTime(2026, 9, 11);
+        final progress = computeMealProgress(meal, logs, now: now);
+        expect(progress.today, switch (status) {
+          'approved' => TodayStatus.done,
+          'rejected' => TodayStatus.rejected,
+          _ => TodayStatus.awaitingReview,
+        });
+        final rollup = computeMealsWeeklyRollup([meal], logs, now: now);
+        expect(rollup.expected, 1);
+        expect(rollup.approved, status == 'approved' ? 1 : 0);
+        expect(rollup.pending, status == 'pending' || status == 'completed' ? 1 : 0);
+        final next = computeMealsWeeklyRollup([meal], logs, now: DateTime(2026, 9, 14));
+        expect(next.expected, 1);
+        expect(next.approved, 0);
+        expect(next.pending, 0);
+      });
+    }
     test('Sums approved/pending/expected across every meal, from the same log list', () {
       final now = DateTime(2026, 9, 11, 10);
       final daily = _dailyMeal();

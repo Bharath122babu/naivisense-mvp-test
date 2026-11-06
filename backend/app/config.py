@@ -55,6 +55,8 @@ class Settings:
     upload_concurrency: int = field(default_factory=lambda: int(os.getenv("UPLOAD_CONCURRENCY", "16")))
     auth_rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "60")))
     upload_dir: str = field(default_factory=lambda: os.getenv("UPLOAD_DIR", "./uploads"))
+    clamav_host: str = field(default_factory=lambda: os.getenv('CLAMAV_HOST',''))
+    clamav_port: int = field(default_factory=lambda: int(os.getenv('CLAMAV_PORT','3310')))
     media_cache_max_bytes: int = field(default_factory=lambda: int(os.getenv("MEDIA_CACHE_MAX_BYTES",str(1024*1024*1024))))
     media_cache_max_age_seconds: int = field(default_factory=lambda: int(os.getenv("MEDIA_CACHE_MAX_AGE_SECONDS","86400")))
     media_storage_backend: str = field(default_factory=lambda: os.getenv('MEDIA_STORAGE_BACKEND', 'local'))
@@ -64,11 +66,19 @@ class Settings:
     upload_max_bytes: int = field(default_factory=lambda: int(os.getenv("UPLOAD_MAX_BYTES", str(25*1024*1024))))
     video_upload_max_bytes: int = field(default_factory=lambda: int(os.getenv("VIDEO_UPLOAD_MAX_BYTES", str(150*1024*1024))))
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
+    ai_generation_provider: str = field(default_factory=lambda: os.getenv('AI_GENERATION_PROVIDER','gemini').strip().lower())
+    ai_clinical_tasks_enabled: bool = field(default_factory=lambda: _bool('AI_CLINICAL_TASKS_ENABLED',False))
+    ai_reference_processing_enabled: bool = field(default_factory=lambda: _bool('AI_REFERENCE_PROCESSING_ENABLED',False))
+    ai_approved_providers: str = field(default_factory=lambda: os.getenv('AI_APPROVED_PROVIDERS','gemini'))
+    deepseek_api_key: str = field(default_factory=lambda: os.getenv('DEEPSEEK_API_KEY',''))
+    deepseek_model: str = field(default_factory=lambda: os.getenv('DEEPSEEK_MODEL',''))
+    mimo_api_key: str = field(default_factory=lambda: os.getenv('MIMO_API_KEY',''))
+    mimo_model: str = field(default_factory=lambda: os.getenv('MIMO_MODEL',''))
     ai_user_per_minute: int = field(default_factory=lambda: int(os.getenv('AI_USER_PER_MINUTE','10')))
     ai_centre_per_minute: int = field(default_factory=lambda: int(os.getenv('AI_CENTRE_PER_MINUTE','40')))
     ai_centre_per_day: int = field(default_factory=lambda: int(os.getenv('AI_CENTRE_PER_DAY','500')))
     ai_provider_concurrency: int = field(default_factory=lambda: int(os.getenv('AI_PROVIDER_CONCURRENCY','2')))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     gemini_embedding_model: str = field(default_factory=lambda: os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2"))
     gemini_embedding_dimensions: int = field(default_factory=lambda: int(os.getenv("GEMINI_EMBEDDING_DIMENSIONS", "768")))
     google_client_id: str = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID", ""))
@@ -84,6 +94,9 @@ class Settings:
     redis_url: str = field(default_factory=lambda: os.getenv("REDIS_URL", ""))
     api_workers: int = field(default_factory=lambda: int(os.getenv("API_WORKERS", "1")))
     jobs_enabled: bool = field(default_factory=lambda: _bool("JOBS_ENABLED", True))
+    auto_schedule_recurring_sessions: bool = field(default_factory=lambda: _bool('AUTO_SCHEDULE_RECURRING_SESSIONS', True))
+    require_explicit_availability: bool = field(default_factory=lambda: _bool('REQUIRE_EXPLICIT_AVAILABILITY', True))
+    require_edit_versions: bool = field(default_factory=lambda: _bool('REQUIRE_EDIT_VERSIONS',False))
     recovery_smtp_host: str = field(default_factory=lambda: os.getenv("RECOVERY_SMTP_HOST", ""))
     recovery_smtp_port: int = field(default_factory=lambda: int(os.getenv("RECOVERY_SMTP_PORT", "587")))
     recovery_smtp_user: str = field(default_factory=lambda: os.getenv("RECOVERY_SMTP_USER", ""))
@@ -110,6 +123,13 @@ class Settings:
     @property
     def secure_http(self) -> bool:
         return self.production_like or self.public_test_mode
+
+    def validate_database_backend(self) -> None:
+        if self.require_postgres or self.require_managed_data:
+            if not self.database_url.startswith('postgresql+psycopg://') or self.auto_create_schema:
+                raise RuntimeError('Explicit database requirements need migrated PostgreSQL; SQLite fallback and schema auto-creation are disabled')
+        if self.require_managed_data and not self.redis_url.startswith(('redis://','rediss://')):
+            raise RuntimeError('Managed data requires an explicit Redis connection')
 
     def validate_public_test(self) -> None:
         """Protect a disposable HTTPS demo without relaxing production rules."""
@@ -192,6 +212,10 @@ class Settings:
 def get_settings() -> Settings:
     import re
     s=Settings()
+    if s.ai_generation_provider not in {'gemini','deepseek','mimo'}:raise RuntimeError('AI_GENERATION_PROVIDER must be gemini, deepseek or mimo')
+    if {v.strip() for v in s.ai_approved_providers.split(',') if v.strip()}-{'gemini','deepseek','mimo'}:
+        raise RuntimeError('AI_APPROVED_PROVIDERS contains an unsupported provider')
+    if not 1<=s.clamav_port<=65535:raise RuntimeError('CLAMAV_PORT must be a valid TCP port')
     if s.release_commit and not re.fullmatch('[0-9a-f]{40}',s.release_commit):
         raise RuntimeError('RELEASE_COMMIT must be a full lowercase Git commit SHA')
     s.validate_database_budget()
@@ -204,6 +228,7 @@ def get_settings() -> Settings:
         if len(s.blob_media_prefix)>128 or not re.fullmatch(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*',s.blob_media_prefix):
             raise RuntimeError('BLOB_MEDIA_PREFIX must be a safe relative namespace')
     if s.environment.strip().lower() not in {'development','test','testing','staging','production'}:raise RuntimeError('ENVIRONMENT must be development, test, staging or production')
+    s.validate_database_backend()
     if s.max_request_bytes <= 0 or s.upload_max_bytes <= 0 or s.video_upload_max_bytes <= 0:
         raise RuntimeError("Request/upload size limits must be positive")
     if not 1<=s.api_workers<=16:raise RuntimeError('API_WORKERS must be between 1 and 16')

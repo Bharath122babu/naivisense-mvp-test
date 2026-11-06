@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 from .db import SessionLocal
-from .models import Operation
+from .models import Operation, User
 from .errors import AppError
 from .security import get_current_user, encrypt_secret, decrypt_secret
 from sqlalchemy import update
@@ -18,10 +18,11 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 current_operation=ContextVar('current_operation',default=None)
+current_operation_path=ContextVar('current_operation_path',default=None)
 
 def eligible(path,method):
     return method=='POST' and (
-        path in {'/api/v1/children','/api/v1/payments','/api/v1/videos','/api/v1/sessions','/api/v1/users/parents','/api/v1/users/therapists','/api/v1/users/staff','/api/v1/users/me/photo','/api/v1/alerts','/api/v1/concerns','/api/v1/goals','/api/v1/reviews','/api/v1/diet-requests','/api/v1/notifications','/api/v1/home-plans','/api/v1/diet-plans','/api/v1/assessments'}
+        path in {'/api/v1/children','/api/v1/payments','/api/v1/videos','/api/v1/sessions','/api/v1/users/center-heads','/api/v1/users/parents','/api/v1/users/therapists','/api/v1/users/staff','/api/v1/users/me/photo','/api/v1/alerts','/api/v1/concerns','/api/v1/goals','/api/v1/reviews','/api/v1/diet-requests','/api/v1/notifications','/api/v1/home-plans','/api/v1/diet-plans','/api/v1/assessments'}
         or re.fullmatch(r'/api/v1/users/therapists/[a-f0-9]{24}/(photo|degree|identity)',path)
         or re.fullmatch(r'/api/v1/(home|diet)-plans/[a-f0-9]{24}/ai-draft',path)
         or re.fullmatch(r'/api/v1/sessions/[a-f0-9]{24}/(feedback|change-requests)',path)
@@ -41,7 +42,12 @@ def reserve(request,key,fingerprint):
         existing=db.get(Operation,ident)
         if existing.fingerprint!=fingerprint:raise AppError(409,'IDEMPOTENCY_CONFLICT','This operation identifier was used for different data')
         if existing.status=='done':
-            return None,JSONResponse(json.loads(decrypt_secret(existing.response_encrypted)),status_code=existing.status_code,headers={'Idempotency-Replayed':'true'})
+            from .services.operation_replay import authorize
+            stored=json.loads(decrypt_secret(existing.response_encrypted))
+            wrapped=isinstance(stored,dict) and stored.get('_operation_format')==1
+            payload=stored['result'] if wrapped else stored
+            authorize(db,actor,request.url.path,payload,stored.get('authorization') if wrapped else None)
+            return None,JSONResponse(payload,status_code=existing.status_code,headers={'Idempotency-Replayed':'true'})
         claimed=db.execute(update(Operation).where(Operation.id==ident,Operation.status=='processing',Operation.lease_until<now).values(owner=owner,lease_until=now+timedelta(minutes=2))).rowcount
         db.commit()
         if claimed:return (ident,owner),None
@@ -54,9 +60,23 @@ def release(operation):
 
 def commit_result(db,payload,status=200):
     db.flush()
+    from .media_catalog import references
+    from . import models
+    for relative in references(jsonable_encoder(payload)):
+        asset=db.query(models.MediaAsset).filter_by(url='/api/v1/media/'+relative).first()
+        if asset and asset.state=='unlinked':
+            actor=db.get(User,db.info.get('actor_id')) if db.info.get('actor_id') else None
+            asset.owner_id=actor.id if actor else None
+            asset.center_id=(actor.id if actor.role=='center_head' else actor.center_id) if actor else None
+            asset.child_id=payload.get('child_id') if isinstance(payload,dict) else None
+            asset.state='linked'
     operation=current_operation.get()
     if operation:
-        encoded=encrypt_secret(json.dumps(jsonable_encoder(payload),separators=(',',':')))
+        from .services.operation_replay import descriptor
+        row=db.get(Operation,operation[0])
+        actor=db.get(User,row.actor_id)
+        authorization=descriptor(db,actor,current_operation_path.get(),payload)
+        encoded=encrypt_secret(json.dumps(jsonable_encoder({'_operation_format':1,'authorization':authorization,'result':payload}),separators=(',',':')))
         changed=db.execute(update(Operation).where(Operation.id==operation[0],Operation.owner==operation[1],Operation.status=='processing').values(status='done',response_encrypted=encoded,status_code=status)).rowcount
         if changed!=1:raise AppError(409,'OPERATION_EXPIRED','This operation was superseded. Please refresh before retrying')
     db.commit()
@@ -88,6 +108,7 @@ class OperationRoute(APIRoute):
             operation,cached=await run_in_threadpool(reserve,request,key,digest.hexdigest())
             if cached:return cached
             token=current_operation.set(operation)
+            path_token=current_operation_path.set(request.url.path)
             try:
                 result=await original(request)
                 if result.status_code>=400:await run_in_threadpool(release,operation)
@@ -95,5 +116,7 @@ class OperationRoute(APIRoute):
             except Exception:
                 await run_in_threadpool(release,operation)
                 raise
-            finally:current_operation.reset(token)
+            finally:
+                current_operation.reset(token)
+                current_operation_path.reset(path_token)
         return handler

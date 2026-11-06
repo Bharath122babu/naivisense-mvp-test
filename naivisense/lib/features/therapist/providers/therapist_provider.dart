@@ -234,7 +234,7 @@ class AiGenerateNotifier extends Notifier<AiGenerateState> {
   AiGenerateState build() => const AiGenerateState();
 
   Future<void> generate(String childId, String type) async {
-    if(state.loading)return;
+    if (state.loading) return;
     state = const AiGenerateState(loading: true);
     try {
       final repo = ref.read(aiRepositoryProvider);
@@ -409,11 +409,13 @@ final dietPlanProvider = NotifierProvider<DietPlanNotifier, DietPlanState>(
 );
 
 class SessionNotesState {
+  final String? recurrenceWarning;
   final bool loading;
   final String? error;
   final bool success;
 
   const SessionNotesState({
+    this.recurrenceWarning,
     this.loading = false,
     this.error,
     this.success = false,
@@ -427,8 +429,13 @@ class SessionNotesNotifier extends Notifier<SessionNotesState> {
   Future<void> submit(String sessionId, Map<String, dynamic> notes) async {
     state = const SessionNotesState(loading: true);
     try {
-      await ref.read(sessionsRepositoryProvider).submitNotes(sessionId, notes);
-      state = const SessionNotesState(success: true);
+      final saved = await ref
+          .read(sessionsRepositoryProvider)
+          .submitNotes(sessionId, notes);
+      state = SessionNotesState(
+        success: true,
+        recurrenceWarning: saved.recurrence?.warning,
+      );
       ref.invalidate(therapistSessionNotesProvider(sessionId));
     } catch (e) {
       state = SessionNotesState(error: ErrorHandlerService.handle(e).message);
@@ -438,8 +445,13 @@ class SessionNotesNotifier extends Notifier<SessionNotesState> {
   Future<void> update(String sessionId, Map<String, dynamic> notes) async {
     state = const SessionNotesState(loading: true);
     try {
-      await ref.read(sessionsRepositoryProvider).updateNotes(sessionId, notes);
-      state = const SessionNotesState(success: true);
+      final saved = await ref
+          .read(sessionsRepositoryProvider)
+          .updateNotes(sessionId, notes);
+      state = SessionNotesState(
+        success: true,
+        recurrenceWarning: saved.recurrence?.warning,
+      );
       ref.invalidate(therapistSessionNotesProvider(sessionId));
     } catch (e) {
       state = SessionNotesState(error: ErrorHandlerService.handle(e).message);

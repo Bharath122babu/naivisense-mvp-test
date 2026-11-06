@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'error_handler_service.dart';
 
 final resourceCacheProvider = Provider<ResourceCache>((ref) {
   final cache = ResourceCache();
@@ -99,6 +100,7 @@ class ResourceRead {
   final void Function() invalidate;
   Timer? _timer;
   DateTime? _freshUntil;
+  DateTime? _retryNotBefore;
   bool _active = true;
   bool _disposed = false;
   bool _loading = true;
@@ -116,16 +118,22 @@ class ResourceRead {
   void loaded(DateTime started) {
     if (_disposed) return;
     _loading = false;
+    _retryNotBefore = null;
     // Age starts before the request, never after an arbitrarily slow response.
     _freshUntil = _changedDuringLoad ? started : started.add(maxAge);
     schedule();
   }
 
-  void failed() {
+  void failed({bool retryable = true, Duration? retryAfter}) {
     if (_disposed) return;
     _loading = false;
     // Back off failed reads instead of hot-looping on an expired deadline.
-    _freshUntil = cache.clock().add(maxAge);
+    _freshUntil = retryable
+        ? cache.clock().add(
+            retryAfter != null && retryAfter > maxAge ? retryAfter : maxAge,
+          )
+        : null;
+    _retryNotBefore = _freshUntil;
     schedule();
   }
 
@@ -156,7 +164,11 @@ class ResourceRead {
         _freshUntil == null) {
       return;
     }
-    final remaining = _freshUntil!.difference(cache.clock());
+    final deadline =
+        _retryNotBefore != null && _retryNotBefore!.isAfter(_freshUntil!)
+        ? _retryNotBefore!
+        : _freshUntil!;
+    final remaining = deadline.difference(cache.clock());
     // Expired/event reads get a small jitter to coalesce bursts and avoid every
     // device hitting the API together. Idle providers never poll.
     final delay = remaining > Duration.zero
@@ -204,8 +216,9 @@ Future<T> resourceRead<T>(
     final value = await load();
     read.loaded(started);
     return value;
-  } catch (_) {
-    read.failed();
-    rethrow;
+  } catch (error) {
+    final failure = ErrorHandlerService.handle(error);
+    read.failed(retryable: failure.retryable, retryAfter: failure.retryAfter);
+    throw failure;
   }
 }

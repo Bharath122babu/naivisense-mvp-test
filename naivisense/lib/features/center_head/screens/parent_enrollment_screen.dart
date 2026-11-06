@@ -1,5 +1,6 @@
 import 'package:naivisense/shared/widgets/invitation_link_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:naivisense/core/utils/responsive.dart';
@@ -157,17 +158,12 @@ class _ParentEnrollmentScreenState
     // backend/validation/payload change — same fields, same submit calls.
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        elevation: 0,
-        title: Text(
-          widget.isEditing ? 'Edit Parent' : 'Enroll New Parent',
-          style: TextStyle(
-            fontSize: r.sp(18, tablet: 20, desktop: 22),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      appBar: AppTopBar(
+        title: widget.isEditing ? 'Edit Parent Profile' : 'Enroll New Parent',
+        subtitle: 'Primary caregiver registration & child link',
+        showAccountMenu: false,
         leading: IconButton(
+          tooltip: 'Close',
           icon: const Icon(Icons.close),
           iconSize: r.icon(24),
           onPressed: () => Navigator.pop(context),
@@ -239,6 +235,18 @@ class _ParentEnrollmentScreenState
                                                 .onUserInteraction,
                                             controller: _phoneCtrl,
                                             initialCountryCode: 'IN',
+                                            flagsButtonPadding:
+                                                const EdgeInsets.only(
+                                                  left: 12,
+                                                  right: 8,
+                                                ),
+                                            dropdownIconPosition:
+                                                IconPosition.trailing,
+                                            dropdownTextStyle: const TextStyle(
+                                              fontSize: 16,
+                                              letterSpacing: 0,
+                                              color: AppColors.textPrimary,
+                                            ),
                                             initialValue:
                                                 _completePhone.isNotEmpty
                                                 ? _completePhone

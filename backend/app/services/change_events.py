@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from .. import models
 from ..db import SessionLocal
-from .jobs import enqueue
+from .jobs import enqueue_many
 
 RESOURCES = {
     models.User: ('accounts',), models.CenterProfile: ('accounts',),
@@ -20,7 +20,8 @@ RESOURCES = {
     models.DietRequest: ('diet_requests',), models.Attendance: ('sessions',),
     models.Notification: ('notifications',), models.Payment: ('payments',),
     models.SystemSetting: ('accounts',), models.ChatThread: ('chat',), models.ChatMessage: ('chat',),
-    models.SessionFeedback: ('sessions',), models.SessionChangeRequest: ('sessions',),
+    models.SessionFeedback: ('sessions','accounts'), models.SessionChangeRequest: ('sessions',),
+    models.KnowledgeDocument: ('knowledge',), models.KnowledgeChunk: ('knowledge',),
 }
 TRACKED = set(RESOURCES)
 
@@ -83,26 +84,51 @@ def _queue(db):
     groups={}
     for center,child_id,target,resource in changed:
         groups.setdefault((center,child_id or '',resource),set()).add(target)
+    if not groups:return
+    centers={center for center,_,_ in groups}
+    # Read the current audience once after flush. Never cache authorization
+    # across transactions or include a former owner from another centre.
+    child_ids={child_id for _,child_id,_ in groups if child_id}
+    families={}
+    if child_ids:
+        for child_id,parent_id,therapist_id in db.query(models.Child.id,models.Child.parent_id,
+                models.ChildTherapist.therapist_id).outerjoin(models.ChildTherapist,
+                models.ChildTherapist.child_id==models.Child.id).filter(models.Child.id.in_(child_ids)):
+            families.setdefault(child_id,set()).update({parent_id,therapist_id})
+    candidate_ids=set(centers)
+    for targets in [*groups.values(),*families.values()]:candidate_ids.update(targets-{None})
+    specialist_roles={'lead_therapist','dietician','clinical_psychologist'}
+    users=db.query(models.User.id,models.User.center_id,models.User.role,models.User.deleted_at).filter(
+        or_(models.User.id.in_(candidate_ids),
+            models.User.center_id.in_(centers) & models.User.role.in_(specialist_roles))).all()
+    existing_centers={u.id for u in users if u.id in centers}
+    active={u.id:u for u in users if u.deleted_at is None}
+    specialists={center:{u.id for u in users if u.center_id==center and u.role in specialist_roles}
+        for center in centers}
     insert=pg_insert if db.bind.dialect.name=='postgresql' else sqlite_insert
     # Stable row-lock order avoids deadlocks between multi-resource writes.
-    for (center,child_id,resource),targets in sorted(groups.items()):
-        if db.get(models.User,center) is None:continue
-        statement=insert(models.ResourceRevision).values(center_id=center,child_id=child_id,resource=resource,revision=1)
-        revision=db.execute(statement.on_conflict_do_update(
+    keys=[key for key in sorted(groups) if key[0] in existing_centers]
+    revisions={}
+    for offset in range(0,len(keys),128):
+        statement=insert(models.ResourceRevision).values([
+            dict(center_id=center,child_id=child_id,resource=resource,revision=1)
+            for center,child_id,resource in keys[offset:offset+128]])
+        rows=db.execute(statement.on_conflict_do_update(
             index_elements=['center_id','child_id','resource'],
             set_={'revision':models.ResourceRevision.revision+1}
-        ).returning(models.ResourceRevision.revision)).scalar_one()
-        ids={center,*targets}
-        ids.update(uid for (uid,) in db.query(models.User.id).filter_by(center_id=center).filter(models.User.role.in_({'lead_therapist','dietician','clinical_psychologist'})))
-        if child_id:
-            child=db.get(models.Child,child_id,populate_existing=True)
-            if child:ids.add(child.parent_id)
-            ids.update(uid for (uid,) in db.query(models.ChildTherapist.therapist_id).filter_by(child_id=child_id))
-        recipients=db.query(models.User.id).filter(models.User.id.in_(ids-{None}),models.User.deleted_at.is_(None),or_(models.User.center_id==center,models.User.id==center))
-        for (uid,) in recipients:
-            data={'centerId':center,'childId':child_id or None,'resource':resource,'revision':revision}
+        ).returning(models.ResourceRevision.center_id,models.ResourceRevision.child_id,
+            models.ResourceRevision.resource,models.ResourceRevision.revision))
+        revisions.update({(row.center_id,row.child_id,row.resource):row.revision for row in rows})
+    events=[]
+    for center,child_id,resource in keys:
+        ids={center,*groups[(center,child_id,resource)],*specialists[center],*families.get(child_id,set())}
+        for uid in sorted(ids-{None}):
+            user=active.get(uid)
+            if not user or (user.center_id!=center and uid!=center):continue
+            data={'centerId':center,'childId':child_id or None,'resource':resource,'revision':revisions[(center,child_id,resource)]}
             # Coalesce only this resource. Never lose another child's event.
-            enqueue(db,'realtime',{'user_id':uid,'event':'dataChanged','data':data},f'data-change:{uid}:{child_id}:{resource}')
+            events.append(('realtime',{'user_id':uid,'event':'dataChanged','data':data},f'data-change:{uid}:{child_id}:{resource}'))
+    enqueue_many(db,events)
 
 @event.listens_for(SessionLocal,'after_rollback')
 def _discard(db):db.info.pop('changed',None)

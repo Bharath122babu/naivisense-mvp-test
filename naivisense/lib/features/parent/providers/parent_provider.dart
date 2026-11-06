@@ -284,9 +284,7 @@ class TaskLogNotifier extends Notifier<TaskLogState> {
     }
   }
 
-  /// Inverse of [logTask] — same persistence mechanism (the repository
-  /// call, then the caller flips [taskLogSessionProvider] only once this
-  /// succeeds), just the opposite HTTP verb.
+  /// Inverse of [logTask]. Callers refresh the stored task logs after success.
   Future<bool> unlogTask({
     required String planId,
     required String taskId,

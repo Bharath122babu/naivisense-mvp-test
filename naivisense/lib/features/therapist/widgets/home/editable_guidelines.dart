@@ -51,7 +51,10 @@ class _EditableGuidelinesState extends State<EditableGuidelines> {
             Expanded(
               child: Text(
                 'General Guidelines',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: r.sp(14)),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: r.sp(14),
+                ),
               ),
             ),
             FilledButton.icon(
@@ -78,7 +81,11 @@ class _EditableGuidelinesState extends State<EditableGuidelines> {
 }
 
 class _GuidelineTile extends StatefulWidget {
-  const _GuidelineTile({super.key, required this.guideline, required this.onDelete});
+  const _GuidelineTile({
+    super.key,
+    required this.guideline,
+    required this.onDelete,
+  });
 
   final EditableHomeGuideline guideline;
   final VoidCallback onDelete;
@@ -88,8 +95,9 @@ class _GuidelineTile extends StatefulWidget {
 }
 
 class _GuidelineTileState extends State<_GuidelineTile> {
-  late final TextEditingController _titleController =
-      TextEditingController(text: widget.guideline.title);
+  late final TextEditingController _titleController = TextEditingController(
+    text: widget.guideline.title,
+  );
   late final TextEditingController _descriptionController =
       TextEditingController(text: widget.guideline.description);
 
@@ -121,12 +129,19 @@ class _GuidelineTileState extends State<_GuidelineTile> {
                 Expanded(
                   child: Text(
                     'Guideline',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: r.sp(13)),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: r.sp(13),
+                    ),
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Remove guideline',
                   onPressed: widget.onDelete,
-                  icon: const Icon(Icons.delete_outline, color: AppColors.softCoral),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.softCoral,
+                  ),
                 ),
               ],
             ),

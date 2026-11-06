@@ -31,10 +31,21 @@ class TherapistHomeScreen extends ConsumerWidget {
     final sessions = ref.watch(therapistSessionsProvider);
     final pending = ref.watch(therapistPendingVerificationsProvider);
 
-    void doRefresh() {
+    Future<void> doRefresh() async {
       ref.invalidate(therapistChildrenProvider);
       ref.invalidate(therapistSessionsProvider);
       ref.invalidate(therapistPendingVerificationsProvider);
+
+      await Future.wait(
+        [
+          ref.read(therapistChildrenProvider.future),
+          ref.read(therapistSessionsProvider.future),
+          ref.read(therapistPendingVerificationsProvider.future),
+        ].map(
+          (read) =>
+              read.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+        ),
+      );
     }
 
     Future<void> openCreateSession() async {
@@ -56,9 +67,10 @@ class TherapistHomeScreen extends ConsumerWidget {
         ? double.infinity
         : responsive.maxWidth;
 
-    final scrollBody = RefreshIndicator(
-      onRefresh: () async => doRefresh(),
+    final scrollBody = NaiviRefreshIndicator(
+      onRefresh: doRefresh,
       child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
           SliverSafeArea(
@@ -91,14 +103,16 @@ class TherapistHomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SessionHubButton(),
                       TherapistStatsSection(
                         children: children,
                         sessions: sessions,
                         pending: pending,
                       ),
 
-                      responsive.gapH(28),
+                      responsive.gapH(16),
+                      const Center(child: SessionHubButton()),
+
+                      responsive.gapH(24),
 
                       TodaySessions(sessions: sessions, children: children),
 
@@ -142,6 +156,7 @@ class TherapistHomeScreen extends ConsumerWidget {
           ? null // the sidebar's own "New Session" affordance below covers this
           : responsive.isMobile
           ? FloatingActionButton(
+              tooltip: 'Schedule new session',
               onPressed: openCreateSession,
               backgroundColor: AppColors.primaryBlue,
               foregroundColor: Colors.white,

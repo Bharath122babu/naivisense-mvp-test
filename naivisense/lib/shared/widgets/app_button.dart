@@ -1,4 +1,24 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_tokens.dart';
+
+/// Semantic button variants for clinical, primary, and destructive actions.
+enum AppButtonVariant {
+  /// Primary clinical blue action
+  primary,
+
+  /// Outlined neutral secondary action
+  outlined,
+
+  /// Controlled mint-green secondary confirmation
+  mint,
+
+  /// Destructive action for deletion or revoking permissions
+  destructive,
+
+  /// Borderless text action
+  text,
+}
 
 class AppButton extends StatelessWidget {
   final String label;
@@ -6,6 +26,8 @@ class AppButton extends StatelessWidget {
   final bool loading;
   final bool outlined;
   final IconData? icon;
+  final AppButtonVariant variant;
+  final double? width;
 
   const AppButton({
     super.key,
@@ -14,67 +36,169 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.outlined = false,
     this.icon,
+    this.variant = AppButtonVariant.primary,
+    this.width,
   });
+
+  /// Convenient constructor for destructive actions (e.g. Delete, Revoke)
+  const AppButton.destructive({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.loading = false,
+    this.icon,
+    this.width,
+  })  : outlined = false,
+        variant = AppButtonVariant.destructive;
+
+  /// Convenient constructor for secondary mint actions (e.g. Approve, Mark Done)
+  const AppButton.mint({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.loading = false,
+    this.icon,
+    this.width,
+  })  : outlined = false,
+        variant = AppButtonVariant.mint;
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final screenWidth = mediaQuery.size.width;
-    final textScale = mediaQuery.textScaler.scale(1.0);
-    final loaderSize = (screenWidth * 0.05).clamp(18.0, 20.0).toDouble();
-    final iconSize = (screenWidth * 0.045 * textScale)
-        .clamp(16.0, 18.0)
-        .toDouble();
-    final iconSpacing = (screenWidth * 0.02).clamp(6.0, 8.0).toDouble();
+    // Resolve effective variant with backward compatibility for `outlined` flag
+    final effectiveVariant = outlined ? AppButtonVariant.outlined : variant;
 
-    final child = LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : screenWidth * 0.9;
-        final maxLabelWidth = icon != null
-            ? (availableWidth - iconSize - iconSpacing)
-                  .clamp(0.0, screenWidth)
-                  .toDouble()
-            : availableWidth.clamp(0.0, screenWidth).toDouble();
+    Color backgroundColor;
+    Color foregroundColor;
+    BorderSide? borderSide;
 
-        if (loading) {
-          return SizedBox.square(
-            dimension: loaderSize,
-            child: const CircularProgressIndicator(
-              strokeWidth: 2,
-              color: Colors.white,
-            ),
-          );
-        }
+    switch (effectiveVariant) {
+      case AppButtonVariant.primary:
+        backgroundColor = AppColors.primaryBlue;
+        foregroundColor = Colors.white;
+        borderSide = null;
+        break;
+      case AppButtonVariant.outlined:
+        backgroundColor = Colors.transparent;
+        foregroundColor = AppColors.primaryBlue;
+        borderSide = const BorderSide(color: AppColors.controlBorder, width: 1.0);
+        break;
+      case AppButtonVariant.mint:
+        backgroundColor = AppColors.mintGreen;
+        foregroundColor = Colors.white;
+        borderSide = null;
+        break;
+      case AppButtonVariant.destructive:
+        backgroundColor = AppColors.softCoral;
+        foregroundColor = Colors.white;
+        borderSide = null;
+        break;
+      case AppButtonVariant.text:
+        backgroundColor = Colors.transparent;
+        foregroundColor = AppColors.primaryBlue;
+        borderSide = null;
+        break;
+    }
 
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: iconSize),
-              SizedBox(width: iconSpacing),
-            ],
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: maxLabelWidth),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                softWrap: false,
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    final content = AnimatedSwitcher(
+      duration: disableAnimations ? Duration.zero : AppDuration.fast,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: Row(
+        key: ValueKey<bool>(loading),
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (loading) ...[
+            SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: foregroundColor,
               ),
             ),
+            const SizedBox(width: AppSpacing.xs),
+          ] else if (icon != null) ...[
+            Icon(icon, size: AppIconSize.md, color: foregroundColor),
+            const SizedBox(width: AppSpacing.xs),
           ],
-        );
-      },
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'NaiviIntro',
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: foregroundColor,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
 
-    if (outlined) {
-      return OutlinedButton(
+    final style = ButtonStyle(
+      mouseCursor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
+      ),
+      minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      ),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: borderSide ?? BorderSide.none,
+        ),
+      ),
+      backgroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return effectiveVariant == AppButtonVariant.outlined ||
+                  effectiveVariant == AppButtonVariant.text
+              ? Colors.transparent
+              : backgroundColor.withValues(alpha: 0.5);
+        }
+        return backgroundColor;
+      }),
+      foregroundColor: WidgetStateProperty.all(foregroundColor),
+      elevation: const WidgetStatePropertyAll(0),
+    );
+
+    Widget button;
+    if (effectiveVariant == AppButtonVariant.outlined) {
+      button = OutlinedButton(
+        style: style,
         onPressed: loading ? null : onPressed,
-        child: child,
+        child: content,
+      );
+    } else if (effectiveVariant == AppButtonVariant.text) {
+      button = TextButton(
+        style: style,
+        onPressed: loading ? null : onPressed,
+        child: content,
+      );
+    } else {
+      button = ElevatedButton(
+        style: style,
+        onPressed: loading ? null : onPressed,
+        child: content,
       );
     }
-    return ElevatedButton(onPressed: loading ? null : onPressed, child: child);
+
+    if (width != null) {
+      button = SizedBox(width: width, child: button);
+    }
+
+    return Semantics(
+      button: true,
+      enabled: !loading && onPressed != null,
+      liveRegion: loading,
+      child: button,
+    );
   }
 }

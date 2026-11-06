@@ -98,17 +98,23 @@ def test_evidence_download_checks_child_assignment(client,monkeypatch,tmp_path):
     assert client.get(path,headers=family['T']).status_code==403
 
 
-def test_chat_name_candidates_are_scoped_and_lightweight(client):
+def test_chat_keeps_selected_child_when_question_mentions_hidden_name(client,monkeypatch):
     family=bootstrap(client,'Name review')
     with SessionLocal() as db:
         selected=db.get(models.Child,family['child']['_id'])
         hidden=models.Child(center_id=selected.center_id,parent_id=selected.parent_id,name='Hidden Patient',
             dob=selected.dob,gender='boy')
         db.add(hidden);db.commit()
-        actor=db.get(models.User,family['therapist']['_id'])
-        resolved=ai_rag._clinical_message_child(db,actor,ai_rag.ClinicalChatWrite(
-            child_id=selected.id,message='Compare '+selected.name+' and Hidden Patient'))
-        assert resolved.id==selected.id
+    prompts=[]
+    def generate(self,system,prompt,**kwargs):
+        prompts.append(json.loads(prompt))
+        return 'Open the other child profile to review their care.'
+    monkeypatch.setattr(GeminiClient,'generate_text',generate)
+    response=client.post('/api/v1/ai/chat',headers=family['T'],json={
+        'child_id':family['child']['_id'],'message':'Compare this child and Hidden Patient'})
+    assert response.status_code==200,response.text
+    assert response.json()['child_id']==family['child']['_id']
+    assert prompts[-1]['selected_child_name']==family['child']['name']
 
 
 def test_legacy_insights_logs_usage_without_clinical_payload(client,monkeypatch):
@@ -155,6 +161,8 @@ def test_seed_demo_completes_real_onboarding_routes(client,monkeypatch,tmp_path)
         assert response.is_success,response.text
         return response.status_code,response.json() if response.content else None
     monkeypatch.setattr(seed,'call',call)
+    from test_backend import admin_headers
+    monkeypatch.setenv('NAIVISENSE_OPERATOR_TOKEN',admin_headers(client)['Authorization'].removeprefix('Bearer '))
     seed.main()
     result=json.loads(seed.OUTPUT.read_text())
     assert len(result['accounts'])==6

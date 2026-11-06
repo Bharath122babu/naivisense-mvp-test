@@ -7,13 +7,14 @@ import 'package:naivisense/data/models/home_plan.dart';
 import 'package:naivisense/data/models/session.dart';
 import 'package:naivisense/data/models/alert.dart';
 import 'package:naivisense/data/repositories/home_plans_repository.dart'
-    show taskLoggedForPeriod;
+    show tasksForToday;
 import 'package:naivisense/features/parent/providers/parent_provider.dart';
 import 'package:naivisense/features/parent/widget/empty_hint.dart';
 import 'package:naivisense/features/parent/widget/open_alerts_section.dart';
 import 'package:naivisense/features/parent/widget/section_header.dart';
 import 'package:naivisense/features/parent/widget/session_card.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
+import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
 
 /// Resolves a session's therapist name against the child's already-loaded
 /// therapist assignments — no new API call, matching by therapist id since
@@ -203,23 +204,12 @@ class _TasksSection extends ConsumerWidget {
         r.gapH(16),
 
         plan.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const EmptyHint(
-            message: 'Unable to load home plan',
-            icon: Icons.error_outline,
-          ),
+          skipLoadingOnReload: true,
+          loading: () => const sw.CardSkeleton(contentLines: 3),
+          error: (e, _) => sw.AppErrorState.fromException(e),
           data: (homePlan) {
-            // Was `homePlan == null || homePlan.tasks.isEmpty` — a plan
-            // that exists (backend returned it, is_active) but happens to
-            // have zero tasks was shown as "No active home plan", which is
-            // simply wrong: there IS an active plan, it just has no tasks
-            // yet. Only an actually-missing plan gets that message now;
-            // an active-but-taskless plan still shows its own card.
             if (homePlan == null) {
-              return const EmptyHint(
-                message: 'No active home plan',
-                icon: Icons.home_outlined,
-              );
+              return sw.AppEmptyState.noPlans(compact: true);
             }
 
             final logs =
@@ -227,45 +217,28 @@ class _TasksSection extends ConsumerWidget {
                     .watch(parentTaskLogsProvider(homePlan.childId))
                     .valueOrNull ??
                 const [];
-            final doneCount = homePlan.tasks
-                .where(
-                  (task) => taskLoggedForPeriod(
-                    task,
-                    logs.where((log) => log.planId == homePlan.id),
-                    homePlan.centerNow,
-                  ),
-                )
-                .length;
+            final tasks = tasksForToday(homePlan, logs);
 
             return _HomePlanCard(
               plan: homePlan,
-              doneCount: doneCount,
+              doneCount: tasks.where((entry) => entry.logged).length,
+              total: tasks.length,
               r: r,
-              child: homePlan.tasks.isEmpty
-                  ? const EmptyHint(message: 'No tasks in this plan yet')
+              child: tasks.isEmpty
+                  ? const EmptyHint(message: 'No tasks scheduled for today')
                   : Column(
                       children: [
-                        for (final task in homePlan.tasks)
-                          Builder(
-                            builder: (context) {
-                              final logged = taskLoggedForPeriod(
-                                task,
-                                logs.where((log) => log.planId == homePlan.id),
-                                homePlan.centerNow,
-                              );
-
-                              return TaskCard(
-                                task: task,
-                                planId: homePlan.id,
-                                logged: logged,
-                                onLogged: () => ref.invalidate(
-                                  parentTaskLogsProvider(homePlan.childId),
-                                ),
-                                onUnlogged: () => ref.invalidate(
-                                  parentTaskLogsProvider(homePlan.childId),
-                                ),
-                              );
-                            },
+                        for (final entry in tasks)
+                          TaskCard(
+                            task: entry.task,
+                            planId: homePlan.id,
+                            logged: entry.logged,
+                            onLogged: () => ref.invalidate(
+                              parentTaskLogsProvider(homePlan.childId),
+                            ),
+                            onUnlogged: () => ref.invalidate(
+                              parentTaskLogsProvider(homePlan.childId),
+                            ),
                           ),
                       ],
                     ),
@@ -287,19 +260,20 @@ class _TasksSection extends ConsumerWidget {
 class _HomePlanCard extends StatelessWidget {
   final HomePlanModel plan;
   final int doneCount;
+  final int total;
   final Responsive r;
   final Widget child;
 
   const _HomePlanCard({
     required this.plan,
     required this.doneCount,
+    required this.total,
     required this.r,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    final total = plan.tasks.length;
     final progress = total == 0 ? 0.0 : doneCount / total;
 
     return Container(

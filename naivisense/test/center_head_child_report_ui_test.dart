@@ -385,7 +385,7 @@ void main() {
         final fetchesBeforePull = sessionFetches;
 
         await tester.fling(
-          find.byType(RefreshIndicator),
+          find.byType(SingleChildScrollView).last,
           const Offset(0, 300),
           1000,
           warnIfMissed: false,
@@ -427,10 +427,7 @@ void main() {
         await pumpScreen(tester, 390);
         expect(tester.takeException(), isNull);
 
-        // Seamless Band: mobile has no `tabBarSheet`-keyed container at
-        // all any more — the tab dock lives inside `ChildHeroAppBar`'s own
-        // gradient `Container` (keyed `heroGradientClip`), not a second
-        // sliver/surface.
+        // Mobile tabs share the screen's gradient header instead of a sheet.
         expect(find.byKey(const Key('tabBarSheet')), findsNothing);
 
         final tabBarFinder = find.byType(TabBar);

@@ -1,9 +1,11 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/state_widgets.dart' as sw;
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/models/payment.dart';
 import '../../../data/repositories/payments_repository.dart';
@@ -81,6 +83,30 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   Future<void> _updateStatus(String id, String status) async {
     if (!_updatingIds.add(id)) return;
     try {
+      if (status == 'refunded') {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: const Text('Record a refund?'),
+            content: const Text(
+              'This marks the manual record as refunded. '
+              'It does not transfer money. Confirm only after the refund has been completed.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Record refund'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
       await ref.read(paymentsRepositoryProvider).updateStatus(id, status);
       if (!mounted) return;
       ref.invalidate(paymentsListProvider);
@@ -114,17 +140,9 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textPrimary,
-        elevation: 0,
-        title: Text(
-          'Payments',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: r.sp(20, tablet: 22, desktop: 24),
-          ),
-        ),
+      appBar: AppTopBar(
+        title: 'Payments & Invoices',
+        subtitle: 'Track center fees, receipts, and subscriptions',
         actions: r.isMobile
             ? null
             : [
@@ -167,17 +185,34 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               ),
             )
           : null,
-      body: RefreshIndicator(
+      body: NaiviRefreshIndicator(
         onRefresh: () async {
           ref.invalidate(paymentsListProvider);
           ref.invalidate(paymentsSummaryProvider);
           ref.invalidate(allParentsProvider);
           ref.invalidate(centerChildrenProvider);
+          await Future.wait(
+            [
+              ref.read(paymentsListProvider.future),
+              ref.read(paymentsSummaryProvider.future),
+              ref.read(allParentsProvider.future),
+              ref.read(centerChildrenProvider.future),
+            ].map(
+              (read) => read.then<void>(
+                (_) {},
+                onError: (Object _, StackTrace _) {},
+              ),
+            ),
+          );
         },
         child: payments.when(
-          loading: () => const sw.LoadingWidget(),
-          error: (e, _) => sw.ErrorWidget(
-            message: ErrorHandlerService.handle(e).message,
+          skipLoadingOnReload: true,
+          loading: () => const SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: sw.TableSkeleton(rows: 5),
+          ),
+          error: (e, _) => sw.AppErrorState.fromException(
+            e,
             onRetry: () {
               ref.invalidate(paymentsListProvider);
               ref.invalidate(paymentsSummaryProvider);
@@ -217,9 +252,9 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       loading: () => const SizedBox.shrink(),
       error: (_, _) => const SizedBox.shrink(),
       data: (s) {
-        final total = s['total_payments'] ?? 0;
-        final pending = s['pending_payments'] ?? 0;
-        final collected = ((s['total_collected_paise'] as int? ?? 0) / 100);
+        final total = s['count'] ?? 0;
+        final pending = ((s['total_pending_paise'] as int? ?? 0) / 100);
+        final collected = ((s['total_paid_paise'] as int? ?? 0) / 100);
 
         return Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -247,10 +282,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '$pending ',
+                    text: '₹${pending.toStringAsFixed(2)} ',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFC99A1E),
+                      color: AppColors.warning,
                     ),
                   ),
                   const TextSpan(text: 'pending'),
@@ -265,10 +300,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '₹${collected.toStringAsFixed(0)} ',
+                    text: '₹${collected.toStringAsFixed(2)} ',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF2AAD7E),
+                      color: AppColors.mintGreen,
                     ),
                   ),
                   const TextSpan(text: 'collected'),

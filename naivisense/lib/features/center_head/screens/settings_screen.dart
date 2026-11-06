@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../shared/widgets/state_widgets.dart' as sw;
 import '../../../shared/widgets/app_toast.dart';
@@ -315,6 +316,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       backgroundColor: AppColors.background,
       floatingActionButton: r.isMobile
           ? FloatingActionButton(
+              tooltip: 'Enroll a person',
               backgroundColor: AppColors.centerHeadGradient.colors.first,
               onPressed: () => _showEnrollSheet(context),
               child: const Icon(Icons.add, color: Colors.white),
@@ -385,87 +387,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _header(Responsive r) {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          onTap: () => Navigator.of(context).pop(),
-          borderRadius: r.borderRadius(8),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Icon(
-              Icons.arrow_back,
-              size: r.icon(22),
-              color: AppColors.textPrimary,
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back),
             ),
-          ),
-        ),
-        r.gapW(8),
-        Expanded(
-          child: Text(
-            'Manage Enrollments',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: r.sp(19, tablet: 21, desktop: 23),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Manage Enrollments',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
-          ),
+          ],
         ),
-        _segmentedToggle(r),
-        if (!r.isMobile) ...[r.gapW(12), _enrollButton(r)],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [_segmentedToggle(r), if (!r.isMobile) _enrollButton(r)],
+        ),
       ],
     );
   }
 
-  Widget _segmentedToggle(Responsive r) {
-    Widget seg(String label, bool selected, VoidCallback onTap) => InkWell(
-      onTap: onTap,
-      borderRadius: r.borderRadius(8),
-      child: Container(
-        padding: r.symmetricPadding(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.surface : Colors.transparent,
-          borderRadius: r.borderRadius(8),
-          boxShadow: selected
-              ? [const BoxShadow(color: Color(0x14000000), blurRadius: 3)]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: r.sp(12, tablet: 12.5, desktop: 12.5),
-            fontWeight: FontWeight.w600,
-            color: selected
-                ? AppColors.centerHeadGradient.colors.first
-                : AppColors.textSecondary,
-          ),
-        ),
+  Widget _segmentedToggle(Responsive r) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      ChoiceChip(
+        label: const Text('Active'),
+        selected: !_showDeleted,
+        onSelected: (_) => setState(() => _showDeleted = false),
       ),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: r.borderRadius(10),
+      ChoiceChip(
+        label: Text(r.isMobile ? 'Deleted' : 'Recently Deleted'),
+        selected: _showDeleted,
+        onSelected: (_) => setState(() => _showDeleted = true),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          seg(
-            'Active',
-            !_showDeleted,
-            () => setState(() => _showDeleted = false),
-          ),
-          seg(
-            r.isMobile ? 'Deleted' : 'Recently Deleted',
-            _showDeleted,
-            () => setState(() => _showDeleted = true),
-          ),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 
   Widget _enrollButton(Responsive r) {
     return PopupMenuButton<String>(

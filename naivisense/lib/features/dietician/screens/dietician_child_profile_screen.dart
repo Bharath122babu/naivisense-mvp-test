@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
+import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -35,22 +37,17 @@ class DieticianChildProfileScreen extends ConsumerWidget {
         return Scaffold(
           backgroundColor: AppColors.background,
 
-          appBar: AppBar(
-            title: Text(
-              'Child Diet Profile',
-              style: TextStyle(
-                fontSize: isMobile ? 20 : 24,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            leading: BackButton(onPressed: () => Navigator.pop(context)),
+          appBar: const AppTopBar(
+            title: 'Child Diet Profile',
+            subtitle: 'Manage meals, dietary restrictions, and clinical charts',
           ),
 
-          body: RefreshIndicator(
+          body: NaiviRefreshIndicator(
             onRefresh: () async {
               ref.invalidate(dieticianChildDietPlanProvider(childId));
+              await ref
+                  .read(dieticianChildDietPlanProvider(childId).future)
+                  .then<void>((_) {}, onError: (Object _, StackTrace _) {});
             },
 
             child: Center(
@@ -58,6 +55,7 @@ class DieticianChildProfileScreen extends ConsumerWidget {
                 constraints: const BoxConstraints(maxWidth: 900),
 
                 child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.all(horizontalPadding),
 
                   children: [
@@ -170,25 +168,17 @@ class _ActiveDietPlan extends StatelessWidget {
           SizedBox(height: isMobile ? 14 : 20),
 
           dietPlan.when(
-            loading: () => const LinearProgressIndicator(),
-
-            error: (_, __) => Text(
-              "No active diet plan",
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: subtitleSize,
-              ),
+            skipLoadingOnReload: true,
+            loading: () => const sw.ClinicalSectionSkeleton(
+              title: 'Current Diet Plan',
+              icon: Icons.restaurant_outlined,
             ),
+
+            error: (e, _) => sw.AppErrorState.fromException(e),
 
             data: (plan) {
               if (plan == null) {
-                return Text(
-                  "No active diet plan assigned",
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: subtitleSize,
-                  ),
-                );
+                return sw.AppEmptyState.noPlans(compact: true);
               }
 
               return Column(

@@ -6,7 +6,8 @@ changes the live database or starts restored application/email workers.
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -26,10 +27,11 @@ import psycopg
 from psycopg import sql
 from backup_restore import (FILES,backup_key,encrypt_stream,decrypt_stream,
     digest,manifest_mac,verify_bundle)
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
+from app.media_catalog import MEDIA,references as media_references
 
 IMAGE='pgvector/pgvector:pg18'
-LIMIT=128*1024*1024
-MEDIA=re.compile(r'/api/v1/media/(videos|photos|documents|evidence)/([a-f0-9]{32}\.(?:mp4|mov|webm|pdf|jpg|png))')
+LIMIT=128*1024*1024  # Default CI allowance; not a production capacity claim.
 PHASE='initialization'
 DIAGNOSTIC_AAD=b'naivisense-managed-recovery-diagnostic-v1'
 
@@ -38,6 +40,12 @@ def phase(value):
     global PHASE
     PHASE=value
     print('Managed recovery phase: '+value,flush=True)
+
+
+def capacity_limit():
+    value=int(os.environ.get('MANAGED_BACKUP_MAX_BYTES',str(LIMIT)))
+    if value<=0:raise ValueError('Managed backup capacity must be positive')
+    return value
 
 
 def stream_command(command,path,key,aad,*,restore=False):
@@ -77,8 +85,9 @@ def inventory(db):
         for (row,) in rows:
             value=json.dumps(json.loads(row),sort_keys=True,separators=(',',':'),ensure_ascii=False)
             encoded.append(value)
-            if table not in {'jobs','audit_events','operations','ai_calls'}:
-                media.update('/'.join(match) for match in MEDIA.findall(value))
+            record=json.loads(row)
+            if table not in {'jobs','audit_events','operations','ai_calls'} and not (table=='media_assets' and record.get('state')=='deleted'):
+                media.update(media_references(record))
         report[table]={'rows':len(rows),'sha256':hashlib.sha256('\n'.join(sorted(encoded)).encode()).hexdigest()}
     if 'alembic_version' not in report:raise ValueError('A migrated application database is required')
     return report,sorted(media)
@@ -97,18 +106,40 @@ def provider():
         yield blob
 
 
+@contextmanager
+def media_stream(relative,blob):
+    if blob is not None:
+        prefix=os.environ.get('BLOB_MEDIA_PREFIX','naivisense/media')
+        with blob.stream_blob(prefix+'/'+relative,access='private') as download:
+            yield download,download.metadata.size
+        return
+    configured=os.environ.get('UPLOAD_DIR')
+    if not configured:raise ValueError('Local media backup requires an explicit UPLOAD_DIR')
+    root=Path(configured).resolve(strict=True)
+    path=root/relative
+    resolved=path.resolve(strict=True)
+    if path.is_symlink() or not resolved.is_relative_to(root) or not resolved.is_file():
+        raise ValueError('Unsafe local media reference')
+    with resolved.open('rb') as content:
+        yield iter(lambda:content.read(65536),b''),os.fstat(content.fileno()).st_size
+
+
 def write_media(target,references):
-    hashes={};total=0;prefix=os.environ.get('BLOB_MEDIA_PREFIX','naivisense/media')
-    with tarfile.open(fileobj=target,mode='w') as archive,provider() as blob:
+    backend=os.environ.get('MEDIA_STORAGE_BACKEND','vercel_blob')
+    if backend not in {'local','vercel_blob'}:raise ValueError('Unknown media backup backend')
+    hashes={};total=0
+    # No provider credentials are needed for a cohort with no referenced media.
+    with tarfile.open(fileobj=target,mode='w') as archive,\
+            (provider() if references and backend=='vercel_blob' else nullcontext(None)) as blob:
         for relative in references:
             if not MEDIA.fullmatch('/api/v1/media/'+relative):raise ValueError('Unsafe media reference')
-            with tempfile.TemporaryFile() as content,blob.stream_blob(prefix+'/'+relative,access='private') as download:
+            with tempfile.TemporaryFile() as content,media_stream(relative,blob) as (download,expected_size):
                 size=0;checksum=hashlib.sha256()
                 for chunk in download:
                     size+=len(chunk);total+=len(chunk)
-                    if total>LIMIT:raise ValueError('Backup exceeds the bounded free artifact allowance; configure a larger independent destination')
+                    if total>capacity_limit():raise ValueError('Backup exceeds its configured capacity; configure a larger independent destination')
                     content.write(chunk);checksum.update(chunk)
-                if not size or download.metadata.size is not None and size!=download.metadata.size:
+                if not size or expected_size is not None and size!=expected_size:
                     raise ValueError('Media backup is incomplete')
                 content.seek(0);entry=tarfile.TarInfo(relative);entry.size=size;entry.mode=0o600
                 archive.addfile(entry,content);hashes[relative]={'bytes':size,'sha256':checksum.hexdigest()}
@@ -124,6 +155,9 @@ def create(output,key):
     parsed=urlsplit(url)
     if parsed.scheme!='postgresql' or not parsed.hostname or parsed.hostname in {'localhost','127.0.0.1','::1'}:
         raise ValueError('Backup source must be the configured external PostgreSQL database')
+    expected=os.environ.get('MANAGED_BACKUP_EXPECTED_DATABASE')
+    if expected and unquote(parsed.path.lstrip('/'))!=expected:
+        raise ValueError('Backup source does not match the expected database')
     with tempfile.TemporaryDirectory(prefix='naivisense-backup-') as temporary:
         temporary=Path(temporary);os.chmod(temporary,0o700)
         ca=temporary/'ca.pem';ca.write_bytes(Path(certifi.where()).read_bytes())
@@ -145,11 +179,12 @@ def create(output,key):
                 phase('private_media_export')
                 media=write_media(content,references);content.seek(0)
                 with (output/FILES[1]).open('xb') as target:encrypt_stream(content,target,key,(backup_id+FILES[1]).encode())
-            metadata={'field_encryption_key':field,'database_inventory':tables,'media_inventory':media,'source_postgres_major':db.info.server_version//10000}
+            metadata={'field_encryption_key':field,'database_inventory':tables,'media_inventory':media,
+                'source_postgres_major':db.info.server_version//10000,'source_database':db.info.dbname}
             with (output/FILES[2]).open('xb') as target:
                 encrypt_stream(io.BytesIO(json.dumps(metadata).encode()),target,key,(backup_id+FILES[2]).encode())
-    if sum((output/name).stat().st_size for name in FILES)>LIMIT:raise ValueError('Encrypted bundle exceeds its free artifact allowance')
-    manifest={'version':1,'backup_id':backup_id,'created_at':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),'files':{name:digest(output/name) for name in FILES}}
+    if sum((output/name).stat().st_size for name in FILES)>capacity_limit():raise ValueError('Encrypted bundle exceeds its configured capacity')
+    manifest={'version':1,'backup_id':backup_id,'created_at':datetime.now(timezone.utc).isoformat(),'files':{name:digest(output/name) for name in FILES}}
     manifest['authentication']=manifest_mac(manifest,key);(output/'manifest.json').write_text(json.dumps(manifest,indent=2))
     phase('encrypted_bundle_authentication');verify_bundle(output,key)
     return output
@@ -224,12 +259,58 @@ def restore_test(path,key):
     finally:
         if owned:docker(['rm','-f','-v',name])
     # Record success only after the isolated resources were removed successfully.
+    result.update(status='restored',verified_at=datetime.now(timezone.utc).isoformat(),
+        backup_created_at=manifest['created_at'],backup_id=manifest['backup_id'],
+        source_database=metadata.get('source_database'))
     (path/'restore-verified.json').write_text(json.dumps(result,indent=2));return result
 
 
+def publish_verified(path,key):
+    """Upload only encrypted recovery files, then restore their downloaded copy."""
+    path=Path(path)
+    manifest,_=verify_bundle(path,key)
+    receipt=json.loads((path/'restore-verified.json').read_text())
+    if receipt.get('status')!='restored' or receipt.get('backup_id')!=manifest['backup_id']:
+        raise ValueError('A matching successful restore is required before publication')
+    prefix=os.environ.get('MANAGED_BACKUP_DESTINATION_PREFIX','')
+    if not re.fullmatch(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*',prefix):
+        raise ValueError('An explicit safe backup destination prefix is required')
+    prefix+='/'+manifest['backup_id']
+    names=(*FILES,'manifest.json','restore-verified.json')
+    with tempfile.TemporaryDirectory(prefix='naivisense-offhost-restore-') as temporary,provider() as blob:
+        downloaded=Path(temporary)
+        phase('offhost_encrypted_publication')
+        for name in names:
+            local=path/name;size=local.stat().st_size;expected=digest(local)
+            if size>capacity_limit():raise ValueError('Backup component exceeds its configured capacity')
+            with local.open('rb') as source:
+                stored=blob.put_blob(prefix+'/'+name,source,access='private',content_length=size,
+                    content_type='application/octet-stream',add_random_suffix=False,allow_overwrite=False)
+            if stored.pathname!=prefix+'/'+name:raise ValueError('Backup destination identity mismatch')
+            total=0
+            with blob.stream_blob(stored.pathname,access='private') as remote,(downloaded/name).open('xb') as target:
+                for chunk in remote:
+                    total+=len(chunk)
+                    if total>size:raise ValueError('Downloaded backup component exceeds its expected size')
+                    target.write(chunk)
+            if total!=size or digest(downloaded/name)!=expected:
+                raise ValueError('Off-host backup content does not match the verified bundle')
+        phase('offhost_download_restore')
+        restored=restore_test(downloaded,key)
+    result={'status':'offhost_verified','backup_id':manifest['backup_id'],
+        'backup_created_at':manifest['created_at'],'verified_at':datetime.now(timezone.utc).isoformat(),
+        'destination':'private_blob','prefix':prefix,'downloaded_restore':restored}
+    (path/'offhost-verified.json').write_text(json.dumps(result,indent=2))
+    return result
+
+
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',required=True);args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output',required=True)
+    parser.add_argument('--publish',action='store_true',help='Publish to configured private Blob and restore its downloaded copy')
+    args=parser.parse_args()
     key=backup_key();path=create(args.output,key);print(json.dumps(restore_test(path,key)))
+    if args.publish:print(json.dumps(publish_verified(path,key)))
 
 
 if __name__=='__main__':

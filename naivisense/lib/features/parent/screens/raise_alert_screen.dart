@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
+import '../../../shared/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:naivisense/core/utils/responsive.dart';
@@ -94,7 +96,6 @@ class _RaiseAlertScreenState extends ConsumerState<RaiseAlertScreen> {
         final isDesktop = ui.isDesktop;
 
         final horizontalPadding = ui.horizontalPadding;
-        final buttonHeight = ui.sh(isMobile ? 52 : 56);
         final sectionSpacing = ui.sectionSpacing;
         final formMaxWidth = isDesktop ? 600.0 : 700.0;
 
@@ -194,45 +195,11 @@ class _RaiseAlertScreenState extends ConsumerState<RaiseAlertScreen> {
 
                     SizedBox(
                       width: double.infinity,
-                      height: buttonHeight,
-                      child: ElevatedButton(
-                        onPressed: alertState.loading ? null : _submit,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.softCoral,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(ui.sRadius(8)),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: alertState.loading
-                            ? SizedBox(
-                                width: ui.sIcon(10),
-                                height: ui.sIcon(10),
-                                child: const CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2.5,
-                                ),
-                              )
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.notification_important_outlined,
-                                    size: ui.sIcon(isMobile ? 6 : 8),
-                                  ),
-
-                                  SizedBox(width: ui.sw(8)),
-
-                                  Text(
-                                    'Submit Alert',
-                                    style: TextStyle(
-                                      fontSize: ui.ssp(isMobile ? 16 : 17),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                      child: AppButton(
+                        label: 'Submit Alert',
+                        loading: alertState.loading,
+                        onPressed: _submit,
+                        icon: Icons.notification_important_outlined,
                       ),
                     ),
                   ],
@@ -254,15 +221,10 @@ class _RaiseAlertScreenState extends ConsumerState<RaiseAlertScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           resizeToAvoidBottomInset: true,
-          appBar: AppBar(
-            title: Text(
-              'Raise Alert — ${widget.child.name}',
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: ui.ssp(18)),
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            leading: BackButton(onPressed: () => context.pop()),
+          appBar: AppTopBar(
+            title: 'Raise Clinical Alert',
+            subtitle: widget.child.name,
+            showAccountMenu: false,
           ),
           body: SafeArea(child: body),
         );

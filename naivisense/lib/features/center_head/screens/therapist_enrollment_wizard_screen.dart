@@ -2,6 +2,7 @@ import 'package:naivisense/shared/widgets/invitation_link_dialog.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:naivisense/core/utils/calendar_date.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -171,7 +172,10 @@ class _TherapistEnrollmentWizardScreenState
               const [],
         );
 
-      final slots = (profile['available_slots'] as List?) ?? const [];
+      final slots =
+          (profile['booking_availability'] as List?) ??
+          (profile['available_slots'] as List?) ??
+          const [];
       if (slots.isNotEmpty) {
         _availableSlots
           ..clear()
@@ -180,6 +184,7 @@ class _TherapistEnrollmentWizardScreenState
               final m = s as Map<String, dynamic>;
               return TherapistSlotDraft(
                 day: (m['day'] as num?)?.toInt() ?? 1,
+                mode: m['mode'] as String? ?? 'offline',
                 fromTime: _parseTime(
                   m['from_time'] as String? ?? '',
                   const TimeOfDay(hour: 9, minute: 0),
@@ -342,6 +347,7 @@ class _TherapistEnrollmentWizardScreenState
           .map(
             (s) => {
               'day': s.day,
+              if (s.mode != 'offline') 'mode': s.mode,
               'from_time': TherapistSlotDraft.formatTime(s.fromTime),
               'to_time': TherapistSlotDraft.formatTime(s.toTime),
             },
@@ -426,19 +432,12 @@ class _TherapistEnrollmentWizardScreenState
     return Scaffold(
       backgroundColor: AppColors.background,
 
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        elevation: 0,
-
-        title: Text(
-          widget.isEditing ? 'Edit Therapist' : 'Enroll New Therapist',
-          style: TextStyle(
-            fontSize: r.sp(18, tablet: 20, desktop: 22),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-
+      appBar: AppTopBar(
+        title: widget.isEditing ? 'Edit Therapist Profile' : 'Enroll New Therapist',
+        subtitle: 'Staff onboarding, credentials & therapy domains',
+        showAccountMenu: false,
         leading: IconButton(
+          tooltip: 'Close',
           icon: const Icon(Icons.close),
           iconSize: r.icon(24),
           onPressed: () => Navigator.pop(context),

@@ -3,11 +3,12 @@ from logging.config import fileConfig
 import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+from app.config import _database_url
 
 config = context.config
 if config.config_file_name and not config.attributes.get('keep_log_keeper'):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
-url = os.getenv("DATABASE_URL")
+url = _database_url() if os.getenv("DATABASE_URL") else None
 if url:
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 

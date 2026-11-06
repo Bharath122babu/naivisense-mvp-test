@@ -23,7 +23,7 @@ class ChildrenRepository {
 
   Future<List<ChildModel>> getChildren() async {
     try {
-      final res = await _api.get('/children');
+      final res = await _api.get('/children', params: {'directory': true});
       final list = res.data as List<dynamic>;
       return list.map((e) {
         try {

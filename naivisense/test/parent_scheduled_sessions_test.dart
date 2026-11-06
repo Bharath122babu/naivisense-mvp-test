@@ -1,18 +1,14 @@
-// Regression coverage for the Parent Plan tab's "Scheduled Sessions"
-// section (`ScheduledSessions` in scheduled_sessions.dart). The backend
-// endpoint it calls (`/parent/child/:childId/sessions/history`) previously
-// derived the recurring schedule by finding one upcoming individually
-// dated `Session` document and populating its `child_id` — so a child
-// with no upcoming individual Session lost their schedule here even
-// though it's unrelated, always-present data on the child record. That's
-// a backend-only fix (parent.service.ts); this file covers the frontend
-// contract: loading/empty/error states, and long content (long therapy
-// type, many days, online mode) at all three approved breakpoints.
+// Recurring schedules are independent of appointment history.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:naivisense/data/models/scheduled_session_model.dart';
+import 'package:naivisense/data/repositories/sessions_repository.dart';
+import 'package:naivisense/data/services/api_service.dart';
 import 'package:naivisense/features/parent/widget/scheduled_sessions.dart';
+import 'api_error_handling_test.dart' as support;
 
 final _sessions = [
   const ScheduledSessionModel(
@@ -58,28 +54,67 @@ Future<void> _pumpAt(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+  test(
+    'repository loads recurring slots and labels Sunday correctly',
+    () async {
+      final adapter = support.Adapter((request) {
+        expect(request.path, '/parent/child/child-id/schedule');
+        return support.jsonBody([
+          {
+            'therapyType': 'speech',
+            'days': [0, 3],
+            'fromTime': '10:00',
+            'toTime': '10:45',
+            'enrollmentMode': 'offline',
+          },
+        ], 200);
+      });
+      final repository = SessionsRepository(
+        ApiService(client: support.client(adapter)),
+      );
+      final slots = await repository.getScheduledSession(childId: 'child-id');
+      expect(slots.single.daysLabel, 'Sun, Wed');
+      expect(slots.single.timeLabel, '10:00 - 10:45');
+    },
+  );
   for (final width in [390.0, 768.0, 1280.0]) {
     testWidgets(
       'ScheduledSessions renders sessions without error at ${width.toInt()}px',
       (tester) async {
         await _pumpAt(tester, width, AsyncValue.data(_sessions));
         expect(tester.takeException(), isNull);
-        expect(find.text('Occupational Therapy and Sensory Integration'), findsOneWidget);
+        expect(
+          find.text('Occupational Therapy and Sensory Integration'),
+          findsOneWidget,
+        );
         expect(find.text('Online'), findsOneWidget);
         expect(find.text('Offline'), findsOneWidget);
       },
     );
   }
 
-  testWidgets('ScheduledSessions shows a clean empty state, not an error', (tester) async {
+  testWidgets('ScheduledSessions shows a clean empty state, not an error', (
+    tester,
+  ) async {
     await _pumpAt(tester, 390, const AsyncValue.data([]));
     expect(tester.takeException(), isNull);
     expect(find.text('No recurring schedule set'), findsOneWidget);
     expect(find.text('Unable to load scheduled sessions'), findsNothing);
   });
 
-  testWidgets('ScheduledSessions shows an error state on failure', (tester) async {
-    await _pumpAt(tester, 390, AsyncValue.error('network error', StackTrace.empty));
+  testWidgets('ScheduledSessions shows an error state on failure', (
+    tester,
+  ) async {
+    await _pumpAt(
+      tester,
+      390,
+      AsyncValue.error('network error', StackTrace.empty),
+    );
     expect(tester.takeException(), isNull);
     expect(find.text('Unable to load scheduled sessions'), findsOneWidget);
   });

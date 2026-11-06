@@ -145,7 +145,8 @@ void main() {
       await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 2);
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        final file = File('../docs/MVP_INTRO_PREVIEW_2026-10-07.png');
+        final file = File('build/test-artifacts/intro-preview.png');
+        await file.parent.create(recursive: true);
         await file.writeAsBytes(png!.buffer.asUint8List());
         image.dispose();
       });

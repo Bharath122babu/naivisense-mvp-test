@@ -42,7 +42,15 @@ class SessionHistoryButton extends StatelessWidget {
 class SessionHub extends ConsumerStatefulWidget {
   final String? childId;
   final int initialTab;
-  const SessionHub({super.key, this.childId, this.initialTab = 0});
+  final bool feedbackOnly;
+  final bool embedded;
+  const SessionHub({
+    super.key,
+    this.childId,
+    this.initialTab = 0,
+    this.feedbackOnly = false,
+    this.embedded = false,
+  });
   @override
   ConsumerState<SessionHub> createState() => _SessionHubState();
 }
@@ -59,7 +67,13 @@ class _SessionHubState extends ConsumerState<SessionHub> {
   Map<String, dynamic>? _summary;
   bool get _parent =>
       ref.read(authProvider).valueOrNull?.user?.role == 'parent';
-  List<String> get _paths => _parent
+  List<String> get _paths => widget.feedbackOnly
+      ? [
+          _parent ? '/session-feedback/pending' : '/session-feedback',
+          '/session-change-requests',
+          if (!_parent) '/session-follow-ups',
+        ]
+      : _parent
       ? [
           '/session-feedback/pending',
           '/session-change-requests',
@@ -73,7 +87,13 @@ class _SessionHubState extends ConsumerState<SessionHub> {
           '/sessions',
           '/notifications',
         ];
-  List<String> get _labels => _parent
+  List<String> get _labels => widget.feedbackOnly
+      ? [
+          _parent ? 'To review' : 'Reviews',
+          'Change requests',
+          if (!_parent) 'Follow-ups',
+        ]
+      : _parent
       ? ['To review', 'Change requests', 'Notifications', 'All sessions']
       : [
           'Feedback',
@@ -85,7 +105,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
   @override
   void initState() {
     super.initState();
-    _tab = widget.initialTab;
+    _tab = widget.initialTab.clamp(0, _paths.length - 1);
     Future.microtask(() => _load());
   }
 
@@ -94,12 +114,17 @@ class _SessionHubState extends ConsumerState<SessionHub> {
     setState(() {
       _loading = true;
       _error = null;
-      if (!more) _rows.clear();
+      if (!more) {
+        _rows.clear();
+        _next = null;
+        _summary = null;
+      }
     });
-    await ref.read(authProvider.future);
-    if (!mounted) return;
-    final actor = ref.read(authProvider).valueOrNull?.user?.id;
     try {
+      await ref.read(authProvider.future);
+      if (!mounted) return;
+      _tab = _tab.clamp(0, _paths.length - 1);
+      final actor = ref.read(authProvider).valueOrNull?.user?.id;
       if (_paths[_tab] == '/session-feedback') {
         final r = await ref
             .read(apiServiceProvider)
@@ -326,6 +351,8 @@ class _SessionHubState extends ConsumerState<SessionHub> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: users.any((u) => u['_id'] == owner)
                       ? owner
                       : null,
@@ -387,6 +414,19 @@ class _SessionHubState extends ConsumerState<SessionHub> {
 
   @override
   Widget build(BuildContext context) {
+    final filters = List.generate(
+      _labels.length,
+      (i) => ChoiceChip(
+        label: Text(_labels[i]),
+        selected: _tab == i,
+        onSelected: _loading
+            ? null
+            : (_) {
+                setState(() => _tab = i);
+                _load();
+              },
+      ),
+    );
     ref.listen(authProvider, (previous, next) {
       final old = previous?.valueOrNull?.user?.id;
       final current = next.valueOrNull?.user?.id;
@@ -404,40 +444,50 @@ class _SessionHubState extends ConsumerState<SessionHub> {
       }
     });
     return Scaffold(
-      appBar: AppBar(title: const Text('Session feedback & follow-up')),
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
+        title: Text(
+          widget.feedbackOnly
+              ? 'Reviews & Feedback'
+              : 'Session feedback & follow-up',
+        ),
+      ),
       body: SafeArea(
         child: AbsorbPointer(
           absorbing: _mutating,
           child: Column(
             children: [
-              if (_mutating) const LinearProgressIndicator(),
+              if (_mutating || _loading)
+                const LinearProgressIndicator(
+                  semanticsLabel: 'Loading feedback',
+                ),
               if (_retryPath != null && _error != null)
                 TextButton(
                   onPressed: () =>
                       _mutation(_retryPath!, _retryData!, post: _retryPost),
                   child: const Text('Retry saved submission'),
                 ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: List.generate(
-                    _labels.length,
-                    (i) => Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: ChoiceChip(
-                        label: Text(_labels[i]),
-                        selected: _tab == i,
-                        onSelected: _loading
-                            ? null
-                            : (_) {
-                                setState(() => _tab = i);
-                                _load();
-                              },
-                      ),
-                    ),
+              if (widget.feedbackOnly)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Wrap(spacing: 8, runSpacing: 8, children: filters),
+                )
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final filter in filters)
+                        Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: filter,
+                        ),
+                    ],
                   ),
                 ),
-              ),
               if (_summary != null)
                 Padding(
                   padding: const EdgeInsets.all(12),
@@ -448,17 +498,30 @@ class _SessionHubState extends ConsumerState<SessionHub> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text(_error!),
+                  child: Column(
+                    children: [
+                      Semantics(liveRegion: true, child: Text(_error!)),
+                      TextButton(
+                        onPressed: _loading ? null : () => _load(),
+                        child: const Text('Retry loading'),
+                      ),
+                    ],
+                  ),
                 ),
               Expanded(
-                child: RefreshIndicator(
+                child: NaiviRefreshIndicator(
                   onRefresh: () => _load(),
                   child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     children: [
-                      if (_rows.isEmpty && !_loading)
-                        const Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text('No items here yet.'),
+                      if (_rows.isEmpty && !_loading && _error == null)
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            widget.feedbackOnly && _tab == 0
+                                ? 'No session reviews yet. Parent feedback will appear here after it is submitted.'
+                                : 'No items here yet.',
+                          ),
                         ),
                       for (final row in _rows)
                         Card(
@@ -650,17 +713,10 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                             ),
                           ),
                         ),
-                      if (_loading)
-                        const Center(child: CircularProgressIndicator()),
-                      if (_next != null && !_loading)
+                      if (_next != null && !_loading && _error == null)
                         TextButton(
                           onPressed: () => _load(more: true),
                           child: const Text('Load more'),
-                        ),
-                      if (_error != null)
-                        TextButton(
-                          onPressed: () => _load(),
-                          child: const Text('Retry'),
                         ),
                     ],
                   ),

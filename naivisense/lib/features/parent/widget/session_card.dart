@@ -264,7 +264,11 @@ class _SessionCardState extends ConsumerState<SessionCard> {
                           : () async {
                               final ok = await ref
                                   .read(attendanceProvider.notifier)
-                                  .markAttendance(child.id, session.id);
+                                  .markAttendance(
+                                    child.id,
+                                    session.id,
+                                    mode: session.mode,
+                                  );
 
                               if (!context.mounted) return;
 

@@ -102,6 +102,8 @@ class _SessionActionsState extends ConsumerState<SessionActions> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: kind,
                   items: const [
                     DropdownMenuItem(

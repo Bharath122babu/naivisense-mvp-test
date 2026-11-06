@@ -39,10 +39,13 @@ class TodaySessions extends ConsumerWidget {
         responsive.gapH(12, tablet: 16, desktop: 20),
 
         sessions.when(
-          loading: () => const sw.LoadingWidget(),
+          skipLoadingOnReload: true,
+          loading: () => const sw.SessionListSkeleton(count: 3),
 
-          error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message,
-            onRetry: () => ref.invalidate(therapistSessionsProvider)),
+          error: (e, _) => sw.AppErrorState.fromException(
+            e,
+            onRetry: () => ref.invalidate(therapistSessionsProvider),
+          ),
 
           data: (list) {
             final now = DateTime.now();
@@ -56,10 +59,7 @@ class TodaySessions extends ConsumerWidget {
             }).toList()..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
 
             if (today.isEmpty) {
-              return const sw.EmptyWidget(
-                message: 'No sessions today',
-                icon: Icons.event_available,
-              );
+              return const sw.AppEmptyState.noSessions();
             }
 
             final childrenList = children.valueOrNull ?? [];

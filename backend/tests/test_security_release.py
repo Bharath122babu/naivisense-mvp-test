@@ -11,7 +11,7 @@ from app.db import SessionLocal
 from app.errors import AppError
 from app.security import new_id
 from app.services.rate_limits import consume
-from test_backend import bootstrap, register_center, auth, _counter
+from test_backend import bootstrap, register_center, auth, _counter, provision_center
 
 
 @pytest.fixture
@@ -122,8 +122,10 @@ def test_web_cookies_do_not_expose_tokens_and_require_csrf_origin():
     with TestClient(app) as web:
         n=next(_counter)
         headers={'X-Naivisense-Client':'web','Origin':'http://testserver'}
-        r=web.post('/api/v1/auth/register',headers=headers,json={'name':'Web Cookies','phone':f'+91987700{n:04d}','password':'strongpass123'})
-        assert r.status_code==201,r.text
+        created=provision_center(web,{'name':'Web Cookies','center_name':'Web Cookies Clinic','phone':f'+91987700{n:04d}','password':'strongpass123'})
+        assert created.status_code==201,created.text
+        r=web.post('/api/v1/auth/login',headers=headers,json={'phone':f'+91987700{n:04d}','password':'strongpass123'})
+        assert r.status_code==200,r.text
         assert r.json()['cookieSession'] is True and 'accessToken' not in r.json() and 'refreshToken' not in r.json()
         assert all('HttpOnly' in v and 'SameSite=strict' in v for v in r.headers.get_list('set-cookie'))
         assert web.get('/api/v1/auth/me').status_code==200
@@ -156,8 +158,8 @@ def test_email_verification_is_single_use_and_production_cannot_bypass(client,mo
     monkeypatch.setattr(mail,'send_account_email',lambda email,subject,body: sent.append(body) or True)
     n=next(_counter);phone=f'+91987800{n:04d}'
     payload={'name':'Verified Center','phone':phone,'email':f'verify{n}@example.com','password':'strongpass123'}
-    assert client.post('/api/v1/users/center-heads',json=payload|{'center_name':'Clinic'}).status_code==403
-    r=client.post('/api/v1/auth/register',json=payload)
+    assert client.post('/api/v1/users/center-heads',json=payload|{'center_name':'Clinic'}).status_code==401
+    r=provision_center(client,payload|{'center_name':'Verified Clinic'})
     assert r.status_code==201 and r.json()['verificationRequired'] and 'accessToken' not in r.json()
     assert client.post('/api/v1/auth/login',json=payload).status_code==403
     with SessionLocal() as db:
@@ -190,7 +192,7 @@ def test_production_consent_is_required_for_enrollment_and_external_ai(client,mo
     a=bootstrap(client,'Consent')
     monkeypatch.setattr(children,'get_settings',lambda:Settings(environment='production'))
     monkeypatch.setattr(ai_rag,'get_settings',lambda:Settings(environment='production'))
-    monkeypatch.setattr(ai_context,'get_settings',lambda:Settings(environment='production'))
+    monkeypatch.setattr(ai_context,'get_settings',lambda:Settings(environment='production',ai_clinical_tasks_enabled=True))
     payload={'name':'No Consent','dob':'2020-01-01T00:00:00Z','gender':'boy','diagnosis':['asd'],'therapy_targets':['speech'],'severity':'mild','parent_id':a['parent']['_id'],'therapists':[{'therapist_id':a['therapist']['_id'],'therapy_type':'speech','schedule':[{'enrollment_mode':'offline','days':[2],'from_time':'10:00','to_time':'11:00'}]}]}
     denied=client.post('/api/v1/children',headers=a['H'],json=payload)
     assert denied.status_code==422 and denied.json()['error']['code']=='CONSENT_REQUIRED'

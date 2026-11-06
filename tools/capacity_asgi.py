@@ -12,6 +12,7 @@ def require_disposable():
             url.database != 'naivisense_capacity_test' or
             url.host not in {'localhost', '127.0.0.1'} or
             os.environ.get('GEMINI_API_KEY') or
+            os.environ.get('DEEPSEEK_API_KEY') or os.environ.get('MIMO_API_KEY') or
             os.environ.get('RECOVERY_SMTP_PASSWORD') or
             os.environ.get('GOOGLE_CLIENT_SECRET')):
         raise RuntimeError('Capacity stub requires isolated credential-free CI PostgreSQL')

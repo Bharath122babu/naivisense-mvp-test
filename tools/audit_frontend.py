@@ -19,7 +19,7 @@ LIB = APP / "lib"
 def pubspec_packages() -> set[str]:
     declared: set[str] = {"naivisense"}
     section: str | None = None
-    for line in (APP / "pubspec.yaml").read_text().splitlines():
+    for line in (APP / "pubspec.yaml").read_text(encoding='utf-8').splitlines():
         if re.fullmatch(r"(dependencies|dev_dependencies):\s*", line):
             section = line.split(":", 1)[0]
             continue
@@ -41,7 +41,7 @@ if test_dir.exists():
     files.extend(test_dir.rglob("*.dart"))
 
 for file in files:
-    text = file.read_text(errors="ignore")
+    text = file.read_text(encoding='utf-8')
     for target in IMPORT.findall(text):
         if target.startswith("dart:"):
             continue
@@ -67,8 +67,8 @@ role_routes = {
     "dietician": "/dietician",
     "clinical_psychologist": "/clinical-psychologist",
 }
-router_text = (LIB / "core/routing/app_router.dart").read_text()
-login_text = (LIB / "features/auth/screens/login_screen.dart").read_text()
+router_text = (LIB / "core/routing/app_router.dart").read_text(encoding='utf-8')
+login_text = (LIB / "features/auth/screens/login_screen.dart").read_text(encoding='utf-8')
 for role, route in role_routes.items():
     if f"'{role}' => '{route}'" not in router_text:
         problems.append(f"router missing role mapping: {role} -> {route}")

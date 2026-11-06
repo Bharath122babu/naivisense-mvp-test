@@ -679,7 +679,7 @@ class _TherapistsBlock extends StatelessWidget {
                     r.gapW(6),
                     Flexible(
                       child: Text(
-                        t.therapyType,
+                        t.therapyLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
@@ -771,7 +771,7 @@ class _TherapistsBlock extends StatelessWidget {
                   ),
                 ),
                 subtitle: Text(
-                  t.therapyType,
+                  t.therapyLabel,
                   style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: r.sp(12),

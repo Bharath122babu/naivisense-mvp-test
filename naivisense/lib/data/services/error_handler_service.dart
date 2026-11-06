@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:intl/intl.dart';
 import 'console_diagnostics.dart';
 
 class AppException implements Exception {
@@ -31,10 +32,14 @@ class ErrorHandlerService {
 
   static AppException handle(Object error) {
     final result = _parse(error);
-    ConsoleDiagnostics.report(error, code: result.code ?? 'CLIENT_ERROR',
-      requestId: result.requestId, status: result.statusCode,
+    ConsoleDiagnostics.report(
+      error,
+      code: result.code ?? 'CLIENT_ERROR',
+      requestId: result.requestId,
+      status: result.statusCode,
       method: error is DioException ? error.requestOptions.method : null,
-      path: error is DioException ? error.requestOptions.path : null);
+      path: error is DioException ? error.requestOptions.path : null,
+    );
     return result;
   }
 
@@ -46,11 +51,24 @@ class ErrorHandlerService {
       final status = response?.statusCode;
       final data = response?.data;
       final envelope = data is Map ? data['error'] : null;
-      final requestId = _text(_header(response, 'x-request-id'));
-      final retryAfter = _retryAfter(_header(response, 'retry-after'));
+      final candidateId = _header(response, 'x-request-id');
+      final requestId =
+          candidateId != null &&
+              RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(candidateId)
+          ? candidateId
+          : null;
+      final retryAfter = _retryAfter(
+        _header(response, 'retry-after'),
+        _header(response, 'date'),
+      );
       if (envelope is Map) {
         final message = _text(envelope['message']);
-        final code = _text(envelope['code']);
+        final candidateCode = _text(envelope['code']);
+        final code =
+            candidateCode != null &&
+                RegExp(r'^[A-Z0-9_]{1,80}$').hasMatch(candidateCode)
+            ? candidateCode
+            : null;
         if (message != null && code != null) {
           return AppException(
             code == 'VALIDATION_ERROR' &&
@@ -59,9 +77,14 @@ class ErrorHandlerService {
                       'please check the request fields',
                     }.contains(message.toLowerCase())
                 ? 'Please check the form fields and try again.'
-                : status != null && status >= 500 ? _statusError(status).$1 : message,
+                : _recoveryMessage(code) ??
+                      (status != null && status >= 500
+                          ? _statusError(status).$1
+                          : message),
             code: code,
-            retryable: envelope['retryable'] == true,
+            retryable:
+                code != 'SCANNER_NOT_CONFIGURED' &&
+                envelope['retryable'] == true,
             details: envelope['details'],
             statusCode: status,
             requestId: requestId,
@@ -92,7 +115,14 @@ class ErrorHandlerService {
         _ => _statusError(status),
       };
       return AppException(
-        message,
+        code == 'CONNECTION_ERROR' &&
+                !{
+                  'GET',
+                  'HEAD',
+                  'OPTIONS',
+                }.contains(error.requestOptions.method)
+            ? 'Cannot reach the server. Check whether your changes were saved before trying again.'
+            : message,
         code: code,
         retryable: retryable,
         statusCode: status,
@@ -130,10 +160,70 @@ class ErrorHandlerService {
     return values == null || values.isEmpty ? null : values.first;
   }
 
-  static Duration? _retryAfter(String? value) {
-    final seconds = int.tryParse(value ?? '');
-    return seconds != null && seconds >= 0 ? Duration(seconds: seconds) : null;
+  static DateTime? _httpDate(String? value) {
+    if (value == null || value.length > 80) return null;
+    for (final pattern in [
+      "EEE, dd MMM yyyy HH:mm:ss 'GMT'",
+      "EEEE, dd-MMM-yy HH:mm:ss 'GMT'",
+      'EEE MMM d HH:mm:ss yyyy',
+    ]) {
+      try {
+        return DateFormat(pattern, 'en_US').parseStrict(value, true);
+      } on FormatException {
+        /* Try the next HTTP-date format. */
+      }
+    }
+    return null;
   }
+
+  static Duration? _retryAfter(String? value, String? serverDate) {
+    if (value == null || value.length > 80) return null;
+    if (RegExp(r'^\d+$').hasMatch(value)) {
+      final seconds = int.tryParse(value);
+      // Avoid an overflowing Duration from an invalid intermediary header.
+      return seconds != null && seconds <= 315360000
+          ? Duration(seconds: seconds)
+          : null;
+    }
+    final target = _httpDate(value);
+    if (target == null) return null;
+    final wait = target.difference(
+      _httpDate(serverDate) ?? DateTime.now().toUtc(),
+    );
+    return wait.isNegative ? Duration.zero : wait;
+  }
+
+  static String? _recoveryMessage(String code) => switch (code) {
+    'AI_TIMEOUT' => 'AI did not respond in time. Please try again.',
+    'AI_BUSY' || 'AI_QUEUE_FULL' =>
+      'AI is handling other requests. Please try again shortly.',
+    'AI_PROVIDER_QUOTA' || 'AI_QUOTA_EXCEEDED' =>
+      'The AI usage limit was reached. Please try again later.',
+    'AI_UPSTREAM_ERROR' ||
+    'AI_EMPTY_RESPONSE' ||
+    'AI_INCOMPLETE_RESPONSE' ||
+    'AI_RESPONSE_TOO_LARGE' =>
+      'AI could not return a complete answer. Please try again.',
+    'EDIT_CONFLICT' || 'EDIT_VERSION_REQUIRED' =>
+      'This record may have changed. Keep your input, reopen the latest record and compare before saving again.',
+    'AI_NOT_CONFIGURED' ||
+    'AI_PROVIDER_NOT_APPROVED' ||
+    'AI_PROVIDER_UNAVAILABLE' ||
+    'AI_CLINICAL_ACCEPTANCE_REQUIRED' ||
+    'AI_REFERENCE_ACCEPTANCE_REQUIRED' ||
+    'AI_AUTH_ERROR' ||
+    'AI_MODEL_UNAVAILABLE' =>
+      'AI assistance is unavailable for this service. Continue manually or contact your centre administrator.',
+    'RECOVERY_UNAVAILABLE' =>
+      'Account email recovery is unavailable. Contact your centre administrator.',
+    'SCANNER_NOT_CONFIGURED' =>
+      'Uploads are unavailable until file scanning is configured. Contact your centre administrator.',
+    'JOBS_UNAVAILABLE' =>
+      'Background processing is unavailable. Contact your centre administrator.',
+    'AUDIT_UNAVAILABLE' =>
+      'The server could not confirm the completed request. Refresh to check whether your changes were saved before submitting again.',
+    _ => null,
+  };
 
   static (String, String, bool) _statusError(int? status) => switch (status) {
     400 || 422 => (
@@ -174,6 +264,11 @@ class ErrorHandlerService {
     413 => (
       'The upload is too large. Please select a smaller file.',
       'REQUEST_TOO_LARGE',
+      false,
+    ),
+    428 => (
+      'Reopen the latest record and compare your input before saving again.',
+      'EDIT_VERSION_REQUIRED',
       false,
     ),
     429 => (

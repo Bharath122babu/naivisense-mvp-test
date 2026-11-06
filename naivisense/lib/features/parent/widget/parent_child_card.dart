@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:naivisense/features/parent/providers/parent_provider.dart';
-import 'package:naivisense/features/parent/providers/task_log_session_provider.dart';
+import 'package:naivisense/data/repositories/home_plans_repository.dart';
 import 'package:naivisense/features/parent/widget/info_tile.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -37,17 +37,14 @@ class ParentChildCard extends ConsumerWidget {
     final openAlertCount =
         alerts.valueOrNull?.where((a) => a.status == 'open').length ?? 0;
 
-    final planTasks = plan.valueOrNull?.tasks ?? const [];
-    final loggedForPlan = plan.valueOrNull == null
-        ? const <String>{}
-        : ref.watch(
-            taskLogSessionProvider.select(
-              (m) => m[plan.valueOrNull!.id] ?? const <String>{},
-            ),
+    final activePlan = plan.valueOrNull;
+    final planTasks = activePlan == null
+        ? const []
+        : tasksForToday(
+            activePlan,
+            ref.watch(parentTaskLogsProvider(child.id)).valueOrNull ?? const [],
           );
-    final doneCount = planTasks
-        .where((t) => loggedForPlan.contains(t.taskId))
-        .length;
+    final doneCount = planTasks.where((entry) => entry.logged).length;
 
     return AppCard(
       onTap: () => context.push('/parent/child/${child.id}', extra: child),
@@ -213,9 +210,7 @@ class ParentChildCard extends ConsumerWidget {
                   value: doneCount / planTasks.length,
                   minHeight: r.h(6),
                   backgroundColor: AppColors.card,
-                  valueColor: const AlwaysStoppedAnimation(
-                    AppColors.mintGreen,
-                  ),
+                  valueColor: const AlwaysStoppedAnimation(AppColors.mintGreen),
                 ),
               ),
 

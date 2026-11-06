@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
-import 'package:naivisense/core/utils/responsive.dart';
 
 class AlertTypeGrid extends StatelessWidget {
   final List<(String, IconData, String)> alertTypes;
   final String selectedAlertType;
   final ValueChanged<String> onChanged;
-
   const AlertTypeGrid({
     super.key,
     required this.alertTypes,
@@ -15,91 +13,73 @@ class AlertTypeGrid extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final ui = Responsive(context);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < Responsive.mobileBreakpoint;
-        final isTablet =
-            constraints.maxWidth >= Responsive.mobileBreakpoint &&
-            constraints.maxWidth < Responsive.tabletBreakpoint;
-
-        final crossAxisCount = isMobile
-            ? 2
-            : isTablet
-            ? 3
-            : 4;
-
-        final iconSize = isMobile ? ui.sIcon(10) : ui.sIcon(14);
-        final labelFontSize = isMobile ? ui.ssp(10) : ui.ssp(12);
-
-        final spacing = isMobile ? ui.sw(6) : ui.sw(8);
-
-        final childAspectRatio = isMobile ? 1.2 : 1.4;
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: alertTypes.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-            childAspectRatio: childAspectRatio,
-          ),
-          itemBuilder: (context, index) {
-            final (value, icon, label) = alertTypes[index];
-            final selected = selectedAlertType == value;
-
-            return GestureDetector(
-              onTap: () => onChanged(value),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? AppColors.primaryBlue.withValues(alpha: 0.10)
-                      : AppColors.surface,
-                  borderRadius: BorderRadius.circular(ui.sRadius(8)),
-                  border: Border.all(
-                    color: selected ? AppColors.primaryBlue : AppColors.divider,
-                    width: selected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      icon,
-                      size: iconSize,
-                      color: selected
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final columns = width < 240
+          ? 1
+          : width < 600
+          ? 2
+          : width < 1024
+          ? 3
+          : 4;
+      const spacing = 12.0;
+      final tileWidth = (width - spacing * (columns - 1)) / columns;
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final (value, icon, label) in alertTypes)
+            SizedBox(
+              width: tileWidth,
+              child: Semantics(
+                selected: selectedAlertType == value,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 88),
+                    padding: const EdgeInsets.all(12),
+                    foregroundColor: selectedAlertType == value
+                        ? AppColors.primaryBlue
+                        : AppColors.textPrimary,
+                    backgroundColor: selectedAlertType == value
+                        ? AppColors.primaryBlue.withValues(alpha: .08)
+                        : AppColors.surface,
+                    side: BorderSide(
+                      color: selectedAlertType == value
                           ? AppColors.primaryBlue
-                          : AppColors.textSecondary,
+                          : AppColors.controlBorder,
+                      width: selectedAlertType == value ? 2 : 1,
                     ),
-                    SizedBox(height: ui.sh(6)),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: ui.sw(4)),
-                      child: Text(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => onChanged(value),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        selectedAlertType == value
+                            ? Icons.check_circle_outline
+                            : icon,
+                        size: 24,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
                         label,
                         textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: labelFontSize,
-                          fontWeight: FontWeight.w500,
-                          color: selected
-                              ? AppColors.primaryBlue
-                              : AppColors.textSecondary,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            );
-          },
-        );
-      },
-    );
-  }
+            ),
+        ],
+      );
+    },
+  );
 }

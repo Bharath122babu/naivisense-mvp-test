@@ -28,8 +28,8 @@ class BodyLimitMiddleware:
         headers=dict(scope.get('headers',[]))
         multipart=headers.get(b'content-type',b'').lower().startswith(b'multipart/form-data')
         if multipart:
-            # Verify signature/expiry before reserving disk capacity or reading
-            # the body. The handler still checks revocation and permissions.
+            # Reject revoked accounts/sessions before reserving scarce spool
+            # capacity. The handler still checks current resource permissions.
             from .security import decode_token
             from .errors import AppError
             token=None
@@ -43,8 +43,24 @@ class BodyLimitMiddleware:
             try:
                 payload=decode_token(token) if token else {}
                 if payload.get('type')!='access' or not payload.get('sub'):raise AppError(401,'UNAUTHORIZED','Authentication required')
-            except AppError:
-                return await reject('UNAUTHORIZED','Authentication required',401)
+                from .config import get_settings
+                if get_settings().production_like and not get_settings().clamav_host:
+                    return await reject('SCANNER_NOT_CONFIGURED','Private uploads are disabled until security scanning is configured',503)
+                if self.active>=self.max_spools:
+                    return await reject('UPLOAD_BUSY','Uploads are busy. Please try again shortly.',503)
+                def authenticate():
+                    from .db import SessionLocal
+                    from .security import get_current_user
+                    from starlette.requests import Request
+                    with SessionLocal() as db:
+                        get_current_user(Request(scope),'Bearer '+token,db)
+                await run_in_threadpool(authenticate)
+            except AppError as error:
+                return await reject(error.code,error.message,error.status_code)
+            except Exception as error:
+                from sqlalchemy.exc import SQLAlchemyError
+                if not isinstance(error,SQLAlchemyError):raise
+                return await reject('AUTHENTICATION_UNAVAILABLE','Authentication is temporarily unavailable',503)
             # Admission is atomic on this event loop (no await before increment).
             if self.active>=self.max_spools:
                 return await reject('UPLOAD_BUSY','Uploads are busy. Please try again shortly.',503)

@@ -27,24 +27,14 @@ class ScheduledSessions extends StatelessWidget {
         r.gapH(12, tablet: 16, desktop: 20),
 
         scheduledSession.when(
-          loading: () => const Center(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
-              child: CircularProgressIndicator(),
-            ),
-          ),
+          skipLoadingOnReload: true,
+          loading: () => const sw.SessionListSkeleton(count: 2),
 
-          error: (_, __) => const sw.EmptyWidget(
-            message: "Unable to load scheduled sessions",
-            icon: Icons.error_outline,
-          ),
+          error: (e, _) => sw.AppErrorState.fromException(e),
 
           data: (sessions) {
             if (sessions.isEmpty) {
-              return const sw.EmptyWidget(
-                message: "No recurring schedule set",
-                icon: Icons.calendar_month_outlined,
-              );
+              return sw.AppEmptyState.noSessions(compact: true);
             }
 
             return Column(
@@ -69,24 +59,6 @@ class _ScheduleCard extends StatelessWidget {
   final ScheduledSessionModel session;
 
   const _ScheduleCard({required this.session});
-
-  static const List<String> _weekDays = [
-    'Sun',
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-  ];
-
-  String get daysLabel {
-    return session.days
-        .map((e) => (e >= 0 && e < 7) ? _weekDays[e] : e.toString())
-        .join(', ');
-  }
-
-  String get timeLabel => '${session.fromTime} - ${session.toTime}';
 
   String? get modeLabel => switch (session.enrollmentMode) {
     'online' => 'Online',
@@ -149,11 +121,11 @@ class _ScheduleCard extends StatelessWidget {
                   children: [
                     _ScheduleInfoChip(
                       icon: Icons.schedule_outlined,
-                      text: timeLabel,
+                      text: session.timeLabel,
                     ),
                     _ScheduleInfoChip(
                       icon: Icons.calendar_today_outlined,
-                      text: daysLabel,
+                      text: session.daysLabel,
                     ),
                     if (modeLabel != null)
                       _ScheduleInfoChip(

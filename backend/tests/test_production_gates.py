@@ -4,11 +4,57 @@ from dataclasses import replace
 import importlib.util
 from pathlib import Path
 from unittest.mock import AsyncMock
+from types import SimpleNamespace
 
 import pytest
 from app.config import Settings
+from app.services.database_policy import require_runtime_role
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize('database_url',[None,'sqlite:///must-not-migrate.db'])
+def test_production_migration_refuses_missing_or_sqlite_database_before_schema_writes(monkeypatch,database_url):
+    from scripts import migrate_production
+    if database_url is None:monkeypatch.delenv('DATABASE_URL',raising=False)
+    else:monkeypatch.setenv('DATABASE_URL',database_url)
+    monkeypatch.setenv('RUNTIME_DB_PASSWORD','x'*48)
+    def forbidden(*_):raise AssertionError('Migration must validate its PostgreSQL target before schema writes')
+    monkeypatch.setattr(migrate_production.command,'upgrade',forbidden)
+    with pytest.raises(RuntimeError,match='PostgreSQL'):
+        migrate_production.main()
+
+
+@pytest.mark.parametrize('answers',[(True,),(False,True)])
+def test_runtime_database_role_rejects_administration_or_protected_history(answers):
+    values=iter(answers)
+    connection=SimpleNamespace(execute=lambda *_:SimpleNamespace(scalar_one=lambda:next(values)))
+    with pytest.raises(RuntimeError,match='Production API'):
+        require_runtime_role(connection)
+
+
+def test_runtime_database_role_accepts_restricted_permissions():
+    connection=SimpleNamespace(execute=lambda *_:SimpleNamespace(scalar_one=lambda:False))
+    require_runtime_role(connection)
+
+
+def test_readiness_rechecks_database_role_after_privilege_changes(client,monkeypatch):
+    from app import main
+    from app.schema_version import CURRENT_REVISION
+    calls=[]
+    class Connection:
+        def __enter__(self):return self
+        def __exit__(self,*_):pass
+        def execute(self,*_):return SimpleNamespace(scalar_one_or_none=lambda:CURRENT_REVISION)
+    def changed_role(_):
+        calls.append(True)
+        raise RuntimeError('Injected privilege drift')
+    monkeypatch.setattr(main,'settings',replace(main.settings,environment='production'))
+    monkeypatch.setattr(main,'engine',SimpleNamespace(connect=Connection,dialect=SimpleNamespace(name='postgresql')))
+    monkeypatch.setattr(main,'require_runtime_role',changed_role)
+    result=client.get('/ready')
+    assert result.status_code==503 and result.json()['error']['code']=='DATABASE_UNAVAILABLE'
+    assert calls==[True]
 
 
 def production_settings():

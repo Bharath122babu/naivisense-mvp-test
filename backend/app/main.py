@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException
 import httpx
 from .config import get_settings
 from .db import Base, engine, SessionLocal
-from .errors import AppError, app_error_handler, validation_error_handler, integrity_error_handler, internal_error_handler, error_payload, http_error_handler, database_error_handler, upstream_error_handler, data_error_handler
+from .errors import AppError, app_error_handler, validation_error_handler, integrity_error_handler, internal_error_handler, error_payload, error_response, http_error_handler, database_error_handler, upstream_error_handler, data_error_handler
 from fastapi.exceptions import RequestValidationError
 from . import models
 from .services import change_events  # Register transactional cache invalidations.
@@ -32,6 +32,7 @@ from .routers.google import router as google_router
 from .realtime import sio, manager
 from .body_limit import BodyLimitMiddleware
 from .schema_version import CURRENT_REVISION
+from .services.database_policy import require_runtime_role
 from .routers.centre import router as centre_router
 from .routers.admin import router as admin_router
 from .routers.knowledge_jobs import router as knowledge_jobs_router
@@ -46,8 +47,7 @@ async def _runtime_lifespan(application: FastAPI):
         with engine.connect() as db:
             if db.execute(text('SELECT version_num FROM alembic_version')).scalar_one()!=CURRENT_REVISION:
                 raise RuntimeError('Apply current Alembic migrations before starting production')
-            if db.execute(text('SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls FROM pg_roles WHERE rolname=current_user')).scalar_one():
-                raise RuntimeError('Production API must use the restricted application database role')
+            require_runtime_role(db)
     if settings.auto_create_schema:
         if engine.dialect.name == "postgresql":
             raise RuntimeError("PostgreSQL schema must be initialized with Alembic; AUTO_CREATE_SCHEMA is only supported for local SQLite/tests")
@@ -68,19 +68,22 @@ async def _runtime_lifespan(application: FastAPI):
     stop=asyncio.Event()
     if manager:
         manager._redis_connect()
-        await manager.redis.ping()
+        await asyncio.wait_for(manager.redis.ping(),timeout=5)
     from .services import clinical_history
+    from .services import consent_history
     from .services.jobs import worker
     task=asyncio.create_task(worker(stop)) if settings.jobs_enabled else None
     fast_task=asyncio.create_task(worker(stop,"realtime")) if settings.jobs_enabled else None
+    knowledge_task=asyncio.create_task(worker(stop,'knowledge')) if settings.jobs_enabled else None
     application.state.job_worker=task
     application.state.realtime_worker=fast_task
+    application.state.knowledge_worker=knowledge_task
     try:yield
     finally:
         stop.set()
-        for running in (task,fast_task):
+        for running in (task,fast_task,knowledge_task):
             if running:running.cancel()
-        await asyncio.gather(*(running for running in (task,fast_task) if running),return_exceptions=True)
+        await asyncio.gather(*(running for running in (task,fast_task,knowledge_task) if running),return_exceptions=True)
         if manager:
             listener=getattr(manager,'thread',None)
             if listener:
@@ -202,7 +205,7 @@ async def _harden_request(request:Request,call_next):
 from sqlalchemy.orm.exc import StaleDataError
 @app.exception_handler(StaleDataError)
 async def stale_edit_handler(request, error):
-    return JSONResponse(status_code=409,content=error_payload('EDIT_CONFLICT','This record changed. Refresh and compare before saving.'))
+    return error_response(request,409,'EDIT_CONFLICT','This record changed. Refresh and compare before saving.')
 
 from .services.admission import RequestAdmission
 request_admission=RequestAdmission(settings.api_active_requests,settings.api_write_reserve)
@@ -220,7 +223,7 @@ async def hardening(request:Request,call_next):
         return _secure_response(await app_error_handler(request,error),request)
 
 # CORS wraps admission, CSRF and body-limit rejections as well as routes.
-app.add_middleware(CORSMiddleware,allow_origins=settings.origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type","Accept","X-Request-ID","X-Naivisense-Client","Idempotency-Key"],expose_headers=["X-Request-ID","Retry-After","Idempotency-Replayed","X-Next-Offset","X-Page-Size"])
+app.add_middleware(CORSMiddleware,allow_origins=settings.origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type","Accept","X-Request-ID","X-Naivisense-Client","Idempotency-Key","If-Match"],expose_headers=["X-Request-ID","Retry-After","Idempotency-Replayed","X-Next-Offset","X-Page-Size"])
 
 prefix=settings.api_prefix
 app.include_router(centre_router,prefix=prefix)
@@ -242,6 +245,8 @@ def ready():
                 revision=c.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one_or_none()
                 if revision != CURRENT_REVISION:
                     raise RuntimeError("database migration is not at expected revision")
+                if settings.production_like:
+                    require_runtime_role(c)
         if settings.redis_url:
             try:
                 import redis
@@ -250,7 +255,11 @@ def ready():
         from .services.readiness import check_delivery,check_storage,failed_jobs
         delivery=check_delivery(app,settings)
         storage=check_storage(settings)
-        return {"status":"ready","database":"ok","revision":CURRENT_REVISION if engine.dialect.name=="postgresql" else "test-schema","release_commit":settings.release_commit or None,"realtime":"shared" if settings.redis_url else "single-worker","delivery":delivery,"storage":storage,"failed_jobs":failed_jobs()}
+        from .services.compatibility import identity
+        return {"status":"ready","database":"ok","revision":CURRENT_REVISION if engine.dialect.name=="postgresql" else "test-schema","release_commit":settings.release_commit or None,"realtime":"shared" if settings.redis_url else "single-worker","delivery":delivery,"storage":storage,"failed_jobs":failed_jobs(),'compatibility':identity(settings),
+            'capabilities':{'private_uploads':'enabled' if settings.clamav_host else 'disabled_unconfigured' if settings.production_like else 'development_unscanned',
+                            'clinical_ai':settings.ai_clinical_tasks_enabled or not settings.production_like,
+                            'reference_processing':settings.ai_reference_processing_enabled or not settings.production_like}}
     except AppError:
         raise
     except Exception:

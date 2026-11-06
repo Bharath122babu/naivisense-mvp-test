@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/services/error_handler_service.dart';
 import '../../../data/services/media_service.dart';
 import '../../../shared/widgets/account_menu.dart';
+import '../../../shared/widgets/app_top_bar.dart';
+import '../../../shared/widgets/state_widgets.dart' as sw;
+import '../../../shared/widgets/app_card.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../widgets/add_centre_form.dart';
 
 class PlatformAdminScreen extends ConsumerStatefulWidget {
   const PlatformAdminScreen({super.key});
@@ -14,12 +19,66 @@ class PlatformAdminScreen extends ConsumerStatefulWidget {
 }
 
 class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
-  String _status = 'pending';
+  String _status = 'active';
   List<Map<String, dynamic>> _centres = [];
   String? _error;
   bool _loading = true;
   bool _acting = false;
   int _loadGeneration = 0;
+
+  Future<void> _addCentre() async {
+    final created = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const AddCentreForm(),
+    );
+    if (created == null || !mounted) return;
+    _status = 'active';
+    await _load();
+    if (!mounted) return;
+    final profile = Map<String, dynamic>.from(created['profile'] as Map);
+    final invitation = created['invite_url'] as String?;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: const Text('Centre added'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText('Centre ID: ${profile['centre_code']}'),
+            const SizedBox(height: 16),
+            const Text(
+              'Send this private invitation to the centre head so they can choose their password. The link expires in seven days.',
+            ),
+            if (invitation != null) ...[
+              const SizedBox(height: 12),
+              SelectableText(invitation),
+            ],
+          ],
+        ),
+        actions: [
+          if (invitation != null)
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: invitation));
+                if (dialog.mounted)
+                  ScaffoldMessenger.of(dialog).showSnackBar(
+                    const SnackBar(content: Text('Invitation copied')),
+                  );
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy invitation'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -100,16 +159,10 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Centre approvals'),
-      actions: [
-        const AccountMenu(),
-        IconButton(
-          tooltip: 'Sign out',
-          icon: const Icon(Icons.logout),
-          onPressed: () => ref.read(authProvider.notifier).logout(),
-        ),
-      ],
+    appBar: const AppTopBar(
+      title: 'Platform Administration',
+      subtitle: 'Registered centres and system access',
+      showBackButton: false,
     ),
     body: Center(
       child: ConstrainedBox(
@@ -117,11 +170,25 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
         child: Column(
           children: [
             Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: _acting || _loading ? null : _addCentre,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add centre'),
+                ),
+              ),
+            ),
+            Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      itemHeight: null,
+                      key: ValueKey(_status),
                       initialValue: _status,
                       decoration: const InputDecoration(
                         labelText: 'Centre status',
@@ -163,19 +230,27 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
               ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SingleChildScrollView(
+                      padding: EdgeInsets.all(16),
+                      child: sw.CardSkeleton(contentLines: 4),
+                    )
                   : _centres.isEmpty
-                  ? const Center(child: Text('No centres with this status'))
+                  ? sw.AppEmptyState(
+                      title: 'No Centres Found',
+                      description: 'No clinic centres match status "$_status".',
+                      icon: Icons.business_outlined,
+                    )
                   : ListView.builder(
                       itemCount: _centres.length,
                       itemBuilder: (context, index) {
                         final centre = _centres[index];
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 8,
+                            vertical: 6,
                           ),
-                          child: Padding(
+                          child: AppCard(
+                            variant: AppCardVariant.outlined,
                             padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,6 +310,7 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
                                   ),
                                 Wrap(
                                   spacing: 12,
+                                  runSpacing: 8,
                                   children: [
                                     if (_status == 'pending') ...[
                                       FilledButton(

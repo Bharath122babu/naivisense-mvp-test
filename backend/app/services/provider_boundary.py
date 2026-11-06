@@ -1,6 +1,7 @@
 """Read, release, call provider, then authorize again before publishing a result."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import hashlib,json
 from .. import models
 from ..errors import AppError
 from ..tenancy import center_id_for, get_child
@@ -20,7 +21,11 @@ def _versions(db, center, child):
     rows = db.query(models.ResourceRevision.child_id, models.ResourceRevision.resource, models.ResourceRevision.revision).filter(
         models.ResourceRevision.center_id == center,
         models.ResourceRevision.child_id.in_(['', child] if child else [''])).all()
-    return tuple(sorted(tuple(row) for row in rows))
+    corpus=db.query(models.KnowledgeDocument.id,models.KnowledgeDocument.updated_at,
+                    models.KnowledgeDocument.metadata_json).filter(
+        (models.KnowledgeDocument.center_id==center)|(models.KnowledgeDocument.center_id.is_(None))).all()
+    lineage=[('@corpus',ident,hashlib.sha256(json.dumps([str(at),metadata],sort_keys=True,default=str).encode()).hexdigest()) for ident,at,metadata in corpus]
+    return tuple(sorted([tuple(row) for row in rows]+lineage))
 
 
 @dataclass(frozen=True)

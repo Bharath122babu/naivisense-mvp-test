@@ -34,12 +34,13 @@ def test_full_upload_pool_does_not_block_json_and_invalid_auth_reads_nothing(cli
         async def downstream(scope,receive,send):
             await send({'type':'http.response.start','status':200,'headers':[]})
         middleware=BodyLimitMiddleware(downstream,1024,spool_dir=tmp_path,max_spools=16)
-        upload={'type':'http','method':'POST','headers':[(b'content-type',b'multipart/form-data; boundary=x'),(b'authorization',family['T']['Authorization'].encode())]}
+        upload={'type':'http','method':'POST','path':'/api/v1/videos','scheme':'http','query_string':b'',
+            'server':('testserver',80),'headers':[(b'content-type',b'multipart/form-data; boundary=x'),(b'authorization',family['T']['Authorization'].encode())]}
         async def held():await release.wait();return {'type':'http.disconnect'}
         tasks=[asyncio.create_task(middleware(upload,held,send)) for _ in range(16)]
-        for _ in range(20):
+        for _ in range(200):
             if middleware.active==16:break
-            await asyncio.sleep(0)
+            await asyncio.sleep(.01)
         assert middleware.active==16
         async def forbidden():raise AssertionError('Rejected upload body was read')
         await middleware(upload,forbidden,send);assert statuses[-1]==503
@@ -91,6 +92,8 @@ def test_failed_jobs_are_reported_without_poisoning_readiness(client,family,monk
     with SessionLocal() as db:
         db.query(models.Job).delete();db.add(models.Job(kind='email',dedupe_key='spec-dead-letter',status='failed',payload_encrypted='unused'));db.commit()
     monkeypatch.setattr(app.state,'job_worker',SimpleNamespace(done=lambda:False))
+    monkeypatch.setattr(app.state,'realtime_worker',SimpleNamespace(done=lambda:False))
+    monkeypatch.setattr(app.state,'knowledge_worker',SimpleNamespace(done=lambda:False))
     assert readiness.check_delivery(app,replace(settings,jobs_enabled=True))=='ok'
     assert readiness.failed_jobs()==1
     with SessionLocal() as db:
@@ -114,7 +117,7 @@ def test_alert_write_bounds_are_enforced_before_database(client,family,field,val
 def test_shared_ai_consent_boundary_precedes_provider_calls(client,family,monkeypatch):
     from app.services import ai_context
     from app.config import Settings
-    monkeypatch.setattr(ai_context,'get_settings',lambda:Settings(environment='staging'))
+    monkeypatch.setattr(ai_context,'get_settings',lambda:Settings(environment='staging',ai_clinical_tasks_enabled=True))
     for kind in ('home','diet'):
         result=client.post(f'/api/v1/{kind}-plans/{family["child"]["_id"]}/ai-draft',headers=family['T'])
         assert result.status_code==403 and result.json()['error']['code']=='AI_CONSENT_REQUIRED'
@@ -240,7 +243,8 @@ def test_parent_video_requires_current_authenticated_access(client,family):
     assert 'url_signed' not in data
     assert client.get(data['url'],headers=family['P']).status_code==200
     from app.services.media_links import signed_url
-    assert client.get(signed_url(data['url'])).status_code==401
+    assert signed_url(data['url']) is None  # Videos always require live authentication.
+    assert client.get(data['url']).status_code==401
     assert client.delete('/api/v1/videos/'+data['_id'],headers=family['P']).status_code==200
     assert client.get(data['url'],headers=family['P']).status_code==404
 
@@ -274,6 +278,8 @@ def test_non_finite_assessment_values_are_validation_errors(value):
 def test_weekly_task_can_be_undone_without_deleting_previous_weeks(client,family,monkeypatch):
     from app.routers import plans
     payload=home_payload(family['child']['_id']);payload['tasks'][0]['frequency']='weekly'
+    payload['tasks'][0]['days_of_week']=[]
+    payload['start_date']='2026-09-01T00:00:00Z';payload['end_date']='2026-11-01T00:00:00Z'
     plan=client.post('/api/v1/home-plans',headers=family['T'],json=payload).json()['_id']
     monday=date(2026,10,5)
     for day in [monday-timedelta(days=7),monday,monday+timedelta(days=1)]:

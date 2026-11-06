@@ -35,12 +35,12 @@ class StepNavigationButtons extends StatelessWidget {
         children: [
           if (step > 0) ...[
             Expanded(
-              child: SizedBox(
-                height: r.isMobile ? r.h(42) : r.h(44),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
                 child: AppButton(
                   label: 'Back',
                   outlined: true,
-                  onPressed: onBack,
+                  onPressed: loading ? null : onBack,
                 ),
               ),
             ),
@@ -49,8 +49,8 @@ class StepNavigationButtons extends StatelessWidget {
           ],
 
           Expanded(
-            child: SizedBox(
-              height: r.isMobile ? r.h(42) : r.h(44),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
               child: AppButton(
                 label: step == totalSteps - 1 ? finalLabel : 'Next',
                 loading: loading,

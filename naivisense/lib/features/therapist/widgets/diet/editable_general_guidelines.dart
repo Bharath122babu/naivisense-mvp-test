@@ -121,6 +121,7 @@ class _EditableGeneralGuidelinesState
                         ),
                       ),
                       IconButton(
+                        tooltip: 'Remove guideline',
                         onPressed: () => _removeGuideline(index),
                         icon: const Icon(
                           Icons.delete_outline,

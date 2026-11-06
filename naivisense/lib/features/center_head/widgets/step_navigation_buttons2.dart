@@ -23,14 +23,6 @@ class StepNavigationButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = Responsive(context);
 
-    // AppButton has no intrinsic height of its own — un-wrapped, it took
-    // the app-wide ElevatedButtonTheme's default `minimumSize` (52px).
-    // Wrapping it in a smaller SizedBox here (matching the Therapist
-    // wizard's own compact nav-button height) keeps that global theme
-    // untouched — Payments/other buttons that rely on the 52px default
-    // elsewhere in the app are unaffected.
-    const buttonHeight = 44.0;
-
     return Container(
       color: AppColors.surface,
       padding: EdgeInsets.fromLTRB(ui.sw(16), ui.sh(8), ui.sw(16), ui.sh(16)),
@@ -38,12 +30,12 @@ class StepNavigationButtons extends StatelessWidget {
         children: [
           if (currentStep > 0)
             Expanded(
-              child: SizedBox(
-                height: buttonHeight,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
                 child: AppButton(
                   label: 'Back',
                   outlined: true,
-                  onPressed: onBack,
+                  onPressed: loading ? null : onBack,
                 ),
               ),
             ),
@@ -51,8 +43,8 @@ class StepNavigationButtons extends StatelessWidget {
           if (currentStep > 0) SizedBox(width: ui.sw(10)),
 
           Expanded(
-            child: SizedBox(
-              height: buttonHeight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
               child: AppButton(
                 label: currentStep == 5 ? finalLabel : 'Next',
                 loading: loading,

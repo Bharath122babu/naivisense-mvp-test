@@ -1,3 +1,4 @@
+import '../../../core/utils/plan_schedule.dart';
 import '../../../data/models/diet_plan.dart';
 import '../../../data/repositories/diet_plans_repository.dart';
 import 'task_progress.dart' show TodayStatus, DayProgress, PlanWeeklyRollup;
@@ -32,42 +33,33 @@ class MealProgress {
   });
 }
 
-const _dayNames = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-];
-
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
-
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// Whether [meal] was actually expected on [day], per its own real
 /// schedule — same `daysOfWeek`/`DateTime.weekday` matching convention as
 /// `task_progress.dart`'s `_isExpectedOn`.
-bool _isExpectedOn(Meal meal, DateTime day) {
-  if (meal.frequency != 'weekly') return true;
-  if (meal.daysOfWeek.isEmpty) return false;
-  final dayName = _dayNames[day.weekday - 1];
-  return meal.daysOfWeek.any((d) => d.toLowerCase() == dayName);
-}
+bool _isExpectedOn(Meal meal, DateTime day) =>
+    !isFlexibleWeekly(meal.frequency, meal.daysOfWeek) &&
+    isPlanItemScheduled(meal.frequency, meal.daysOfWeek, day);
 
-/// The single log that "counts" for [day] — the most recently logged one,
-/// if a meal was somehow logged more than once in a day.
-MealLogEntry? _logForDay(List<MealLogEntry> logsForMeal, DateTime day) {
+/// Latest log for the day, or its calendar week for a flexible weekly meal.
+MealLogEntry? _logForDay(
+  List<MealLogEntry> logsForMeal,
+  DateTime day, {
+  bool flexibleWeek = false,
+}) {
   MealLogEntry? best;
   for (final log in logsForMeal) {
     final logDay = log.logDate ?? log.loggedAt;
-    if (logDay == null || !_sameDay(logDay, day)) continue;
+    if (logDay == null ||
+        !samePlanOccurrence(logDay, day, flexibleWeek: flexibleWeek)) {
+      continue;
+    }
     if (best == null ||
         (log.loggedAt != null &&
-            (best.loggedAt == null || log.loggedAt!.isAfter(best.loggedAt!))))
+            (best.loggedAt == null || log.loggedAt!.isAfter(best.loggedAt!)))) {
       best = log;
+    }
   }
   return best;
 }
@@ -95,7 +87,8 @@ MealProgress computeMealProgress(
       }(),
   ];
 
-  final todayLog = _logForDay(logsForMeal, today);
+  final flexibleWeek = isFlexibleWeekly(meal.frequency, meal.daysOfWeek);
+  final todayLog = _logForDay(logsForMeal, today, flexibleWeek: flexibleWeek);
   final todayStatus = switch (todayLog?.status) {
     'approved' => TodayStatus.done,
     'pending' || 'completed' => TodayStatus.awaitingReview,
@@ -114,7 +107,9 @@ MealProgress computeMealProgress(
   return MealProgress(
     today: todayStatus,
     last7Days: days,
-    approvedThisWeek: days.where((d) => d.status == 'approved').length,
+    approvedThisWeek: flexibleWeek
+        ? (todayStatus == TodayStatus.done ? 1 : 0)
+        : days.where((d) => d.status == 'approved').length,
     missedThisWeek: days.where((d) => d.missed).length,
     lastLoggedAt: mostRecent?.loggedAt,
     lastLoggedStatus: mostRecent?.status,
@@ -135,11 +130,17 @@ PlanWeeklyRollup computeMealsWeeklyRollup(
 
   for (final meal in meals) {
     final progress = computeMealProgress(meal, allLogs, now: now);
+    if (isFlexibleWeekly(meal.frequency, meal.daysOfWeek)) {
+      expected++;
+      if (progress.today == TodayStatus.done) approved++;
+      if (progress.today == TodayStatus.awaitingReview) pending++;
+      continue;
+    }
     for (final day in progress.last7Days) {
       if (!day.expected) continue;
       expected++;
       if (day.status == 'approved') approved++;
-      if (day.status == 'pending') pending++;
+      if (day.status == 'pending' || day.status == 'completed') pending++;
     }
   }
 

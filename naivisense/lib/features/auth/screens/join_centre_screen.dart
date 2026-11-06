@@ -105,6 +105,7 @@ class _JoinCentreState extends ConsumerState<JoinCentreScreen> {
                   ),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
+                    itemHeight: null,
                     initialValue: _role,
                     decoration: const InputDecoration(labelText: 'Request as'),
                     items: const [
