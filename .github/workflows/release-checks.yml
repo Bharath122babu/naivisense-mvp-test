@@ -260,6 +260,16 @@ jobs:
         with: {python-version: '${{ env.PYTHON_VERSION }}'}
       - run: pip install -r backend/requirements.lock
       - run: python tools/verify_operations.py
+      - name: Stop and recover disposable PostgreSQL, Redis and API processes
+        run: python tools/verify_dependency_outages.py
+      - name: Retain dependency outage evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-outage-evidence
+          path: docs/verification/DEPENDENCY_OUTAGES.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   package:
     name: Verify and package APK and complete source ZIP
