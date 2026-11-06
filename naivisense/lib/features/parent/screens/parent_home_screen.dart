@@ -14,6 +14,7 @@ import '../../../features/parent/widget/parent_child_card.dart';
 import '../../../features/parent/widget/parent_home_header.dart';
 import '../../../features/parent/widget/parent_stats_section.dart';
 import '../../../shared/widgets/state_widgets.dart' as sw;
+import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../sessions/session_hub.dart';
 
@@ -125,12 +126,6 @@ class ParentHomeScreen extends ConsumerWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: SessionHubButton(),
-            ),
-          ),
           SliverSafeArea(
             bottom: false,
             sliver: SliverToBoxAdapter(
@@ -168,20 +163,15 @@ class ParentHomeScreen extends ConsumerWidget {
                         openAlerts: openAlerts,
                         childCount: childList.length,
                       ),
-                      responsive.gapH(28),
-                      Text(
-                        "Your Children",
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              fontSize: responsive.sp(
-                                24,
-                                tablet: 28,
-                                desktop: 30,
-                              ),
-                            ),
+                      responsive.gapH(16),
+                      const Center(child: SessionHubButton()),
+                      responsive.gapH(24),
+                      const AppSectionHeader(
+                        title: "Your Children",
+                        subtitle: "View active therapy milestones, care plans & logs",
+                        icon: Icons.child_care_outlined,
                       ),
-                      responsive.gapH(18),
+                      responsive.gapH(16),
                       children.when(
                         skipLoadingOnReload: true,
                         loading: () => const sw.ChildGridSkeleton(count: 3),

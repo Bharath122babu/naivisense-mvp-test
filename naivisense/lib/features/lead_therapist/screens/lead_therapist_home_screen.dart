@@ -1,6 +1,8 @@
 import '../../sessions/session_hub.dart';
 import 'package:naivisense/shared/widgets/account_menu.dart';
 import 'package:naivisense/shared/widgets/app_top_bar.dart';
+import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
+import 'package:naivisense/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -42,26 +44,20 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
             );
           },
           child: children.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, _) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Could not load children'),
-                  TextButton(
-                    onPressed: () => ref.invalidate(ltChildrenProvider),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
+            skipLoadingOnReload: true,
+            loading: () => const SingleChildScrollView(
+              padding: EdgeInsets.all(16),
+              child: sw.ChildGridSkeleton(count: 3),
+            ),
+            error: (e, _) => sw.AppErrorState.fromException(
+              e,
+              onRetry: () => ref.invalidate(ltChildrenProvider),
             ),
             data: (list) {
               if (list.isEmpty) {
-                return const Center(
-                  child: Text(
-                    'No children in system',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
+                return sw.AppEmptyState.noChildren(
+                  onAction: () => ref.invalidate(ltChildrenProvider),
+                  actionLabel: 'Refresh Roster',
                 );
               }
 
@@ -69,11 +65,12 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.all(horizontalPadding),
                 children: [
-                  const SessionHubButton(),
-                  _SectionHeader(
+                  const Center(child: SessionHubButton()),
+                  const SizedBox(height: 16),
+                  const AppSectionHeader(
                     title: 'Concern Review Queue',
+                    subtitle: 'Open therapist flags and clinical review requests',
                     icon: Icons.assignment_late_outlined,
-                    isMobile: isMobile,
                   ),
                   SizedBox(height: sectionSpacing),
                   ...list.map(

@@ -103,14 +103,16 @@ class TherapistHomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SessionHubButton(),
                       TherapistStatsSection(
                         children: children,
                         sessions: sessions,
                         pending: pending,
                       ),
 
-                      responsive.gapH(28),
+                      responsive.gapH(16),
+                      const Center(child: SessionHubButton()),
+
+                      responsive.gapH(24),
 
                       TodaySessions(sessions: sessions, children: children),
 

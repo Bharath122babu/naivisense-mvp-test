@@ -7,6 +7,8 @@ import '../../../data/services/error_handler_service.dart';
 import '../../../data/services/media_service.dart';
 import '../../../shared/widgets/account_menu.dart';
 import '../../../shared/widgets/app_top_bar.dart';
+import '../../../shared/widgets/state_widgets.dart' as sw;
+import '../../../shared/widgets/app_card.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/add_centre_form.dart';
 
@@ -228,19 +230,27 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
               ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SingleChildScrollView(
+                      padding: EdgeInsets.all(16),
+                      child: sw.CardSkeleton(contentLines: 4),
+                    )
                   : _centres.isEmpty
-                  ? const Center(child: Text('No centres with this status'))
+                  ? sw.AppEmptyState(
+                      title: 'No Centres Found',
+                      description: 'No clinic centres match status "$_status".',
+                      icon: Icons.business_outlined,
+                    )
                   : ListView.builder(
                       itemCount: _centres.length,
                       itemBuilder: (context, index) {
                         final centre = _centres[index];
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 8,
+                            vertical: 6,
                           ),
-                          child: Padding(
+                          child: AppCard(
+                            variant: AppCardVariant.outlined,
                             padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

@@ -3,6 +3,8 @@ import '../../../core/utils/video_type.dart';
 import '../../../data/services/error_handler_service.dart';
 import 'package:naivisense/shared/widgets/account_menu.dart';
 import 'package:naivisense/shared/widgets/app_top_bar.dart';
+import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
+import 'package:naivisense/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -47,26 +49,20 @@ class ClinicalPsychologistHomeScreen extends ConsumerWidget {
             }
           },
           child: children.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, _) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Could not load children'),
-                  TextButton(
-                    onPressed: () => ref.invalidate(cpChildrenProvider),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
+            skipLoadingOnReload: true,
+            loading: () => const SingleChildScrollView(
+              padding: EdgeInsets.all(16),
+              child: sw.ChildGridSkeleton(count: 3),
+            ),
+            error: (e, _) => sw.AppErrorState.fromException(
+              e,
+              onRetry: () => ref.invalidate(cpChildrenProvider),
             ),
             data: (list) {
               if (list.isEmpty) {
-                return const Center(
-                  child: Text(
-                    'No children assigned',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
+                return sw.AppEmptyState.noChildren(
+                  onAction: () => ref.invalidate(cpChildrenProvider),
+                  actionLabel: 'Refresh Roster',
                 );
               }
 
