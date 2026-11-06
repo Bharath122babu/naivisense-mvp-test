@@ -39,7 +39,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => Size.fromHeight(
         kToolbarHeight +
-            (subtitle != null ? 8.0 : 0.0) +
+            (subtitle != null ? 12.0 : 0.0) +
             (bottom?.preferredSize.height ?? 0.0),
       );
 
@@ -48,6 +48,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     final r = Responsive(context);
     final canPop = Navigator.of(context).canPop();
     final effectiveShowBack = showBackButton && canPop;
+    final toolbarHeight = kToolbarHeight + (subtitle != null ? 12.0 : 0.0);
 
     Widget? effectiveLeading = leading;
     if (effectiveLeading == null) {
@@ -116,6 +117,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     }
 
     return AppBar(
+      toolbarHeight: toolbarHeight,
       backgroundColor: backgroundColor ?? AppColors.surface,
       elevation: 0,
       scrolledUnderElevation: 0,
