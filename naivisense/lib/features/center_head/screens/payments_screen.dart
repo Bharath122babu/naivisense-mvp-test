@@ -1,5 +1,6 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/state_widgets.dart' as sw;
@@ -139,17 +140,9 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textPrimary,
-        elevation: 0,
-        title: Text(
-          'Payments',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: r.sp(20, tablet: 22, desktop: 24),
-          ),
-        ),
+      appBar: AppTopBar(
+        title: 'Payments & Invoices',
+        subtitle: 'Track center fees, receipts, and subscriptions',
         actions: r.isMobile
             ? null
             : [

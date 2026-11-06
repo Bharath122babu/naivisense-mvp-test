@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/utils/video_type.dart';
 import '../../../data/services/error_handler_service.dart';
 import 'package:naivisense/shared/widgets/account_menu.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -100,21 +101,10 @@ class ClinicalPsychologistHomeScreen extends ConsumerWidget {
 
         return Scaffold(
           backgroundColor: AppColors.background,
-          appBar: AppBar(
-            title: Text(
-              'Hi, ${user?.name.split(' ').first ?? 'Psychologist'}',
-              style: TextStyle(fontSize: isMobile ? 18 : 20),
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            actions: [
-              const AccountMenu(),
-              IconButton(
-                tooltip: 'Sign out',
-                icon: Icon(Icons.logout, size: isMobile ? 24 : 26),
-                onPressed: () => ref.read(authProvider.notifier).logout(),
-              ),
-            ],
+          appBar: AppTopBar(
+            title: 'Clinical Psychology',
+            subtitle: 'Hi, ${user?.name.split(' ').first ?? 'Psychologist'} · Behavioral tracking',
+            showBackButton: false,
           ),
           body: SafeArea(child: body),
         );

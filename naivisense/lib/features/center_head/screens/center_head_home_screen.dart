@@ -57,35 +57,37 @@ class _CentreNavigationState extends State<_CentreNavigation> {
             ),
         ],
       ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.divider)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _selected,
-          onDestinationSelected: _select,
-          backgroundColor: AppColors.surface,
-          indicatorColor: AppColors.primaryBlue.withValues(alpha: .12),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Home',
+      bottomNavigationBar: MediaQuery.sizeOf(context).width >= 1024
+          ? null
+          : DecoratedBox(
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: AppColors.divider)),
+              ),
+              child: NavigationBar(
+                selectedIndex: _selected,
+                onDestinationSelected: _select,
+                backgroundColor: AppColors.surface,
+                indicatorColor: AppColors.primaryBlue.withValues(alpha: .12),
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: 'Home',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.auto_awesome_outlined),
+                    selectedIcon: Icon(Icons.auto_awesome),
+                    label: 'AI Workspace',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.rate_review_outlined),
+                    selectedIcon: Icon(Icons.rate_review),
+                    label: 'Reviews & Feedback',
+                  ),
+                ],
+              ),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.auto_awesome_outlined),
-              selectedIcon: Icon(Icons.auto_awesome),
-              label: 'AI Workspace',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.rate_review_outlined),
-              selectedIcon: Icon(Icons.rate_review),
-              label: 'Reviews & Feedback',
-            ),
-          ],
-        ),
-      ),
     ),
   );
 }

@@ -6,6 +6,7 @@ import '../../../data/services/api_service.dart';
 import '../../../data/services/error_handler_service.dart';
 import '../../../data/services/media_service.dart';
 import '../../../shared/widgets/account_menu.dart';
+import '../../../shared/widgets/app_top_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/add_centre_form.dart';
 
@@ -156,16 +157,10 @@ class _PlatformAdminState extends ConsumerState<PlatformAdminScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Centres'),
-      actions: [
-        const AccountMenu(),
-        IconButton(
-          tooltip: 'Sign out',
-          icon: const Icon(Icons.logout),
-          onPressed: () => ref.read(authProvider.notifier).logout(),
-        ),
-      ],
+    appBar: const AppTopBar(
+      title: 'Platform Administration',
+      subtitle: 'Registered centres and system access',
+      showBackButton: false,
     ),
     body: Center(
       child: ConstrainedBox(

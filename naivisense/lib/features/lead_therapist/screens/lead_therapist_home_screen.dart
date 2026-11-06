@@ -1,5 +1,6 @@
 import '../../sessions/session_hub.dart';
 import 'package:naivisense/shared/widgets/account_menu.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -97,21 +98,10 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
         return Scaffold(
           backgroundColor: AppColors.background,
           resizeToAvoidBottomInset: true,
-          appBar: AppBar(
-            title: Text(
-              'Hi, ${user?.name.split(' ').first ?? 'Lead Therapist'}',
-              overflow: TextOverflow.ellipsis,
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            actions: [
-              const AccountMenu(),
-              IconButton(
-                tooltip: 'Sign out',
-                icon: Icon(Icons.logout, size: isMobile ? 22 : 24),
-                onPressed: () => ref.read(authProvider.notifier).logout(),
-              ),
-            ],
+          appBar: AppTopBar(
+            title: 'Lead Therapist Dashboard',
+            subtitle: 'Hi, ${user?.name.split(' ').first ?? 'Lead Therapist'} · Care coordination',
+            showBackButton: false,
           ),
           body: body,
         );

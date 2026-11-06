@@ -1,4 +1,5 @@
 import 'package:naivisense/shared/widgets/account_menu.dart';
+import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -30,24 +31,10 @@ class DieticianHomeScreen extends ConsumerWidget {
         return Scaffold(
           backgroundColor: AppColors.background,
 
-          appBar: AppBar(
-            title: Text(
-              'Hi, ${user?.name.split(' ').first ?? 'Dietician'}',
-              style: TextStyle(
-                fontSize: isMobile ? 20 : 24,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            actions: [
-              const AccountMenu(),
-              IconButton(
-                tooltip: 'Sign out',
-                icon: Icon(Icons.logout, size: isMobile ? 22 : 26),
-                onPressed: () => ref.read(authProvider.notifier).logout(),
-              ),
-            ],
+          appBar: AppTopBar(
+            title: 'Dietetics & Nutrition',
+            subtitle: 'Hi, ${user?.name.split(' ').first ?? 'Dietician'} · Clinical diet plans',
+            showBackButton: false,
           ),
 
           body: NaiviRefreshIndicator(

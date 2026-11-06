@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:naivisense/shared/widgets/account_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -165,6 +166,8 @@ class TherapistHomeHeader extends ConsumerWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const AccountMenu(color: Colors.white),
+        r.gapW(4),
         _HeaderIconButton(
           icon: Icons.person_outline,
           tooltip: 'My Profile',
@@ -174,7 +177,7 @@ class TherapistHomeHeader extends ConsumerWidget {
           ),
           r: r,
         ),
-        r.gapW(8),
+        r.gapW(4),
         _HeaderIconButton(
           icon: Icons.logout,
           tooltip: 'Logout',
