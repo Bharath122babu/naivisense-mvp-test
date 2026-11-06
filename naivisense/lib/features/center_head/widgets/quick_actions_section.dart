@@ -26,12 +26,6 @@ class QuickActionsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = Responsive(context);
 
-    final crossAxisCount = r.isDesktop
-        ? 3
-        : r.isTablet
-        ? 2
-        : 1;
-
     final cards = [
       _QuickActionCard(
         icon: Icons.psychology_outlined,
@@ -72,31 +66,24 @@ class QuickActionsSection extends StatelessWidget {
 
         r.gapH(12, tablet: 14, desktop: 16),
 
-        // Mobile (single column): a plain content-sized `Column` instead of
-        // a fixed-`childAspectRatio` `GridView` — a fixed aspect ratio
-        // forces every card into the same height regardless of how many
-        // lines its subtitle actually wraps to, which is what caused a
-        // `RenderFlex overflowed` here. Tablet/desktop keep the grid (2/3
-        // columns need a grid to lay out side by side).
-        if (r.isMobile)
-          Column(
-            children: [
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) r.gapH(10),
-                cards[i],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+            final columns = r.isMobile || largeText
+                ? 1
+                : (constraints.maxWidth / 260).floor().clamp(1, 3);
+            const spacing = 14.0;
+            final width =
+                (constraints.maxWidth - spacing * (columns - 1)) / columns;
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final card in cards) SizedBox(width: width, child: card),
               ],
-            ],
-          )
-        else
-          GridView.count(
-            crossAxisCount: crossAxisCount,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: r.h(10, tablet: 12, desktop: 14),
-            crossAxisSpacing: r.w(10, tablet: 12, desktop: 14),
-            childAspectRatio: r.isTablet ? 2.6 : 2.2,
-            children: cards,
-          ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -158,8 +145,6 @@ class _QuickActionCard extends StatelessWidget {
                   children: [
                     Text(
                       label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: r.sp(14, tablet: 15, desktop: 15.5),
@@ -168,11 +153,9 @@ class _QuickActionCard extends StatelessWidget {
                     r.gapH(2),
                     Text(
                       subtitle,
-                      maxLines: r.isDesktop ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: AppColors.textSecondary,
-                        fontSize: r.sp(11.5, tablet: 12, desktop: 12.5),
+                        fontSize: r.sp(13, tablet: 13, desktop: 13),
                       ),
                     ),
                   ],

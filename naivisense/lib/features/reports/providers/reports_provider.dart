@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/repositories/reports_repository.dart';
 
@@ -23,13 +24,18 @@ class ReportParams {
   int get hashCode => Object.hash(childId, from, to);
 }
 
-final progressReportProvider =
-    FutureProvider.family<ProgressReport, ReportParams>(
-      (ref, params) => ref
-          .read(reportsRepositoryProvider)
-          .getProgress(
-            childId: params.childId,
-            from: params.from,
-            to: params.to,
-          ),
+final progressReportProvider = FutureProvider.autoDispose
+    .family<ProgressReport, ReportParams>(
+      (ref, params) => resourceRead(
+        ref,
+        resource: 'progress',
+        childId: params.childId,
+        load: () => ref
+            .read(reportsRepositoryProvider)
+            .getProgress(
+              childId: params.childId,
+              from: params.from,
+              to: params.to,
+            ),
+      ),
     );

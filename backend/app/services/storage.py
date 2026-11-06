@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 import secrets
+import hashlib
 from pathlib import Path
 from fastapi import UploadFile
 from ..config import get_settings
 from ..errors import AppError
 
-SAFE_VIDEO={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov"}
-SAFE_DOC={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png"}
-
-def __getattr__(name: str):
-    if name == "settings":
-        return get_settings()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+settings=get_settings()
+SAFE_VIDEO={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov","video/x-msvideo":".avi"}
+SAFE_DOC={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png","image/webp":".webp"}
 
 
 def _signature_matches(content_type: str, head: bytes) -> bool:
@@ -26,6 +23,10 @@ def _signature_matches(content_type: str, head: bytes) -> bool:
         return head.startswith(b"\xff\xd8\xff")
     if content_type == "image/png":
         return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if content_type == "image/webp":
+        return len(head)>=16 and head[:4]==b'RIFF' and head[8:12]==b'WEBP' and head[12:16] in {b'VP8 ',b'VP8L',b'VP8X'}
+    if content_type == "video/x-msvideo":
+        return len(head)>=12 and head[:4]==b'RIFF' and head[8:12]==b'AVI '
     return False
 
 
@@ -39,9 +40,8 @@ async def save_upload(file:UploadFile, *, category:str, allowed:dict[str,str], m
 def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], max_bytes:int|None=None)->tuple[str,str]:
     if file.content_type not in allowed:
         raise AppError(415,"UNSUPPORTED_MEDIA_TYPE","File type is not allowed")
-    s=get_settings()
-    limit=max_bytes or s.upload_max_bytes
-    folder=Path(s.upload_dir)/category
+    limit=max_bytes or settings.upload_max_bytes
+    folder=Path(settings.upload_dir)/category
     folder.mkdir(parents=True,exist_ok=True)
     key=f"{secrets.token_hex(16)}{allowed[file.content_type]}"
     path=folder/key
@@ -56,34 +56,45 @@ def save_upload_sync(file:UploadFile, *, category:str, allowed:dict[str,str], ma
         enqueue(cleanup_db,'file_orphan',{'path':str(path.resolve()),'url':f'/api/v1/media/{category}/{key}'},cleanup_key)
         cleanup_db.query(models.Job).filter_by(dedupe_key=cleanup_key).update({'available_at':datetime.now(timezone.utc)+timedelta(hours=1)})
         cleanup_db.commit()
-    size=0
+    size=0;checksum=hashlib.sha256()
     head=b""
     try:
-        with path.open("wb") as out:
-            while True:
-                chunk=file.file.read(1024*1024)
-                if not chunk: break
-                if len(head)<32: head=(head+chunk)[:32]
-                size+=len(chunk)
-                if size>limit:
-                    raise AppError(413,"FILE_TOO_LARGE",f"File exceeds {limit} bytes")
-                out.write(chunk)
-        if size==0 or not _signature_matches(file.content_type or "",head):
-            raise AppError(415,"INVALID_FILE_SIGNATURE","Uploaded file content does not match its declared type")
-        from . import blob_storage
-        if blob_storage.enabled():
-            blob_storage.upload(path, category, file.content_type)
+        from .media_cache import writing
+        with writing(path,min(limit,file.size or limit)) as touch:
+            with path.open("wb") as out:
+                while True:
+                    chunk=file.file.read(1024*1024)
+                    if not chunk: break
+                    if len(head)<32: head=(head+chunk)[:32]
+                    size+=len(chunk)
+                    if size>limit:
+                        raise AppError(413,"FILE_TOO_LARGE",f"File exceeds {limit} bytes")
+                    out.write(chunk)
+                    checksum.update(chunk)
+                touch()
+            if size==0 or not _signature_matches(file.content_type or "",head):
+                raise AppError(415,"INVALID_FILE_SIGNATURE","Uploaded file content does not match its declared type")
+            from .media_scan import scan
+            scan_state=scan(path)
+            from . import blob_storage
+            if blob_storage.enabled():
+                blob_storage.upload(path, category, file.content_type)
+        with SessionLocal() as asset_db:
+            asset_db.add(models.MediaAsset(url=f'/api/v1/media/{category}/{key}',
+                storage_backend=settings.media_storage_backend,content_type=file.content_type,
+                size_bytes=size,sha256=checksum.hexdigest(),state='unlinked',scan_state=scan_state))
+            asset_db.commit()
     except Exception:
         path.unlink(missing_ok=True)
         raise
     return str(path.resolve()), f"/api/v1/media/{category}/{key}"
 
 
-def commit_upload(db,path,payload,status:int=200):
+def commit_upload(db,path,payload):
     from ..operations import commit_result
     try:
         db.flush()
-        return commit_result(db,payload(),status=status)
+        return commit_result(db,payload())
     except Exception:
         db.rollback()
         # The durable orphan job remains if immediate cleanup itself fails.
@@ -107,9 +118,8 @@ def media_path(category:str,key:str)->Path:
     """Validate the cache path without fetching bytes before authorization."""
     if category not in {"videos","documents","photos","evidence"} or not 1<=len(key)<=255 or any(ord(c)<32 or ord(c)==127 for c in key) or key=='.' or "/" in key or '\\' in key or ".." in key:
         raise AppError(404,"NOT_FOUND","Media not found")
-    upload_dir=get_settings().upload_dir
-    p=(Path(upload_dir)/category/key).resolve()
-    root=Path(upload_dir).resolve()
+    p=(Path(settings.upload_dir)/category/key).resolve()
+    root=Path(settings.upload_dir).resolve()
     if root not in p.parents:
         raise AppError(404,"NOT_FOUND","Media not found")
     return p
@@ -119,15 +129,15 @@ def resolve_media(category:str,key:str)->Path:
     p=media_path(category,key)
     from . import blob_storage
     if not p.is_file() and blob_storage.enabled():
-        blob_storage.fetch(category,key,p)
+        from .media_cache import pinned
+        with pinned(category,key) as cached:return cached
     if not p.is_file():
         raise AppError(404,'NOT_FOUND','Media not found')
     return p
 
 
 def delete_media_file(path:Path):
-    upload_dir=get_settings().upload_dir
-    root=Path(upload_dir).resolve()
+    root=Path(settings.upload_dir).resolve()
     path=path.resolve()
     if root not in path.parents or len(path.relative_to(root).parts)!=2:
         raise AppError(400,'INVALID_STORAGE_PATH','File cleanup target is invalid')
@@ -135,4 +145,12 @@ def delete_media_file(path:Path):
     from . import blob_storage
     if blob_storage.enabled():
         blob_storage.delete(category,key)
-    path.unlink(missing_ok=True)
+    from .media_cache import _lock
+    with _lock(root,str(path.resolve())):
+        path.unlink(missing_ok=True)
+    from ..db import SessionLocal
+    from .. import models
+    from datetime import datetime,timezone
+    with SessionLocal() as db:
+        asset=db.query(models.MediaAsset).filter_by(url=f'/api/v1/media/{category}/{key}').first()
+        if asset:asset.state='deleted';asset.deleted_at=datetime.now(timezone.utc);db.commit()

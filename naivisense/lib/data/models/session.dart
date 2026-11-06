@@ -1,3 +1,4 @@
+import 'recurrence_outcome.dart';
 import 'dart:convert';
 
 class SessionNotes {
@@ -118,6 +119,9 @@ class SessionNotes {
 }
 
 class SessionModel {
+  /// Opaque server concurrency token. Never parse/reformat before sending.
+  final String? editVersion;
+  final RecurrenceOutcome? recurrence;
   final String id;
   final String childId;
   final String therapistId;
@@ -139,6 +143,8 @@ class SessionModel {
   final bool notesPublished;
 
   const SessionModel({
+    this.editVersion,
+    this.recurrence,
     required this.id,
     required this.childId,
     required this.therapistId,
@@ -175,6 +181,8 @@ class SessionModel {
         : scheduledAt.add(Duration(minutes: duration));
 
     return SessionModel(
+      editVersion: j['updated_at'] as String?,
+      recurrence: RecurrenceOutcome.fromJson(j['recurrence']),
       id: j['_id']?.toString() ?? '',
       childId: j['child_id']?.toString() ?? '',
       therapistId: j['therapist_id']?.toString() ?? '',

@@ -136,7 +136,10 @@ class _AppToastCardState extends State<_AppToastCard>
     widget.registerCloseNow(_startExit);
 
     final reduceMotion = WidgetsBinding
-            .instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
 
     if (reduceMotion) {
       _transition.value = 1;
@@ -155,7 +158,10 @@ class _AppToastCardState extends State<_AppToastCard>
     _life.stop();
 
     final reduceMotion = WidgetsBinding
-            .instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
 
     _transition
         .animateBack(0, duration: reduceMotion ? Duration.zero : _exitDuration)
@@ -222,12 +228,12 @@ class _ToastBody extends StatelessWidget {
   final VoidCallback onClose;
 
   Color get _accent => switch (type) {
-        AppToastType.error => AppColors.error,
-      };
+    AppToastType.error => AppColors.error,
+  };
 
   IconData get _icon => switch (type) {
-        AppToastType.error => Icons.error_outline_rounded,
-      };
+    AppToastType.error => Icons.error_outline_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -266,7 +272,11 @@ class _ToastBody extends StatelessWidget {
                     color: _accent.withValues(alpha: .12),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(_icon, color: _accent, size: r.icon(18, tablet: 19)),
+                  child: Icon(
+                    _icon,
+                    color: _accent,
+                    size: r.icon(18, tablet: 19),
+                  ),
                 ),
                 r.gapW(10),
                 Expanded(
@@ -285,16 +295,13 @@ class _ToastBody extends StatelessWidget {
                     ),
                   ),
                 ),
-                InkWell(
-                  onTap: onClose,
-                  borderRadius: BorderRadius.circular(20),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: r.icon(16, tablet: 17),
-                      color: AppColors.textSecondary,
-                    ),
+                IconButton(
+                  tooltip: 'Dismiss message',
+                  onPressed: onClose,
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 20,
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ],

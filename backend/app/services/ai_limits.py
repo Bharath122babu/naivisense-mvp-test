@@ -19,11 +19,13 @@ def ai_budget(request:Request,user=Depends(get_current_user)):
     expensive=(request.method=='GET' and path.endswith('/rag/chunks')) or request.method=='POST' and (path.endswith('/ai-draft') or path.endswith('/ai/chat') or path.endswith('/messages') or path.endswith('/rag') or path.endswith('/rag/jobs') or (path.startswith('/api/v1/rag/jobs/') and path.endswith('/retry')) or path.split('/')[-1] in {'plan','insights','therapy-plan','home-plan','diet-summary','reinforcement-activities','insights-v2'})
     if not expensive:return
     s=get_settings();cid=center_id_for(user)
+    if s.production_like and path.startswith('/api/v1/rag') and not s.ai_reference_processing_enabled:
+        raise AppError(503,'AI_REFERENCE_ACCEPTANCE_REQUIRED','External reference processing is awaiting data-processing acceptance')
     with SessionLocal() as db:
         try:
             consume(db,'ai:user:'+user.id,s.ai_user_per_minute)
             consume(db,'ai:centre:'+cid,s.ai_centre_per_minute)
-            consume(db,'ai:day:'+cid,s.ai_centre_per_day,86400)
+            consume(db,'ai:day:'+cid,s.ai_centre_per_day,86400,durable=True)
         except AppError as error:
             if error.status_code!=429:raise
             raise AppError(429,'AI_QUOTA_EXCEEDED','AI usage limit reached. Please wait before trying again.',retryable=True)

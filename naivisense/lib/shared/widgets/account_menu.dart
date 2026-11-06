@@ -5,11 +5,12 @@ import '../../features/auth/providers/auth_provider.dart';
 import '../../data/services/error_handler_service.dart';
 
 class AccountMenu extends StatelessWidget {
-  const AccountMenu({super.key});
+  const AccountMenu({super.key, this.color});
+  final Color? color;
   @override
   Widget build(BuildContext context) => PopupMenuButton<String>(
     tooltip: 'Account settings',
-    icon: const Icon(Icons.manage_accounts_outlined),
+    icon: Icon(Icons.manage_accounts_outlined, color: color),
     itemBuilder: (_) => const [
       PopupMenuItem(value: 'password', child: Text('Change password')),
       PopupMenuItem(value: 'all', child: Text('Sign out of all devices')),

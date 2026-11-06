@@ -168,6 +168,7 @@ class _ParentEnrollmentScreenState
           ),
         ),
         leading: IconButton(
+          tooltip: 'Close',
           icon: const Icon(Icons.close),
           iconSize: r.icon(24),
           onPressed: () => Navigator.pop(context),
@@ -239,6 +240,18 @@ class _ParentEnrollmentScreenState
                                                 .onUserInteraction,
                                             controller: _phoneCtrl,
                                             initialCountryCode: 'IN',
+                                            flagsButtonPadding:
+                                                const EdgeInsets.only(
+                                                  left: 12,
+                                                  right: 8,
+                                                ),
+                                            dropdownIconPosition:
+                                                IconPosition.trailing,
+                                            dropdownTextStyle: const TextStyle(
+                                              fontSize: 16,
+                                              letterSpacing: 0,
+                                              color: AppColors.textPrimary,
+                                            ),
                                             initialValue:
                                                 _completePhone.isNotEmpty
                                                 ? _completePhone

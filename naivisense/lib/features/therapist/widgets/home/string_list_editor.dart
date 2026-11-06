@@ -68,7 +68,11 @@ class StringListEditorState extends State<StringListEditor> {
 
             const SizedBox(width: 8),
 
-            IconButton(onPressed: _addItem, icon: const Icon(Icons.add)),
+            IconButton(
+              tooltip: 'Add item',
+              onPressed: _addItem,
+              icon: const Icon(Icons.add),
+            ),
           ],
         ),
 

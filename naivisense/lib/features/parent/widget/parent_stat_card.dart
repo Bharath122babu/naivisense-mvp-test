@@ -35,7 +35,11 @@ class ParentStatCard extends StatelessWidget {
         borderRadius: r.borderRadius(14, tablet: 18, desktop: 20),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: color, size: r.icon(21, tablet: 24, desktop: 30)),
+      child: Icon(
+        icon,
+        color: color,
+        size: r.icon(21, tablet: 24, desktop: 30),
+      ),
     );
 
     final textSection = Column(
@@ -54,14 +58,8 @@ class ParentStatCard extends StatelessWidget {
 
         r.gapH(6),
 
-        // maxLines/ellipsis: this text sits next to a fixed-size icon in a
-        // Row (tablet/desktop) or under it in a Column (mobile) — either
-        // way it needs a bound so a long title can't push the card wider
-        // than its slot instead of wrapping/eliding.
         Text(
           title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: r.sp(14, tablet: 15, desktop: 16),
             fontWeight: FontWeight.w600,
@@ -74,8 +72,6 @@ class ParentStatCard extends StatelessWidget {
 
           Text(
             subtitle!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: r.sp(12, tablet: 13, desktop: 14),

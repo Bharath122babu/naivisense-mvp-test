@@ -1,1 +1,1 @@
-CURRENT_REVISION='0008_centre_membership'
+CURRENT_REVISION='0013_active_chat_threads'

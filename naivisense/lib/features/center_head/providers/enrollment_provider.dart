@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/user.dart';
 import '../../../data/repositories/children_repository.dart';
@@ -6,26 +7,39 @@ import '../../../data/services/error_handler_service.dart';
 import 'center_head_provider.dart';
 
 // Fetch therapists for dropdown
-final therapistsProvider = FutureProvider<List<UserModel>>((ref) async {
-  final api = ref.read(apiServiceProvider);
-  final res = await api.get('/users/staff', params: {'role': 'therapist'});
-  final list = res.data as List<dynamic>;
-  return list
-      .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
-      .toList();
-});
+final therapistsProvider = FutureProvider.autoDispose<List<UserModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'accounts',
+    load: () async {
+      final api = ref.read(apiServiceProvider);
+      final res = await api.get('/users/staff', params: {'role': 'therapist'});
+      final list = res.data as List<dynamic>;
+      return list
+          .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    },
+  ),
+);
 
 // Fetch parents for dropdown
-final parentsProvider = FutureProvider<List<UserModel>>((ref) async {
-  final api = ref.read(apiServiceProvider);
-  final res = await api.get('/users/staff', params: {'role': 'parent'});
-  final list = res.data as List<dynamic>;
-  return list
-      .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
-      .toList();
-});
+final parentsProvider = FutureProvider.autoDispose<List<UserModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'accounts',
+    load: () async {
+      final api = ref.read(apiServiceProvider);
+      final res = await api.get('/users/staff', params: {'role': 'parent'});
+      final list = res.data as List<dynamic>;
+      return list
+          .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    },
+  ),
+);
 
 class EnrollmentState {
+  final String? recurrenceWarning;
   final bool loading;
   final String? error;
   // Structured payload from AppException.details (e.g. an availability
@@ -34,6 +48,7 @@ class EnrollmentState {
   final Map<String, dynamic>? errorDetails;
   final bool success;
   const EnrollmentState({
+    this.recurrenceWarning,
     this.loading = false,
     this.error,
     this.errorDetails,
@@ -44,7 +59,9 @@ class EnrollmentState {
     String? error,
     Map<String, dynamic>? errorDetails,
     bool? success,
+    String? recurrenceWarning,
   }) => EnrollmentState(
+    recurrenceWarning: recurrenceWarning,
     loading: loading ?? this.loading,
     error: error,
     errorDetails: errorDetails,
@@ -60,8 +77,14 @@ class EnrollmentNotifier extends Notifier<EnrollmentState> {
     if (state.loading) return false;
     state = state.copyWith(loading: true, error: null);
     try {
-      await ref.read(childrenRepositoryProvider).createChild(payload);
-      state = state.copyWith(loading: false, success: true);
+      final saved = await ref
+          .read(childrenRepositoryProvider)
+          .createChild(payload);
+      state = state.copyWith(
+        loading: false,
+        success: true,
+        recurrenceWarning: saved.recurrence?.warning,
+      );
       ref.invalidate(centerChildrenProvider);
       return true;
     } catch (e) {
@@ -84,8 +107,14 @@ class EnrollmentNotifier extends Notifier<EnrollmentState> {
     if (state.loading) return false;
     state = state.copyWith(loading: true, error: null);
     try {
-      await ref.read(childrenRepositoryProvider).updateChild(id, payload);
-      state = state.copyWith(loading: false, success: true);
+      final saved = await ref
+          .read(childrenRepositoryProvider)
+          .updateChild(id, payload);
+      state = state.copyWith(
+        loading: false,
+        success: true,
+        recurrenceWarning: saved.recurrence?.warning,
+      );
       ref.invalidate(centerChildrenProvider);
       return true;
     } catch (e) {

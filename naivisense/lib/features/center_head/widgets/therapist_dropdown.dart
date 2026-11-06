@@ -19,9 +19,10 @@ class TherapistDropdown extends StatelessWidget {
     final r = Responsive(context);
 
     return DropdownButtonFormField<String>(
+      isExpanded: true,
+      itemHeight: null,
       key: ValueKey('${therapists.map((u) => u.id).join(',')}-$value'),
       initialValue: therapists.any((u) => u.id == value) ? value : null,
-      isExpanded: true,
       decoration: InputDecoration(
         isDense: true,
         contentPadding: EdgeInsets.symmetric(

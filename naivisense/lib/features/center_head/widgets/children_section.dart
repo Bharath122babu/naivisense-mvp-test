@@ -1,7 +1,7 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'paged_roster_grid.dart';
 import 'package:naivisense/data/models/child.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -169,23 +169,11 @@ class _ChildrenSectionState extends State<ChildrenSection> {
             // this exact situation. 1 column at mobile behaves the same
             // as the plain `Column` this replaced (no row-neighbor to
             // align height with there either way).
-            return MasonryGridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-
-              crossAxisCount: r.isDesktop
-                  ? 3
-                  : r.isTablet
-                  ? 2
-                  : 1,
-
-              mainAxisSpacing: r.h(14, tablet: 16, desktop: 16),
-              crossAxisSpacing: r.w(14, tablet: 16, desktop: 16),
-
-              itemCount: filtered.length,
-
-              itemBuilder: (context, index) =>
-                  ChildAdminCard(child: filtered[index], compact: r.isMobile),
+            return PagedRosterGrid<ChildModel>(
+              key: ValueKey('$_query/$_severity'),
+              items: filtered,
+              itemBuilder: (context, child) =>
+                  ChildAdminCard(child: child, compact: r.isMobile),
             );
           },
         ),

@@ -45,48 +45,51 @@ class ResponsiveErrorBanner extends StatelessWidget {
     final badge = isNetworkStyle ? _yellow700 : _coral700;
     final text = isNetworkStyle ? _yellow900 : _coral900;
 
-    return Container(
-      margin: margin ?? EdgeInsets.only(bottom: r.h(18)),
-      padding: EdgeInsets.all(r.w(13, tablet: 15, desktop: 16)),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: r.borderRadius(12),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: r.w(18),
-            height: r.w(18),
-            margin: const EdgeInsets.only(top: 1),
-            decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
-            alignment: Alignment.center,
-            child: Text(
-              '!',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: r.sp(12),
-                fontWeight: FontWeight.bold,
-                height: 1,
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: margin ?? EdgeInsets.only(bottom: r.h(18)),
+        padding: EdgeInsets.all(r.w(13, tablet: 15, desktop: 16)),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: r.borderRadius(12),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: r.w(18),
+              height: r.w(18),
+              margin: const EdgeInsets.only(top: 1),
+              decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: Text(
+                '!',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: r.sp(12),
+                  fontWeight: FontWeight.bold,
+                  height: 1,
+                ),
               ),
             ),
-          ),
 
-          r.gapW(10),
+            r.gapW(10),
 
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: text,
-                fontSize: r.sp(13.5),
-                fontWeight: FontWeight.w400,
-                height: 1.45,
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: text,
+                  fontSize: r.sp(13.5),
+                  fontWeight: FontWeight.w400,
+                  height: 1.45,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -12,12 +12,53 @@ import 'storage_service.dart';
 import 'socket_service.dart';
 import 'cloud_demo_service.dart';
 
-final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
+class RevokedSession {
+  final String? userId;
+  const RevokedSession(this.userId);
+}
+
+final revokedSessionProvider = StateProvider<RevokedSession?>((ref) => null);
+final apiServiceProvider = Provider<ApiService>(
+  (ref) => ApiService(
+    onSessionRevoked: (userId) =>
+        ref.read(revokedSessionProvider.notifier).state = RevokedSession(
+          userId,
+        ),
+  ),
+);
 
 class ApiService {
   late final Dio _dio;
+  final Map<String, Future<Response<dynamic>>> _pendingReads = {};
+  int _readGeneration = 0;
+  int _accountGeneration = 0;
 
-  ApiService({Dio? client, Dio? refreshClient}) {
+  /// Separate reads on opposite sides of a mutation or account change.
+  void invalidatePendingReads({bool accountChanged = false}) {
+    _readGeneration++;
+    if (accountChanged) _accountGeneration++;
+    _pendingReads.clear();
+  }
+
+  Future<String?> _readAccount(String path) async {
+    try {
+      return await StorageService.instance.getUserId();
+    } catch (_) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        error: const AppException(
+          'Your saved session could not be accessed. Please restart the app and sign in again.',
+          code: 'SESSION_STORAGE_ERROR',
+        ),
+      );
+    }
+  }
+
+  ApiService({
+    Dio? client,
+    Dio? refreshClient,
+    void Function(String?)? onSessionRevoked,
+  }) {
     _dio =
         client ??
         Dio(
@@ -42,11 +83,53 @@ class ApiService {
                 headers: kIsWeb ? {'X-Naivisense-Client': 'web'} : {},
               ),
             ),
+        onSessionRevoked,
       ),
     );
   }
 
   Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? params,
+  }) async {
+    final accountGeneration = _accountGeneration;
+    final user = await _readAccount(path);
+    final key = jsonEncode([
+      user,
+      _readGeneration,
+      '$T',
+      path,
+      _canonical(params),
+    ]);
+    final pending = _pendingReads.putIfAbsent(
+      key,
+      () => _get<dynamic>(path, params: params),
+    );
+    try {
+      final result = await pending;
+      if (user != await _readAccount(path) ||
+          accountGeneration != _accountGeneration) {
+        throw const AppException(
+          'The signed-in account changed. Open this screen again.',
+          code: 'ACCOUNT_CHANGED',
+        );
+      }
+      return Response<T>(
+        data: result.data as T?,
+        headers: result.headers,
+        statusCode: result.statusCode,
+        statusMessage: result.statusMessage,
+        requestOptions: result.requestOptions,
+        redirects: result.redirects,
+        isRedirect: result.isRedirect,
+        extra: result.extra,
+      );
+    } finally {
+      if (identical(_pendingReads[key], pending)) _pendingReads.remove(key);
+    }
+  }
+
+  Future<Response<T>> _get<T>(
     String path, {
     Map<String, dynamic>? params,
   }) async {
@@ -85,15 +168,25 @@ class ApiService {
     return result;
   }
 
+  Future<Response<T>> _mutate<T>(Future<Response<T>> Function() send) async {
+    invalidatePendingReads();
+    try {
+      return await send();
+    } finally {
+      invalidatePendingReads();
+    }
+  }
+
   Future<Response<T>> post<T>(String path, {dynamic data}) =>
-      _post<T>(path, data);
+      _mutate(() => _post<T>(path, data));
   Future<Response<T>> put<T>(String path, {dynamic data}) =>
-      _dio.put<T>(path, data: data);
+      _mutate(() => _dio.put<T>(path, data: data));
   Future<Response<T>> patch<T>(String path, {dynamic data}) =>
-      _dio.patch<T>(path, data: data);
-  Future<Response<T>> delete<T>(String path) => _dio.delete<T>(path);
+      _mutate(() => _dio.patch<T>(path, data: data));
+  Future<Response<T>> delete<T>(String path) =>
+      _mutate(() => _dio.delete<T>(path));
   Future<Response<T>> postForm<T>(String path, FormData data) =>
-      _post<T>(path, data);
+      _mutate(() => _post<T>(path, data));
 
   static bool _slowRequest(String path) =>
       path.startsWith('/ai/') ||
@@ -120,6 +213,7 @@ class ApiService {
         '/home-plans',
         '/diet-plans',
         '/assessments',
+        '/users/center-heads',
         '/users/parents',
         '/users/therapists',
         '/users/staff',
@@ -250,7 +344,6 @@ const _noAuthPaths = [
   '/auth/join-status',
   '/auth/accept-invite',
   '/auth/login',
-  '/auth/register',
   '/auth/refresh',
   '/auth/forgot-password',
   '/auth/reset-password',
@@ -267,7 +360,8 @@ class _RefreshResult {
 class _AuthInterceptor extends Interceptor {
   final Dio _client;
   final Dio _refreshClient;
-  _AuthInterceptor(this._client, this._refreshClient);
+  final void Function(String?)? _onSessionRevoked;
+  _AuthInterceptor(this._client, this._refreshClient, this._onSessionRevoked);
 
   // Rotating tokens are single-use: concurrent failures share one result,
   // including its error. A later refresh cannot overwrite another's failure.
@@ -289,11 +383,19 @@ class _AuthInterceptor extends Interceptor {
     try {
       await CloudDemoService.instance.ensureReady();
       if (options.path.endsWith('/auth/login') ||
-          options.path.endsWith('/auth/register') ||
-          options.path.endsWith('/auth/logout')) {
+          options.path.endsWith('/auth/logout') ||
+          options.path.endsWith('/auth/logout-all')) {
         await _refreshFuture;
       }
       if (kIsWeb) options.headers['X-Naivisense-Client'] = 'web';
+      if (await StorageService.instance.isLogoutPending() &&
+          !options.path.endsWith('/auth/logout') &&
+          !options.path.endsWith('/auth/logout-all')) {
+        throw const AppException(
+          'Account screens are locked. Retry sign-out to continue.',
+          code: 'SIGN_OUT_PENDING',
+        );
+      }
       if (!_public(options)) {
         if (options.extra[_retried] != true) {
           options.extra[_user] = await StorageService.instance.getUserId();
@@ -368,6 +470,12 @@ class _AuthInterceptor extends Interceptor {
       return;
     }
     try {
+      if (await StorageService.instance.isLogoutPending() &&
+          !options.path.endsWith('/auth/logout') &&
+          !options.path.endsWith('/auth/logout-all')) {
+        handler.next(err);
+        return;
+      }
       final sessionUserId = options.extra[_user];
       if (await StorageService.instance.getUserId() != sessionUserId) {
         handler.next(err);
@@ -450,6 +558,7 @@ class _AuthInterceptor extends Interceptor {
         if (await StorageService.instance.getRefreshToken() == refresh &&
             await StorageService.instance.getUserId() == sessionUserId) {
           await StorageService.instance.clearAll();
+          _onSessionRevoked?.call(sessionUserId);
         }
         return const _RefreshResult(false);
       }
@@ -479,10 +588,13 @@ class _AuthInterceptor extends Interceptor {
       await StorageService.instance.saveTokens(
         access: kIsWeb ? 'cookie-session' : access as String,
         refresh: kIsWeb ? 'cookie-session' : nextRefresh as String,
+        forRevocation: true,
       );
       _generation++;
       final token = await StorageService.instance.getAccessToken();
-      if (token != null) SocketService.instance.refreshCredentials(token);
+      if (token != null && !await StorageService.instance.isLogoutPending()) {
+        SocketService.instance.refreshCredentials(token);
+      }
       return const _RefreshResult(true);
     } catch (error) {
       return _RefreshResult(false, error);

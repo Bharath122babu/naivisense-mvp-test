@@ -70,6 +70,8 @@ class _JoinRequestsState extends ConsumerState<JoinRequestsScreen> {
                 Text('${row['name']}\n${row['phone']}\n${row['email'] ?? ''}'),
                 if (approve && row['requested_role'] == 'clinician')
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: role,
                     decoration: const InputDecoration(
                       labelText: 'Centre-approved role',

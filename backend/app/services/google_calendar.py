@@ -10,11 +10,24 @@ from ..errors import AppError
 from .. import models
 from ..security import encrypt_secret, decrypt_secret
 from ..serializers import iso
+from .provider_boundary import release_read
 
 settings=get_settings()
 AUTH="https://accounts.google.com/o/oauth2/v2/auth"; TOKEN="https://oauth2.googleapis.com/token"; CAL="https://www.googleapis.com/calendar/v3"; USERINFO="https://openidconnect.googleapis.com/v1/userinfo"
 CALENDAR_SCOPE='https://www.googleapis.com/auth/calendar.events'
 ATTEMPT_KEY='google_oauth_attempt'
+
+
+def _upstream_error(response,message):
+    retryable=response.status_code in {408,429} or response.status_code>=500
+    if response.status_code==403:
+        try:
+            reasons={item.get('reason') for item in response.json().get('error',{}).get('errors',[])}
+            retryable=bool(reasons&{'rateLimitExceeded','userRateLimitExceeded','backendError'})
+        except (ValueError,TypeError,AttributeError):pass
+    wait=getattr(response,'headers',{}).get('Retry-After')
+    details={'retry_after':min(3600,max(1,int(wait)))} if isinstance(wait,str) and wait.isdigit() else None
+    return AppError(502,'GOOGLE_UPSTREAM_ERROR',message,details=details,retryable=retryable)
 
 def auth_url(db:Session,center_id:str,platform:str='web')->str:
     if not settings.google_client_id or not settings.google_client_secret: raise AppError(503,"GOOGLE_NOT_CONFIGURED","Google OAuth is not configured")
@@ -28,10 +41,6 @@ def auth_url(db:Session,center_id:str,platform:str='web')->str:
     db.commit()
     params={"client_id":settings.google_client_id,"redirect_uri":settings.google_redirect_uri,"response_type":"code","scope":"openid email https://www.googleapis.com/auth/calendar.events","access_type":"offline","prompt":"consent","state":state}
     return AUTH+"?"+urlencode(params)
-
-def decode_state(state:str)->str:
-    return state_claims(state)['center_id']
-
 
 def state_claims(state):
     try:
@@ -56,6 +65,7 @@ def consume_state(db,state):
 def exchange_code(db:Session, code:str, state:str)->str:
     claims=consume_state(db,state);center_id=claims['center_id'];p=db.get(models.CenterProfile,center_id)
     if not p: raise AppError(404,"NOT_FOUND","Center not found")
+    release_read(db)
     try:
         with httpx.Client(timeout=20) as c:
             r=c.post(TOKEN,data={"code":code,"client_id":settings.google_client_id,"client_secret":settings.google_client_secret,"redirect_uri":settings.google_redirect_uri,"grant_type":"authorization_code"})
@@ -79,7 +89,7 @@ def exchange_code(db:Session, code:str, state:str)->str:
                     if identity.get('email_verified') is True:email=identity.get('email')
         except (httpx.HTTPError,ValueError):
             pass
-    db.expire_all()
+    db.rollback()
     row=db.query(models.SystemSetting).filter_by(center_id=center_id,key=ATTEMPT_KEY).first()
     value=dict(row.value) if row else {}
     if value.get('nonce_hash')!=hashlib.sha256(claims['nonce'].encode()).hexdigest() or value.get('invalidated'):
@@ -111,7 +121,11 @@ def disconnect(db,center_id):
     return {'connected':False,'revocation_confirmed':revoked}
 
 def _access_token(profile:models.CenterProfile)->str:
-    rt=decrypt_secret(profile.google_refresh_token_encrypted)
+    encrypted=profile.google_refresh_token_encrypted
+    center_id=profile.user_id
+    db=object_session(profile)
+    rt=decrypt_secret(encrypted)
+    if db:release_read(db)
     if not rt: raise AppError(409,"GOOGLE_NOT_CONNECTED","Google Calendar is not connected for this center")
     with httpx.Client(timeout=20) as c:
         r=c.post(TOKEN,data={"refresh_token":rt,"client_id":settings.google_client_id,"client_secret":settings.google_client_secret,"grant_type":"refresh_token"})
@@ -119,11 +133,13 @@ def _access_token(profile:models.CenterProfile)->str:
             try:disconnected=r.json().get('error')=='invalid_grant'
             except ValueError:disconnected=False
             if disconnected:
-                profile.google_refresh_token_encrypted=None;profile.google_connected_at=None;profile.google_email=None
-                db=object_session(profile)
-                if db:db.commit()
+                if db:
+                    db.execute(update(models.CenterProfile).where(models.CenterProfile.user_id==center_id,
+                        models.CenterProfile.google_refresh_token_encrypted==encrypted).values(
+                        google_refresh_token_encrypted=None,google_connected_at=None,google_email=None))
+                    db.commit()
                 raise AppError(409,'GOOGLE_DISCONNECTED','Google Calendar was disconnected. Reconnect it from centre settings.')
-        if r.status_code>=400: raise AppError(502,"GOOGLE_UPSTREAM_ERROR","Could not refresh Google access token",retryable=True)
+        if r.status_code>=400: raise _upstream_error(r,"Could not refresh Google access token")
         return r.json()["access_token"]
 
 def create_event(db:Session, center_id:str, *, summary:str, start:datetime, end:datetime, description:str="", attendees:list[str]|None=None, with_meet:bool=False,event_id:str|None=None)->dict:
@@ -132,25 +148,25 @@ def create_event(db:Session, center_id:str, *, summary:str, start:datetime, end:
     tok=_access_token(p); body={"summary":summary,"description":description,"start":{"dateTime":iso(start)},"end":{"dateTime":iso(end)}}
     if event_id: body["id"]=event_id
     if attendees: body["attendees"]=[{"email":e} for e in attendees if e]
-    params={}
+    params={'sendUpdates':'all' if attendees else 'none'}
     if with_meet:
         body["conferenceData"]={"createRequest":{"requestId":event_id or secrets.token_hex(8),"conferenceSolutionKey":{"type":"hangoutsMeet"}}}; params["conferenceDataVersion"]="1"
     with httpx.Client(timeout=20) as c:
         r=c.post(f"{CAL}/calendars/primary/events",params=params,headers={"Authorization":f"Bearer {tok}"},json=body)
         if r.status_code==409 and event_id:
             r=c.get(f"{CAL}/calendars/primary/events/{event_id}",headers={"Authorization":f"Bearer {tok}"})
-        if r.status_code>=400: raise AppError(502,"GOOGLE_UPSTREAM_ERROR","Google Calendar event creation failed",retryable=r.status_code>=500)
+        if r.status_code>=400: raise _upstream_error(r,"Google Calendar event creation failed")
         return r.json()
 
 def update_event(db:Session,center_id:str,event_id:str,body:dict)->dict:
     p=db.get(models.CenterProfile,center_id); tok=_access_token(p) if p else (_ for _ in ()).throw(AppError(404,"NOT_FOUND","Center profile not found"))
     with httpx.Client(timeout=20) as c:
-        r=c.patch(f"{CAL}/calendars/primary/events/{event_id}",headers={"Authorization":f"Bearer {tok}"},json=body)
-        if r.status_code>=400: raise AppError(502,"GOOGLE_UPSTREAM_ERROR","Google Calendar update failed",retryable=True)
+        r=c.patch(f"{CAL}/calendars/primary/events/{event_id}",params={'sendUpdates':'all'},headers={"Authorization":f"Bearer {tok}"},json=body)
+        if r.status_code>=400: raise _upstream_error(r,"Google Calendar update failed")
         return r.json()
 
 def delete_event(db:Session,center_id:str,event_id:str)->None:
     p=db.get(models.CenterProfile,center_id); tok=_access_token(p) if p else (_ for _ in ()).throw(AppError(404,"NOT_FOUND","Center profile not found"))
     with httpx.Client(timeout=20) as c:
-        r=c.delete(f"{CAL}/calendars/primary/events/{event_id}",headers={"Authorization":f"Bearer {tok}"})
-        if r.status_code not in (200,204,404,410): raise AppError(502,"GOOGLE_UPSTREAM_ERROR","Google Calendar deletion failed",retryable=True)
+        r=c.delete(f"{CAL}/calendars/primary/events/{event_id}",params={'sendUpdates':'all'},headers={"Authorization":f"Bearer {tok}"})
+        if r.status_code not in (200,204,404,410): raise _upstream_error(r,"Google Calendar deletion failed")

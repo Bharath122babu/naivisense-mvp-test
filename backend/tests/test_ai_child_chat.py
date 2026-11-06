@@ -1,5 +1,7 @@
 """Role-scoped child facts, name resolution and provider failure contracts."""
 import json
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime,timedelta,timezone
 import pytest
 from app import models
@@ -35,6 +37,19 @@ def test_parent_auto_binds_and_reuses_child_thread(client,family):
     assert second.json()['_id']==first.json()['_id']
 
 
+def test_parallel_thread_opens_reuse_one_active_thread(client,family):
+    def open_thread(_):
+        response=client.post('/api/v1/chatbot/thread',headers=family['P'],json={})
+        assert response.status_code==200,response.text
+        return response.json()['_id']
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        ids=set(pool.map(open_thread,range(4)))
+    assert len(ids)==1
+    with SessionLocal() as db:
+        assert db.query(models.ChatThread).filter_by(child_id=family['child']['_id'],is_active=True).count()==1
+
+
 def seed_care(client,family):
     cid=family['child']['_id']
     home=client.post('/api/v1/home-plans',headers=family['T'],json={**home_payload(cid,'Published home routine'),'notes':'PRIVATE-PLAN-NOTE'})
@@ -48,6 +63,9 @@ def seed_care(client,family):
         db.add(models.Session(center_id=family['center']['id'],child_id=cid,therapist_id=family['therapist']['_id'],
             scheduled_at=now-timedelta(days=1),end_at=now-timedelta(days=1)+timedelta(minutes=45),type='speech',status='completed',
             notes={'notes':'PRIVATE-SESSION','attention_score':3}))
+        db.add(models.Session(center_id=family['center']['id'],child_id=cid,therapist_id=family['therapist']['_id'],
+            scheduled_at=now+timedelta(hours=3),end_at=now+timedelta(hours=4),type='speech',status='scheduled',
+            notes={'notes':'PRIVATE-UPCOMING'}))
         db.add(models.AiDraft(center_id=family['center']['id'],child_id=cid,generated_by=family['therapist']['_id'],
             type='home_plan',status='pending',content='PRIVATE-DRAFT'))
         log=models.HomeTaskLog(center_id=family['center']['id'],child_id=cid,home_plan_id=home.json()['_id'],
@@ -70,10 +88,40 @@ def test_parent_prompt_reads_published_care_but_excludes_private_records(client,
     assert 'PRIVATE-' not in serialized
     assert payload['child_context']['care_records']['scope']=='parent'
     assert payload['child_context']['care_records']['progress'][0]['verification']=='approved'
+    upcoming=payload['child_context']['care_records']['upcoming_sessions']
+    assert len(upcoming)==1 and upcoming[0]['source']=='U1' and upcoming[0]['scheduled_at'].endswith('+05:30')
+    assert any(source['label']=='U1' for source in result.json()['context_sources'])
     assert result.json()['context_sources'] and result.json()['model']
     with SessionLocal() as db:
         audit=db.query(models.AiCall).filter_by(child_id=family['child']['_id']).one()
         assert 'practice' not in json.dumps(audit.redacted_request)
+
+
+@pytest.mark.parametrize('approved,consented',[(False,True),(True,False),(True,True)])
+def test_chat_reference_search_requires_separate_provider_permission(client,family,provider,monkeypatch,approved,consented):
+    from app.routers import ai_rag
+    from app.services import ai_context
+
+    settings=replace(ai_rag.get_settings(),ai_generation_provider='deepseek',
+                     ai_approved_providers='deepseek,gemini' if approved else 'deepseek')
+    monkeypatch.setattr(ai_rag,'get_settings',lambda:settings)
+    monkeypatch.setattr(ai_context,'get_settings',lambda:settings)
+    monkeypatch.setattr(ai_rag,'GeminiClient',GeminiClient)  # Stub generation transport via provider fixture.
+    retrieved=[]
+    def search(db,**kwargs):
+        retrieved.append(kwargs['query'])
+        return []
+    monkeypatch.setattr(ai_rag,'retrieve',search)
+    child_id=family['child']['_id']
+    with SessionLocal() as db:
+        child=db.get(models.Child,child_id)
+        child.consent_record={'allow_external_ai':True,'external_ai_providers':['deepseek']+(['gemini'] if consented else [])}
+        db.commit()
+
+    response=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':child_id,'message':'Child-specific request'})
+    assert response.status_code==200,response.text
+    assert retrieved==(['Child-specific request'] if approved and consented else [])
+    assert provider[-1][1]['message']=='Child-specific request'
 
 
 def test_clinician_prompt_contains_assessments_sessions_without_parent_history(client,family,provider):
@@ -130,6 +178,29 @@ def test_provider_failure_leaves_no_orphan_message_and_can_retry(client,family,m
     with SessionLocal() as db:assert db.query(models.AiCall).filter_by(child_id=family['child']['_id']).count()==0
 
 
+def test_concurrent_note_edit_rejects_stale_ai_answer_and_allows_fresh_request(client,family,monkeypatch):
+    seed_care(client,family)
+    def editing_provider(self,*args,**kwargs):
+        with SessionLocal() as db:
+            session=db.query(models.Session).filter_by(child_id=family['child']['_id'],status='completed').one()
+            session.notes={**session.notes,'notes':'Revised while AI was responding'}
+            db.commit()
+        return 'OUTDATED PROVIDER ANSWER'
+    monkeypatch.setattr(GeminiClient,'generate_text',editing_provider)
+    body={'child_name':family['child']['name'],'message':'Review progress'}
+    response=client.post('/api/v1/ai/chat',headers=family['T'],json=body)
+    assert response.status_code==409,response.text
+    assert response.json()['error']['code']=='AI_CONTEXT_CHANGED'
+    assert response.json()['error']['retryable'] is True
+    assert 'OUTDATED PROVIDER ANSWER' not in response.text
+    with SessionLocal() as db:
+        assert db.query(models.AiCall).filter_by(child_id=family['child']['_id']).count()==0
+    monkeypatch.setattr(GeminiClient,'generate_text',lambda *a,**k:'Fresh answer requiring clinical review.')
+    fresh=client.post('/api/v1/ai/chat',headers=family['T'],json=body)
+    assert fresh.status_code==200,fresh.text
+    assert fresh.json()['content']=='Fresh answer requiring clinical review.'
+
+
 def test_parent_knowledge_requires_explicit_caregiver_audience(client,family):
     class Embedder:
         def embed(self,*args,**kwargs):return [1.0]+[0.0]*767
@@ -168,7 +239,7 @@ def test_parent_context_omits_staff_log_notes_and_expired_plans(client,family):
         assert 'PRIVATE-' not in json.dumps(context)
 
 
-def test_clinical_named_switch_discards_previous_child_history(client,family,provider):
+def test_clinical_chat_uses_explicit_selection_even_when_text_mentions_other_child(client,family,provider):
     with SessionLocal() as db:
         child=db.get(models.Child,family['child']['_id'])
         second=models.Child(center_id=child.center_id,parent_id=child.parent_id,name='Synthetic Second Child',dob=child.dob,gender=child.gender)
@@ -178,21 +249,27 @@ def test_clinical_named_switch_discards_previous_child_history(client,family,pro
     resolved=client.get('/api/v1/ai/children/resolve',headers=family['T'],params={'name':'synthetic second child'})
     assert resolved.status_code==200,resolved.text
     result=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],
-        'message':'Review Synthetic Second Child', 'history':[{'role':'assistant','content':'PRIVATE-PREVIOUS-CHILD'}]})
+        'message':'Do not use Synthetic Second Child records', 'history':[{'role':'assistant','content':'Selected child history'}]})
     assert result.status_code==200,result.text
-    assert result.json()['child_id']==second_id
+    assert result.json()['child_id']==family['child']['_id']
+    assert provider[-1][1]['selected_child_name']==family['child']['name']
+    assert provider[-1][1]['recent_conversation']==[{'role':'assistant','content':'Selected child history'}]
+    switched=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':second_id,'message':'Review progress'})
+    assert switched.status_code==200 and switched.json()['child_id']==second_id
     assert provider[-1][1]['selected_child_name']=='Synthetic Second Child'
     assert provider[-1][1]['recent_conversation']==[]
     assert client.get('/api/v1/ai/children/resolve',headers=family['P'],params={'name':'Synthetic Second Child'}).status_code==403
-    both=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':second_id,
-        'message':f"Compare Synthetic Second Child and {family['child']['name']}"})
-    assert both.status_code==422 and both.json()['error']['code']=='MULTIPLE_CHILDREN'
+    mismatch=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':second_id,
+        'child_name':family['child']['name'],'message':'Review progress'})
+    assert mismatch.status_code==422 and mismatch.json()['error']['code']=='CHILD_MISMATCH'
     with SessionLocal() as db:
         db.query(models.ChildTherapist).filter_by(child_id=second_id).delete();db.commit()
-    safe=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Review Synthetic Second Child'})
-    assert safe.status_code==200
-    assert safe.json()['child_id']==family['child']['_id']
-    assert client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':second_id,'message':'Review'}).status_code==403
+    # Hidden names cannot switch context or reveal assignment through errors.
+    ignored=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Review Synthetic Second Child'})
+    assert ignored.status_code==200 and ignored.json()['child_id']==family['child']['_id']
+    assert provider[-1][1]['selected_child_name']==family['child']['name']
+    denied=client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':second_id,'message':'Review progress'})
+    assert denied.status_code==403
 
 
 def test_speech_transcript_keeps_parent_privacy_and_is_audited_as_text(client,family,provider):

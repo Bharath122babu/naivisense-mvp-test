@@ -181,6 +181,7 @@ void main() {
         '_id': 'session',
         'child_id': 'child',
         'status': 'completed',
+        'updated_at': '2026-11-03T12:34:56.123456+00:00',
       });
       const notes = SessionNotes(
         mood: 'calm',
@@ -217,6 +218,10 @@ void main() {
       await tester.tap(find.text('Update Notes'));
       await tester.pumpAndSettle();
       expect(capture.payload!['what_worked'], '');
+      expect(
+        capture.payload!['expected_edit_version'],
+        '2026-11-03T12:34:56.123456+00:00',
+      );
       expect(capture.payload!['what_didnt_work'], '');
       expect(capture.payload!['homework'], '');
     },

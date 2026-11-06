@@ -31,12 +31,14 @@ class ObservationField extends StatelessWidget {
 
             r.gapW(6),
 
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: r.sp(13),
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: r.sp(13),
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ],

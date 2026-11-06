@@ -1,7 +1,7 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'paged_roster_grid.dart';
 import 'package:naivisense/data/models/child.dart';
 import 'package:naivisense/data/models/user.dart';
 
@@ -126,32 +126,16 @@ class _ParentsSectionState extends State<ParentsSection> {
                   );
                 }
 
-                return MasonryGridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-
-                  crossAxisCount: r.isDesktop
-                      ? 3
-                      : r.isTablet
-                      ? 2
-                      : 1,
-
-                  mainAxisSpacing: r.h(14, tablet: 16, desktop: 16),
-                  crossAxisSpacing: r.w(14, tablet: 16, desktop: 16),
-
-                  itemCount: filtered.length,
-
-                  itemBuilder: (context, index) {
-                    final parent = filtered[index];
-                    final parentChildren = allChildren
+                return PagedRosterGrid<UserModel>(
+                  key: ValueKey(_query),
+                  items: filtered,
+                  itemBuilder: (context, parent) => ParentAdminCard(
+                    parent: parent,
+                    children: allChildren
                         .where((c) => c.parentId == parent.id)
-                        .toList();
-                    return ParentAdminCard(
-                      parent: parent,
-                      children: parentChildren,
-                      compact: r.isMobile,
-                    );
-                  },
+                        .toList(),
+                    compact: r.isMobile,
+                  ),
                 );
               },
             );

@@ -171,7 +171,10 @@ class _TherapistEnrollmentWizardScreenState
               const [],
         );
 
-      final slots = (profile['available_slots'] as List?) ?? const [];
+      final slots =
+          (profile['booking_availability'] as List?) ??
+          (profile['available_slots'] as List?) ??
+          const [];
       if (slots.isNotEmpty) {
         _availableSlots
           ..clear()
@@ -180,6 +183,7 @@ class _TherapistEnrollmentWizardScreenState
               final m = s as Map<String, dynamic>;
               return TherapistSlotDraft(
                 day: (m['day'] as num?)?.toInt() ?? 1,
+                mode: m['mode'] as String? ?? 'offline',
                 fromTime: _parseTime(
                   m['from_time'] as String? ?? '',
                   const TimeOfDay(hour: 9, minute: 0),
@@ -342,6 +346,7 @@ class _TherapistEnrollmentWizardScreenState
           .map(
             (s) => {
               'day': s.day,
+              if (s.mode != 'offline') 'mode': s.mode,
               'from_time': TherapistSlotDraft.formatTime(s.fromTime),
               'to_time': TherapistSlotDraft.formatTime(s.toTime),
             },
@@ -439,6 +444,7 @@ class _TherapistEnrollmentWizardScreenState
         ),
 
         leading: IconButton(
+          tooltip: 'Close',
           icon: const Icon(Icons.close),
           iconSize: r.icon(24),
           onPressed: () => Navigator.pop(context),

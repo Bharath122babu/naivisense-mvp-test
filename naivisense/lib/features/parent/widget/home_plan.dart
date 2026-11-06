@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
 import 'package:naivisense/core/utils/responsive.dart';
-import 'package:naivisense/features/parent/providers/task_log_session_provider.dart';
+import 'package:naivisense/features/parent/providers/parent_provider.dart';
 import 'package:naivisense/features/parent/widget/active_badge.dart';
 import 'package:naivisense/features/parent/widget/bullet_item.dart';
 import 'package:naivisense/features/parent/widget/simple_section.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
 import '../../../data/models/home_plan.dart';
+import '../../../data/repositories/home_plans_repository.dart';
 
 class HomePlanSection extends ConsumerWidget {
   const HomePlanSection({super.key, required this.plan});
@@ -40,6 +41,10 @@ class HomePlanSection extends ConsumerWidget {
     Responsive r,
     HomePlanModel plan,
   ) {
+    ref.watch(parentTodayClockProvider);
+    final logs =
+        ref.watch(parentTaskLogsProvider(plan.childId)).valueOrNull ?? const [];
+    final tasks = tasksForToday(plan, logs);
     return Container(
       width: double.infinity,
       padding: r.allPadding(16, tablet: 18, desktop: 20),
@@ -101,7 +106,7 @@ class HomePlanSection extends ConsumerWidget {
             r.gapH(18),
 
             Text(
-              'Daily Activities',
+              "Today's activities",
               style: TextStyle(
                 fontSize: r.sp(14, tablet: 15, desktop: 16),
                 fontWeight: FontWeight.w700,
@@ -110,25 +115,17 @@ class HomePlanSection extends ConsumerWidget {
 
             r.gapH(10),
 
-            ...plan.tasks.map((task) {
-              final logged = ref.watch(
-                taskLogSessionProvider.select(
-                  (m) => m[plan.id]?.contains(task.taskId) ?? false,
-                ),
-              );
-
-              return TaskCard(
-                task: task,
+            if (tasks.isEmpty) const Text('No tasks scheduled for today'),
+            for (final entry in tasks)
+              TaskCard(
+                task: entry.task,
                 planId: plan.id,
-                logged: logged,
-                onLogged: () => ref
-                    .read(taskLogSessionProvider.notifier)
-                    .markLogged(plan.id, task.taskId),
-                onUnlogged: () => ref
-                    .read(taskLogSessionProvider.notifier)
-                    .unmarkLogged(plan.id, task.taskId),
-              );
-            }),
+                logged: entry.logged,
+                onLogged: () =>
+                    ref.invalidate(parentTaskLogsProvider(plan.childId)),
+                onUnlogged: () =>
+                    ref.invalidate(parentTaskLogsProvider(plan.childId)),
+              ),
           ],
 
           if (plan.generalGuidelines.isNotEmpty) ...[
@@ -149,9 +146,7 @@ class HomePlanSection extends ConsumerWidget {
             SimpleSection(
               title: "Do's",
               icon: Icons.check_circle_outline,
-              children: plan.dos
-                  .map((item) => BulletItem(text: item))
-                  .toList(),
+              children: plan.dos.map((item) => BulletItem(text: item)).toList(),
             ),
           ],
 

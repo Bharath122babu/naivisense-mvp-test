@@ -469,6 +469,8 @@ class _MealCardState extends State<_MealCard> {
                   SizedBox(
                     width: dropdownWidth,
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      itemHeight: null,
                       initialValue: widget.entry.mealTime,
                       decoration: const InputDecoration(
                         labelText: 'Time',
@@ -493,6 +495,8 @@ class _MealCardState extends State<_MealCard> {
                   SizedBox(
                     width: dropdownWidth,
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      itemHeight: null,
                       initialValue: widget.entry.frequency,
                       decoration: const InputDecoration(
                         labelText: 'Frequency',

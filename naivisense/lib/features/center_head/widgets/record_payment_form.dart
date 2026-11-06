@@ -518,9 +518,10 @@ class _Dropdown<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DropdownButtonFormField<T>(
+      isExpanded: true,
+      itemHeight: null,
       key: ValueKey('$value:${items.map((item) => item.value).join(",")}'),
       initialValue: items.any((item) => item.value == value) ? value : null,
-      isExpanded: true,
       decoration: InputDecoration(
         filled: true,
         fillColor: AppColors.surface,
@@ -593,6 +594,7 @@ Future<void> showRecordPaymentDialog(BuildContext context) {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Close',
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.of(dialogContext).pop(),
                     ),

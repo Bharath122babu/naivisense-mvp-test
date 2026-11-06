@@ -3,7 +3,8 @@ from pathlib import Path
 import math,json,re
 from datetime import date, datetime, time, timezone, timedelta
 from fastapi import APIRouter, Body, Depends, Query, UploadFile, File, Form,Request
-from fastapi.responses import FileResponse
+from typing import Literal
+from ..services.media_cache import CachedMediaResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, and_, or_
 from ..pagination import Page
@@ -20,7 +21,7 @@ from ..contracts import PaymentCreate
 from ..operations import OperationRoute, commit_result
 from ..services.jobs import enqueue
 from ..services.storage import commit_upload
-from ..services.storage import save_upload_sync, resolve_media, media_path, SAFE_VIDEO
+from ..services.storage import save_upload_sync, media_path, SAFE_VIDEO
 
 alerts_router=APIRouter(prefix="/alerts",tags=["alerts"],route_class=OperationRoute)
 concerns_router=APIRouter(prefix="/concerns",tags=["concerns"],route_class=OperationRoute)
@@ -44,8 +45,36 @@ def _item(db,cls,user,i):
     if getattr(x,"child_id",None): get_child(db,user,x.child_id)
     return x
 
+
+def _revision_history(db, user, cls, record_id, page):
+    from ..security import decrypt_secret
+    row = _item(db, cls, user, record_id)
+    records = page.rows(db.query(models.ClinicalRevision).filter_by(
+        center_id=center_id_for(user), resource=cls.__tablename__, resource_id=row.id
+    ).order_by(models.ClinicalRevision.created_at.desc()))
+    return [{**model_dict(item, omit=('snapshot_encrypted',)),
+             'content': json.loads(decrypt_secret(item.snapshot_encrypted))} for item in records]
+
+
+@goals_router.get('/{i}/history')
+def goal_history(i: str, user=Depends(require_roles('center_head','therapist','lead_therapist')),
+                 db: Session=Depends(get_db, scope='function'), page: Page=Depends()):
+    return _revision_history(db,user,models.Goal,i,page)
+
+
+@reviews_router.get('/{i}/history')
+def review_history(i: str, user=Depends(require_roles('center_head','therapist','lead_therapist')),
+                   db: Session=Depends(get_db, scope='function'), page: Page=Depends()):
+    return _revision_history(db,user,models.Review,i,page)
+
 def _child_param(data,query=None):
     return (data or {}).get("child_id") or (data or {}).get("childId") or query
+
+
+def _query_alias(current, legacy, name):
+    if current is not None and legacy is not None and current != legacy:
+        raise AppError(422, 'CONFLICTING_FILTERS', f'Supply one consistent {name} filter')
+    return current if current is not None else legacy
 
 
 def _notify_team(db,child,user,kind):
@@ -76,7 +105,7 @@ def alert_create(data:AlertWrite=Body(...),user=Depends(require_roles("parent","
 def alert_list(childId:str|None=None,status:str|None=None,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.Alert).filter(models.Alert.center_id==center_id_for(user),child_scope(db,user,models.Alert.child_id));
     if childId: get_child(db,user,childId); q=q.filter(models.Alert.child_id==childId)
-    if user.role=="parent": q=q.join(models.Child,models.Child.id==models.Alert.child_id).filter(models.Child.parent_id==user.id)
+    if user.role=="parent": q=q.filter(models.Alert.raised_by==user.id)
     if status:q=q.filter(models.Alert.status==status)
     return [model_dict(x) for x in page.rows(q.order_by(models.Alert.created_at.desc()))]
 @alerts_router.patch("/{i}")
@@ -98,7 +127,7 @@ def concern_create(data:ConcernWrite=Body(...),user=Depends(require_roles("paren
 def concern_list(childId:str|None=None,status:str|None=None,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.Concern).filter(models.Concern.center_id==center_id_for(user),child_scope(db,user,models.Concern.child_id));
     if childId:get_child(db,user,childId); q=q.filter(models.Concern.child_id==childId)
-    if user.role=="parent": q=q.join(models.Child,models.Child.id==models.Concern.child_id).filter(models.Child.parent_id==user.id)
+    if user.role=="parent": q=q.filter(models.Concern.created_by==user.id)
     if status:q=q.filter(models.Concern.status==status)
     return [concern_dict(x) for x in page.rows(q.order_by(models.Concern.created_at.desc()))]
 @concerns_router.patch("/{i}")
@@ -117,16 +146,21 @@ def goal_create(data:GoalWrite=Body(...),user=Depends(require_roles("therapist",
     c=get_child(db,user,_child_param(data),True); g=models.Goal(center_id=c.center_id,child_id=c.id,created_by=user.id,title=req_str(data,"title",1,200),description=opt_str(data,"description",5000),priority=int(bounded_num(data.get("priority",0),"priority",0,10,True)),status=str(data.get("status","proposed")),target_date=parse_dt(data["target_date"],"target_date") if data.get("target_date") else None); db.add(g); db.flush(); return commit_result(db,goal_dict(g))
 @goals_router.get("")
 def goal_list(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    get_child(db,user,childId); return [goal_dict(x) for x in page.rows(db.query(models.Goal).filter_by(child_id=childId).order_by(models.Goal.priority.desc(),models.Goal.created_at.desc()))]
+    get_child(db,user,childId)
+    query=db.query(models.Goal).filter_by(child_id=childId)
+    if user.role=='parent':query=query.filter(models.Goal.status.in_({'accepted','active','completed'}))
+    return [goal_dict(x) for x in page.rows(query.order_by(models.Goal.priority.desc(),models.Goal.created_at.desc(),models.Goal.id))]
 @goals_router.patch("/{i}")
 def goal_update(i:str,data:GoalWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     g=_item(db,models.Goal,user,i); get_child(db,user,g.child_id,True)
+    from ..services.clinical_history import require_version
+    db.refresh(g); require_version(g,data.get("expected_version"))
     if "title" in data: g.title=req_str(data,"title",1,200)
     if "description" in data: g.description=opt_str(data,"description",5000)
     if "priority" in data: g.priority=int(bounded_num(data["priority"],"priority",0,10,True))
     if "status" in data:
-        if data["status"] not in {"proposed","accepted","active","completed","archived"}: raise AppError(422,"VALIDATION_ERROR","Invalid goal status")
+        if data["status"] not in {"proposed","accepted","active","paused","completed","archived"}: raise AppError(422,"VALIDATION_ERROR","Invalid goal status")
         g.status=data["status"]
     if "target_date" in data: g.target_date=parse_dt(data["target_date"],"target_date") if data["target_date"] else None
     if g.status in {"accepted","active"} and not g.accepted_at:g.accepted_by=user.id;g.accepted_at=datetime.now(timezone.utc)
@@ -163,7 +197,9 @@ def review_list(childId:str=Query(...),user=Depends(get_current_user),db:Session
 @reviews_router.patch("/{i}")
 def review_update(i:str,data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    r=_item(db,models.Review,user,i); c=get_child(db,user,r.child_id,True);was_published=r.status=='published'
+    r=_item(db,models.Review,user,i); c=get_child(db,user,r.child_id,True)
+    from ..services.clinical_history import require_version
+    db.refresh(r); require_version(r,data.get('expected_version'));was_published=r.status=='published'
     if "review_type" in data: r.review_type=req_str(data,"review_type",1,20)
     if "text_observations" in data: r.text_observations=req_str(data,"text_observations",1,10000)
     if "admin_notes" in data: r.admin_notes=opt_str(data,"admin_notes",10000)
@@ -191,11 +227,15 @@ def notif_create(data:NotificationWrite=Body(...),user=Depends(require_roles("ce
     data=data.model_dump(mode='json',exclude_unset=True)
     uid=req_str(data,"user_id",24,24); ensure_same_center_user(db,user,uid); n=models.Notification(center_id=user.id,user_id=uid,type=str(data.get("type","general")),title=req_str(data,"title",1,200),body=req_str(data,"body",1,5000),data=data.get("data") or {});db.add(n);db.flush();return commit_result(db,model_dict(n))
 @notifications_router.get("")
-def notif_list(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):return [model_dict(x) for x in page.rows(db.query(models.Notification).filter_by(user_id=user.id).order_by(models.Notification.created_at.desc()))]
+def notif_list(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+    from ..services.delivery_access import permitted
+    return [model_dict(x) for x in page.rows(db.query(models.Notification).filter_by(user_id=user.id).order_by(models.Notification.created_at.desc(),models.Notification.id)) if permitted(db,user,x.data)]
 @notifications_router.patch("/{i}/read")
 def notif_read(i:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
     n=db.get(models.Notification,i)
     if not n or n.user_id!=user.id:raise AppError(404,"NOT_FOUND","Notification not found")
+    from ..services.delivery_access import permitted
+    if not permitted(db,user,n.data):raise AppError(404,'NOT_FOUND','Notification not found')
     n.read=True;db.commit();return model_dict(n)
 
 # Diet requests
@@ -229,16 +269,29 @@ def dr_update(i:str,data:DietRequestWrite=Body(...),user=Depends(require_roles("
 
 # Payments
 @payments_router.get("/summary")
-def payment_summary(user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
-    q=db.query(models.Payment).filter_by(center_id=user.id); total=q.filter_by(status='paid').with_entities(func.coalesce(func.sum(models.Payment.amount_paise),0)).scalar(); pending=q.filter_by(status='pending').with_entities(func.coalesce(func.sum(models.Payment.amount_paise),0)).scalar(); return {"total_paid_paise":total,"total_pending_paise":pending,"total_refunded_paise":q.filter_by(status="refunded").with_entities(func.coalesce(func.sum(models.Payment.amount_paise),0)).scalar(),"count":q.count()}
+def payment_summary(currency:str=Query('INR',pattern=r'^[A-Za-z]{3}$'),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
+    # Never add unlike currencies. Legacy totals describe the selected currency;
+    # the explicit groups retain visibility of other ledger currencies.
+    rows=db.query(models.Payment.currency,models.Payment.status,func.sum(models.Payment.amount_paise),func.count()).filter_by(center_id=user.id).group_by(models.Payment.currency,models.Payment.status).all()
+    def empty(code):
+        return {'currency':code,'total_paid_paise':0,'total_pending_paise':0,'total_refunded_paise':0,'count':0,'pending_payments':0}
+    groups={}
+    for code,status,amount,count in rows:
+        group=groups.setdefault(code,empty(code));group['count']+=count
+        if status in {'paid','pending','refunded'}:group['total_'+status+'_paise']+=int(amount or 0)
+        if status=='pending':group['pending_payments']+=count
+    selected=groups.get(currency.upper(),empty(currency.upper())).copy()
+    selected.update(total_payments=selected['count'],total_collected_paise=selected['total_paid_paise'],totals_by_currency={key:groups[key] for key in sorted(groups)})
+    return selected
 @payments_router.get("")
-def payment_list(parentId:str|None=None,childId:str|None=None,status:str|None=None,user=Depends(require_roles("center_head","parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    q=db.query(models.Payment).filter_by(center_id=center_id_for(user))
+def payment_list(parentId:str|None=None,childId:str|None=None,status:Literal['pending','paid','failed','refunded']|None=None,parent_id:str|None=None,child_id:str|None=None,user=Depends(require_roles("center_head","parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+    parentId=_query_alias(parentId,parent_id,'parent');childId=_query_alias(childId,child_id,'child')
+    q=db.query(models.Payment).filter_by(center_id=center_id_for(user));
     if user.role=="parent":
+        if parentId and parentId!=user.id:raise AppError(403,'FORBIDDEN','Payment filter must reference your own family')
         q=q.filter_by(parent_id=user.id)
     elif parentId:
-        ensure_same_center_user(db,user,parentId,{"parent"})
-        q=q.filter_by(parent_id=parentId)
+        ensure_same_center_user(db,user,parentId,{"parent"});q=q.filter_by(parent_id=parentId)
     if childId:get_child(db,user,childId);q=q.filter_by(child_id=childId)
     if status:q=q.filter_by(status=status)
     return [model_dict(x) for x in page.rows(q.order_by(models.Payment.created_at.desc()))]
@@ -271,6 +324,7 @@ def payment_create(data:PaymentCreate=Body(...),user=Depends(require_roles("cent
 @payments_router.patch("/{i}/status")
 def payment_status(i:str,data:dict=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     p=_item(db,models.Payment,user,i); st=data.get("status")
+    p=db.query(models.Payment).filter_by(id=p.id,center_id=user.id).populate_existing().with_for_update().one()
     if st not in {"pending","paid","failed","refunded"}:raise AppError(422,"VALIDATION_ERROR","Invalid payment status")
     # Manual reconciliation is an authorized center-head action, not proof of a provider transaction.
     previous=p.status
@@ -295,24 +349,46 @@ def verify(log_id:str,data:dict=Body(...),user=Depends(require_roles("center_hea
     v=db.query(models.Verification).filter_by(center_id=center_id_for(user),log_id=log_id).first()
     if not v:raise AppError(404,"NOT_FOUND","Verification item not found")
     get_child(db,user,v.child_id,True)
+    # Match parent undo/evidence lock order: child -> log -> verification.
+    # Reload after acquiring locks so a concurrent undo cannot be reviewed as
+    # though its deleted row still existed in the identity map.
+    log_model={'home':models.HomeTaskLog,'diet':models.MealLog,'attendance':models.Attendance}.get(v.log_type)
+    if log_model is None:raise AppError(409,'INVALID_VERIFICATION','Unsupported verification item')
+    log=db.query(log_model).filter_by(id=v.log_id,center_id=v.center_id,child_id=v.child_id).populate_existing().with_for_update().first()
+    if not log:raise AppError(404,'NOT_FOUND','The record awaiting review no longer exists')
+    v=db.query(models.Verification).filter_by(id=v.id).populate_existing().with_for_update().first()
+    if not v:raise AppError(404,'NOT_FOUND','Verification item no longer exists')
     st=data.get("status")
     if st not in {"approved","rejected"}:raise AppError(422,"VALIDATION_ERROR","status must be approved or rejected")
+    remarks=opt_str(data,'remarks',5000)
+    if v.status==st and v.remarks==remarks:return model_dict(v)
+    if v.status!='pending':
+        reason=req_str(data,'correction_reason',5,1000)
+        db.info['clinical_correction_reason']=reason
     v.status=st;v.remarks=opt_str(data,"remarks",5000);v.verified_by=user.id;v.verified_at=datetime.now(timezone.utc)
-    log_model=models.HomeTaskLog if v.log_type=="home" else models.MealLog if v.log_type=="diet" else None
-    if log_model:
-        log=db.get(log_model,v.log_id)
-        if log: log.status=st
+    if v.log_type in {'home','diet'}:log.status=st
+    db.add(models.AuditEvent(actor_id=user.id,center_id=v.center_id,action='verification.reviewed',target_id=v.id,details={'log_id':v.log_id,'log_type':v.log_type,'status':st}))
     db.commit();return model_dict(v)
+
+
+@verification_router.get('/{log_id}/history')
+def verification_history(log_id:str,user=Depends(require_roles('center_head','therapist','lead_therapist')),
+        db:Session=Depends(get_db,scope='function'),page:Page=Depends()):
+    row=db.query(models.Verification).filter_by(center_id=center_id_for(user),log_id=log_id).first()
+    if not row:raise AppError(404,'NOT_FOUND','Verification item not found')
+    return _revision_history(db,user,models.Verification,row.id,page)
 
 # Attendance
 def _distance_m(lat1,lon1,lat2,lon2):
-    R=6371000; p1=math.radians(lat1);p2=math.radians(lat2);dp=math.radians(lat2-lat1);dl=math.radians(lon2-lon1);a=math.sin(dp/2)**2+math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2;return 2*R*math.asin(math.sqrt(a))
+    R=6371000; p1=math.radians(lat1);p2=math.radians(lat2);dp=math.radians(lat2-lat1);dl=math.radians(lon2-lon1);a=math.sin(dp/2)**2+math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2;return 2*R*math.asin(math.sqrt(min(1,max(0,a))))
 @attendance_router.post("/parent-checkin")
 def parent_checkin(data:AttendanceWrite=Body(...),user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     sid=req_str(data,"session_id",24,24);s=db.get(models.Session,sid)
     if not s:raise AppError(404,"NOT_FOUND","Session not found")
-    c=get_child(db,user,s.child_id);now=datetime.now(timezone.utc); start=s.scheduled_at if s.scheduled_at.tzinfo else s.scheduled_at.replace(tzinfo=timezone.utc);end=s.end_at if s.end_at.tzinfo else s.end_at.replace(tzinfo=timezone.utc)
+    c=get_child(db,user,s.child_id,True)
+    s=db.query(models.Session).filter_by(id=sid).populate_existing().with_for_update().one()
+    now=datetime.now(timezone.utc); start=s.scheduled_at if s.scheduled_at.tzinfo else s.scheduled_at.replace(tzinfo=timezone.utc);end=s.end_at if s.end_at.tzinfo else s.end_at.replace(tzinfo=timezone.utc)
     if s.status=='cancelled' or now<start-timedelta(minutes=30) or now>end+timedelta(hours=2):raise AppError(409,"CHECKIN_WINDOW_CLOSED","Attendance can only be marked around the scheduled session")
     if db.query(models.Attendance).filter_by(session_id=s.id).first():raise AppError(409,"CONFLICT","Attendance already marked")
     loc=ensure_dict(data.get("location"),"location")
@@ -330,20 +406,61 @@ def parent_checkin(data:AttendanceWrite=Body(...),user=Depends(require_roles("pa
 @attendance_router.patch("/update-status")
 def attendance_update(data:AttendanceWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    aid=data.get("attendance_id") or data.get("id");a=_item(db,models.Attendance,user,aid);st=data.get("status")
+    bulk=data.get('attendance_ids')
+    if bulk is not None and (data.get('attendance_id') or data.get('id')):
+        raise AppError(422,'CONFLICTING_RECORDS','Use attendance_ids or one attendance_id, not both')
+    single=_query_alias(data.get('attendance_id'),data.get('id'),'attendance')
+    ids=sorted(set(bulk if bulk is not None else [single])) if bulk is not None or single else []
+    if not ids:raise AppError(422,'VALIDATION_ERROR','Supply an attendance record')
+    st=data.get('status','present' if bulk is not None else None)
     if st not in {"present","absent","late"}:raise AppError(422,"VALIDATION_ERROR","Invalid attendance status")
-    a.status=st;a.notes=data.get("notes",a.notes);db.commit();return model_dict(a)
-@attendance_router.post("/google-meet")
-def meet_attendance(data:AttendanceWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
+    # Validate the complete batch before changing anything. A foreign ID must
+    # not leave the authorized half of a legacy bulk request partly changed.
+    child_ids=set();session_ids=set()
+    for ident in ids:
+        item=_item(db,models.Attendance,user,ident)
+        child_ids.add(item.child_id)
+        if item.session_id:session_ids.add(item.session_id)
+        elif user.role=='therapist':raise AppError(403,'FORBIDDEN','Only centre supervisors can correct unlinked attendance')
+        if data.get('session_id') and item.session_id!=data['session_id']:
+            raise AppError(422,'SESSION_MISMATCH','Attendance does not belong to the supplied session')
+    for cid in sorted(child_ids):get_child(db,user,cid,True)
+    for session in db.query(models.Session).filter(models.Session.id.in_(session_ids)).order_by(models.Session.id).populate_existing().with_for_update():
+        if user.role=='therapist' and session.therapist_id!=user.id:
+            raise AppError(403,'FORBIDDEN','Only the session clinician or centre supervisors can correct attendance')
+    rows=db.query(models.Attendance).filter(models.Attendance.id.in_(ids),models.Attendance.center_id==center_id_for(user)).order_by(models.Attendance.id).populate_existing().with_for_update().all()
+    if len(rows)!=len(ids):raise AppError(409,'ATTENDANCE_CHANGED','An attendance record changed; refresh before retrying')
+    changed=0
+    for item in rows:
+        before=item.status;changed+=before!=st
+        item.status=st;item.notes=data.get('notes',item.notes);item.marked_by=user.id;item.source='staff'
+        db.add(models.AuditEvent(actor_id=user.id,center_id=item.center_id,action='attendance.corrected',target_id=item.id,details={'before':before,'after':st,'source':'staff'}))
+    db.commit()
+    if bulk is not None:return {'message':f'Updated {changed} attendance records','matchedCount':len(rows),'modifiedCount':changed,'records':[model_dict(item) for item in rows]}
+    return model_dict(rows[0])
+
+@attendance_router.post('/manual')
+@attendance_router.post("/google-meet",deprecated=True)
+def meet_attendance(request:Request,data:AttendanceWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     sid=req_str(data,"session_id",24,24);s=_item(db,models.Session,user,sid);c=get_child(db,user,s.child_id,True);a=db.query(models.Attendance).filter_by(session_id=s.id).first()
+    s=db.query(models.Session).filter_by(id=sid).populate_existing().with_for_update().one()
+    if user.role=='therapist' and s.therapist_id!=user.id:
+        raise AppError(403,'FORBIDDEN','Only the session clinician or centre supervisors can record attendance')
+    if request.url.path.endswith('/google-meet') and s.mode!='online':
+        raise AppError(422,'ONLINE_SESSION_REQUIRED','Use manual attendance for an offline session')
     from ..services.center_time import aware
     now=datetime.now(timezone.utc)
     if s.status=='cancelled' or now<aware(s.scheduled_at)-timedelta(minutes=30) or now>aware(s.end_at)+timedelta(hours=2):raise AppError(409,'CHECKIN_WINDOW_CLOSED','Attendance can only be marked around the scheduled session')
-    if a:return model_dict(a)
+    if a:return {**model_dict(a),'provider_verified':False}
     status=str(data.get("status","present"))
     if status not in {"present","absent","late"}: raise AppError(422,"VALIDATION_ERROR","Invalid attendance status")
-    a=models.Attendance(center_id=c.center_id,child_id=c.id,session_id=s.id,date=datetime.now(timezone.utc),status=status,marked_by=user.id,source="google_meet",notes=opt_str(data,"notes",5000));db.add(a);db.commit();return model_dict(a)
+    # A permitted staff assertion is useful, but it is not provider evidence.
+    # Keep the old online path as a deprecated alias without inventing Google
+    # verification. New callers use the explicitly named manual interface.
+    a=models.Attendance(center_id=c.center_id,child_id=c.id,session_id=s.id,date=now,status=status,marked_by=user.id,source='staff',notes=opt_str(data,"notes",5000));db.add(a);db.flush()
+    db.add(models.AuditEvent(actor_id=user.id,center_id=c.center_id,action='attendance.recorded',target_id=a.id,details={'status':status,'source':'staff','provider_verified':False}))
+    db.commit();return {**model_dict(a),'provider_verified':False}
 @attendance_router.get("")
 def attendance_list(childId:str|None=None,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.Attendance).filter_by(center_id=center_id_for(user)).filter(child_scope(db,user,models.Attendance.child_id));
@@ -375,11 +492,11 @@ def _progress(db,user,child_id,from_date=None,to_date=None):
         meals=meals.filter(models.MealLog.log_date<=to_date)
     sessions=sessions.order_by(models.Session.scheduled_at).yield_per(200);byweek={}
     for s in sessions:
-        iso=aware(s.scheduled_at).astimezone(zone).isocalendar();k=(iso.year,iso.week); x=byweek.setdefault(k,{"week":iso.week,"total":0,"completed":0,"att":[],"comm":[],"motor":[],"behavior":[]});x["total"]+=1;x["completed"]+=s.status=="completed";n=session_notes(s,user) or {}
+        iso=aware(s.scheduled_at).astimezone(zone).isocalendar();k=(iso.year,iso.week); x=byweek.setdefault(k,{"year":iso.year,"week":iso.week,"total":0,"completed":0,"att":[],"comm":[],"motor":[],"behavior":[]});x["total"]+=1;x["completed"]+=s.status=="completed";n=session_notes(s,user) or {}
         for key,dest in [("attention_score","att"),("communication_score","comm"),("motor_score","motor"),("behavior_score","behavior")]:
             if isinstance(n.get(key),(int,float)):x[dest].append(n[key])
     weeks=[]
-    for x in byweek.values():weeks.append({"week":x["week"],"total":x["total"],"completed":x["completed"],"avg_attention":sum(x["att"])/len(x["att"]) if x["att"] else None,"avg_communication":sum(x["comm"])/len(x["comm"]) if x["comm"] else None,"avg_motor":sum(x["motor"])/len(x["motor"]) if x["motor"] else None,"avg_behavior":sum(x["behavior"])/len(x["behavior"]) if x["behavior"] else None})
+    for x in byweek.values():weeks.append({"year":x['year'],"week":x["week"],"week_label":f"{x['year']}-W{x['week']:02}","total":x["total"],"completed":x["completed"],"avg_attention":sum(x["att"])/len(x["att"]) if x["att"] else None,"avg_communication":sum(x["comm"])/len(x["comm"]) if x["comm"] else None,"avg_motor":sum(x["motor"])/len(x["motor"]) if x["motor"] else None,"avg_behavior":sum(x["behavior"])/len(x["behavior"]) if x["behavior"] else None})
     logs=home.count()+meals.count()
     def approved_count(query,log_model,kind):
         reviews=db.query(models.Verification.id).filter(
@@ -392,12 +509,37 @@ def _progress(db,user,child_id,from_date=None,to_date=None):
         return query.filter(or_(reviews.filter(models.Verification.status=='approved').exists(),
             and_(log_model.status=='approved',~reviews.exists()))).count()
     approved=approved_count(home,models.HomeTaskLog,'home')+approved_count(meals,models.MealLog,'diet')
-    return {"child_id":c.id,"sessions_by_week":weeks,"compliance":{"total_logged":logs,"approved":approved,"percentage":round(100*approved/max(1,logs),1)}}
+    return {"child_id":c.id,"period":{'from':from_date.isoformat() if from_date else None,'to':to_date.isoformat() if to_date else None},"sessions_by_week":weeks,"compliance":{"total_logged":logs,"approved":approved,"percentage":round(100*approved/max(1,logs),1)},'compliance_measure':'approved_share_of_recorded_logs'}
+
+
+def _report_day(value, db, child):
+    if value is None:return None
+    try:return date.fromisoformat(value)
+    except (TypeError,ValueError):
+        # Preserve ISO-instant query compatibility while retaining explicit
+        # centre-local calendar-day report boundaries.
+        from ..services.center_time import center_zone
+        return parse_dt(value,'report_date').astimezone(center_zone(db,child.center_id)).date()
+
+
+def _assessment_comparison(db, child_id, user=None):
+    from ..serializers import assessment_dict,assessment_view
+    rows=db.query(models.Assessment).filter_by(child_id=child_id,is_complete=True).order_by(models.Assessment.date.desc(),models.Assessment.id.desc()).limit(2).all()
+    return {'latest':assessment_dict(rows[0],user) if rows else None,'previous':assessment_dict(rows[1],user) if len(rows)>1 else assessment_view(rows[0].previous if rows else None,user)}
+
+
 @reports_router.get("/progress")
-def report_progress(childId:str=Query(...),from_date:date|None=Query(None,alias='from'),to_date:date|None=Query(None,alias='to'),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):return _progress(db,user,childId,from_date,to_date)
+def report_progress(childId:str|None=None,child_id:str|None=None,from_date:str|None=Query(None,alias='from'),to_date:str|None=Query(None,alias='to'),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
+    ident=_query_alias(childId,child_id,'child')
+    if not ident:raise AppError(422,'VALIDATION_ERROR','childId is required')
+    child=get_child(db,user,ident)
+    return _progress(db,user,ident,_report_day(from_date,db,child),_report_day(to_date,db,child))
 
 @parent_router.get("/child/{cid}/progress")
-def parent_progress(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):return _progress(db,user,cid)
+def parent_progress(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
+    result=_progress(db,user,cid)
+    result.update(_assessment_comparison(db,cid,user))
+    return result
 @parent_router.get("/child/{cid}/sessions/upcoming")
 def parent_upcoming(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     get_child(db,user,cid);return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter(models.Session.child_id==cid,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at))]
@@ -405,19 +547,46 @@ def parent_upcoming(cid:str,user=Depends(require_roles("parent")),db:Session=Dep
 def parent_pending(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     get_child(db,user,cid);q=db.query(models.Session).filter(models.Session.child_id==cid,models.Session.end_at<datetime.now(timezone.utc),models.Session.status=="scheduled",~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc());return [session_dict(s,user) for s in page.rows(q)]
 @parent_router.get("/child/{cid}/sessions/history")
-def parent_history(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    get_child(db,user,cid);return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter_by(child_id=cid).order_by(models.Session.scheduled_at.desc()))]
+def parent_history(cid:str,view:Literal['sessions','recurring']='sessions',user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+    get_child(db,user,cid)
+    if view=='recurring':return parent_schedule(cid,user,db)
+    return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter_by(child_id=cid).order_by(models.Session.scheduled_at.desc()))]
+
+
+@parent_router.get('/child/{cid}/schedule')
+def parent_schedule(cid:str,user=Depends(require_roles('parent')),db:Session=Depends(get_db,scope='function')):
+    get_child(db,user,cid)
+    return [{'therapist_id':assignment.therapist_id,'therapyType':assignment.therapy_type,
+             'enrollmentMode':slot.get('enrollment_mode'),'days':slot.get('days',[]),
+             'fromTime':slot.get('from_time'),'toTime':slot.get('to_time')}
+            for assignment in db.query(models.ChildTherapist).filter_by(child_id=cid).order_by(models.ChildTherapist.therapist_id,models.ChildTherapist.therapy_type)
+            for slot in assignment.schedule or []]
 @parent_router.get("/session/{sid}/notes")
-def parent_notes(sid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
+def parent_notes(sid:str,view:Literal['notes','envelope']='notes',user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     s=db.get(models.Session,sid)
     if not s:raise AppError(404,"NOT_FOUND","Session not found")
-    get_child(db,user,s.child_id);return session_notes(s,user)
+    get_child(db,user,s.child_id)
+    notes=session_notes(s,user)
+    if view=='envelope':
+        from ..serializers import iso
+        return {'session_id':s.id,'scheduled_at':iso(s.scheduled_at),'therapist_id':s.therapist_id,'notes':notes}
+    return notes
 @parent_router.get("/child/{cid}/homework")
 def parent_homework(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     get_child(db,user,cid);return [model_dict(x) for x in page.rows(db.query(models.HomeTaskLog).filter_by(child_id=cid).order_by(models.HomeTaskLog.logged_at.desc()))]
 @parent_router.get("/dashboard")
 def parent_dashboard(user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
-    cs=db.query(models.Child).filter_by(parent_id=user.id,deleted_at=None).all();return {"children":[{"_id":c.id,"name":c.name} for c in cs],"upcoming_sessions":[session_dict(s,user) for s in db.query(models.Session).join(models.Child,models.Child.id==models.Session.child_id).filter(models.Child.parent_id==user.id,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at).limit(10).all()]}
+    cs=db.query(models.Child).filter_by(parent_id=user.id,deleted_at=None).order_by(models.Child.created_at,models.Child.id).all()
+    upcoming=db.query(models.Session).join(models.Child,models.Child.id==models.Session.child_id).filter(models.Child.parent_id==user.id,models.Child.deleted_at.is_(None),models.Session.status=='scheduled',models.Session.end_at>=datetime.now(timezone.utc))
+    result={'children':[{'_id':c.id,'name':c.name} for c in cs],'upcoming_sessions':[session_dict(s,user) for s in upcoming.order_by(models.Session.scheduled_at).limit(10)]}
+    # Add the legacy first-child summary without removing multi-child fields.
+    first=cs[0] if cs else None
+    result.update(child={'id':first.id,'name':first.name} if first else None,
+                  assessment=_assessment_comparison(db,first.id,user) if first else {'previous':None,'latest':None},
+                  sessions={'upcoming':upcoming.filter(models.Session.child_id==first.id).count() if first else 0,
+                            'completed':db.query(models.Session).filter_by(child_id=first.id,status='completed').count() if first else 0},
+                  homework={'pending':db.query(models.Verification).filter_by(child_id=first.id,log_type='home',status='pending').count() if first else 0})
+    return result
 
 # Settings
 @settings_router.get("")
@@ -432,12 +601,9 @@ def setting_get(key:str,user=Depends(require_roles("center_head")),db:Session=De
 def setting_put(key:str,data:dict=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     _setting_key(key)
     value=data.get('value',data)
-    if value is None or not isinstance(value,(dict,list,str,int,float,bool)):
-        raise AppError(422,'VALIDATION_ERROR','Setting value cannot be null')
-    if len(json.dumps(value,ensure_ascii=False).encode())>50*1024:
-        raise AppError(422,'VALIDATION_ERROR','Setting value must be at most 50 KiB')
-    x=db.query(models.SystemSetting).filter_by(center_id=user.id,key=key).first() or models.SystemSetting(center_id=user.id,key=key,value={},updated_by=user.id)
-    x.value=value;x.updated_by=user.id;db.add(x);db.commit();return model_dict(x)
+    if value is None:raise AppError(422,'VALIDATION_ERROR','Setting value cannot be null')
+    if len(json.dumps(value,ensure_ascii=False).encode())>50*1024:raise AppError(422,'VALIDATION_ERROR','Setting value must be at most 50 KiB')
+    x=db.query(models.SystemSetting).filter_by(center_id=user.id,key=key).first() or models.SystemSetting(center_id=user.id,key=key,value={},updated_by=user.id);x.value=value;x.updated_by=user.id;db.add(x);db.commit();return model_dict(x)
 @settings_router.delete("/{key}",status_code=204)
 def setting_delete(key:str,user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
     _setting_key(key)
@@ -447,9 +613,9 @@ def setting_delete(key:str,user=Depends(require_roles("center_head")),db:Session
 
 # Videos
 @videos_router.post("")
-def video_create(video:UploadFile=File(...),title:str=Form(...),description:str|None=Form(None),category:str=Form("education"),child_id:str|None=Form(None),visibility:str=Form("internal"),linked_concern_id:str|None=Form(None),linked_alert_id:str|None=Form(None),linked_review_id:str|None=Form(None),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
+def video_create(request:Request,video:UploadFile=File(...),title:str=Form(...),description:str|None=Form(None),category:str=Form("education"),child_id:str|None=Form(None),visibility:str=Form("internal"),linked_concern_id:str|None=Form(None),linked_alert_id:str|None=Form(None),linked_review_id:str|None=Form(None),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
     if user.role=="parent" and not child_id: raise AppError(422,"VALIDATION_ERROR","A parent video must be linked to their child")
-    if child_id:get_child(db,user,child_id,True)
+    if child_id:get_child(db,user,child_id)
     title=req_str({'title':title},'title',1,200)
     category=req_str({'category':category},'category',1,40)
     description=opt_str({'description':description},'description',5000)
@@ -461,7 +627,19 @@ def video_create(video:UploadFile=File(...),title:str=Form(...),description:str|
             record=_item(db,cls,user,ident)
             if not child_id or record.child_id!=child_id:raise AppError(422,"VALIDATION_ERROR","Linked record must belong to the video's child")
             linked[field]=ident
+    identity=(user.id,center_id_for(user),user.role)
+    db.rollback()  # No row lock or pooled connection during file/provider I/O.
     path,url=save_upload_sync(video,category="videos",allowed=SAFE_VIDEO,max_bytes=get_settings().video_upload_max_bytes)
+    # Permissions/links may have changed during a long upload. The pre-existing
+    # durable orphan job reclaims bytes if this final validation cannot commit.
+    user=get_current_user(request,request.headers.get('authorization'),db)
+    if identity!=(user.id,center_id_for(user),user.role):
+        raise AppError(409,'ACCESS_CHANGED','Your access changed during upload. Refresh before trying again')
+    if child_id:get_child(db,user,child_id,True)
+    for field,ident,cls in [('linked_concern_id',linked_concern_id,models.Concern),('linked_alert_id',linked_alert_id,models.Alert),('linked_review_id',linked_review_id,models.Review)]:
+        if ident:
+            record=_item(db,cls,user,ident)
+            if record.child_id!=child_id:raise AppError(409,'LINK_CHANGED','The linked record changed during upload')
     v=models.Video(center_id=center_id_for(user),child_id=child_id,uploaded_by=user.id,uploaded_by_role=user.role,title=title,description=description,category=category,url=url,storage_key=path,visibility=visibility,**linked)
     db.add(v)
     return commit_upload(db,path,lambda: model_dict(v,omit=("storage_key",)))
@@ -526,26 +704,20 @@ def video_deassign(i:str,cid:str,user=Depends(require_roles("therapist","clinica
     v=_item(db,models.Video,user,i);get_child(db,user,cid,True);db.query(models.VideoAssignment).filter_by(video_id=v.id,child_id=cid).delete();db.commit();return model_dict(v,omit=("storage_key",))
 
 @media_router.get("/{category}/{key}")
-def media(category:str,key:str,request:Request,expires:int|None=None,signature:str|None=None,db:Session=Depends(get_db,scope="function")):
-    from ..services.media_links import valid_link
+def media(category:str,key:str,request:Request,expires:int|None=None,signature:str|None=None,actor:str|None=None,sid:str|None=None,db:Session=Depends(get_db,scope="function")):
+    from ..services.media_links import signed_actor
     path=f'/api/v1/media/{category}/{key}'
-    signed=category!='videos' and valid_link(path,expires,signature)
-    user=None if signed else get_current_user(request,request.headers.get('authorization'),db)
+    if signature is not None and not (request.headers.get('authorization') or request.cookies.get('ns_access')):
+        user=signed_actor(db,path,expires,signature,actor,sid)
+        request.state.actor_id=user.id
+        request.state.center_id=user.id if user.role=='center_head' else user.center_id
+        request.state.session_id=db.info['access_session_id']
+    else:user=get_current_user(request,request.headers.get('authorization'),db)
     p=media_path(category,key)
-    if signed:
-        if category=='photos':
-            exists=db.query(models.User.id).filter_by(photo_url=path,deleted_at=None).first() or db.query(models.Child.id).filter_by(photo_url=path,deleted_at=None).first()
-        elif category=='evidence':
-            exists=db.query(models.HomeTaskLog.id).filter_by(evidence_url=path).first()
-        elif category=='documents':
-            exists=db.query(models.TherapistProfile.user_id).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first() or db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first()
-        else:
-            exists=None
-        if not exists:raise AppError(404,'NOT_FOUND','Media not found')
-        return FileResponse(resolve_media(category,key))
     if user.role=='platform_admin':
         if category=='documents' and db.query(models.CenterProfile.user_id).filter_by(registration_doc_url=path).first():
-            return FileResponse(resolve_media(category,key))
+            db.rollback()
+            return CachedMediaResponse(category,key)
         raise AppError(403,'FORBIDDEN','Platform administrators can only view centre registration documents')
     cid=center_id_for(user)
     if category=="videos":
@@ -553,27 +725,32 @@ def media(category:str,key:str,request:Request,expires:int|None=None,signature:s
         if not v or v.center_id!=cid:raise AppError(404,"NOT_FOUND","Media not found")
         video_get(v.id,user,db)
     elif category=="photos":
-        owner=db.query(models.User).filter_by(photo_url=path).first()
-        child=db.query(models.Child).filter_by(photo_url=path,deleted_at=None).first()
+        url=f"/api/v1/media/{category}/{key}"
+        owner=db.query(models.User).filter_by(photo_url=url,deleted_at=None).first()
+        child=db.query(models.Child).filter_by(photo_url=url,deleted_at=None).first()
         if child:
             get_child(db,user,child.id)
-            return FileResponse(resolve_media(category,key))
+            db.rollback()
+            return CachedMediaResponse(category,key)
         if not owner or center_id_for(owner)!=cid: raise AppError(404,"NOT_FOUND","Media not found")
         if user.role=="parent" and owner.id!=user.id:
             assigned=db.query(models.ChildTherapist).join(models.Child,models.Child.id==models.ChildTherapist.child_id).filter(models.ChildTherapist.therapist_id==owner.id,models.Child.parent_id==user.id,models.Child.deleted_at.is_(None)).first()
             if not assigned:raise AppError(403,"FORBIDDEN","Media is not visible to this user")
     elif category=="documents":
-        center_doc=db.query(models.CenterProfile).filter_by(user_id=cid,registration_doc_url=path).first()
-        if center_doc:
-            if user.role!="center_head": raise AppError(403,"FORBIDDEN","Media is not visible to this user")
-            return FileResponse(resolve_media(category,key))
-        prof=db.query(models.TherapistProfile).filter((models.TherapistProfile.degree_certificate_url==path)|(models.TherapistProfile.identity_proof_url==path)).first()
+        centre_doc=db.query(models.CenterProfile).filter_by(user_id=cid,registration_doc_url=path).first()
+        if centre_doc:
+            if user.role!='center_head':raise AppError(403,'FORBIDDEN','Media is not visible to this user')
+            db.rollback()
+            return CachedMediaResponse(category,key)
+        url=f"/api/v1/media/{category}/{key}"
+        prof=db.query(models.TherapistProfile).filter((models.TherapistProfile.degree_certificate_url==url)|(models.TherapistProfile.identity_proof_url==url)).first()
         if not prof or prof.center_id!=cid: raise AppError(404,"NOT_FOUND","Media not found")
         if user.role!="center_head" and prof.user_id!=user.id: raise AppError(403,"FORBIDDEN","Media is not visible to this user")
     elif category=="evidence":
         log=db.query(models.HomeTaskLog).filter_by(center_id=cid,evidence_url=path).first()
-        if not log: raise AppError(404,"NOT_FOUND","Media not found")
+        if not log:raise AppError(404,"NOT_FOUND","Media not found")
         get_child(db,user,log.child_id)
     else:
         raise AppError(404,"NOT_FOUND","Media not found")
-    return FileResponse(resolve_media(category,key))
+    db.rollback()
+    return CachedMediaResponse(category,key)

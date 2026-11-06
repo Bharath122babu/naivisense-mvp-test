@@ -173,6 +173,7 @@ class _GuidelineTileState extends State<_GuidelineTile> {
                 ),
 
                 IconButton(
+                  tooltip: 'Remove item',
                   onPressed: widget.onDelete,
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                 ),

@@ -7,6 +7,40 @@ class StorageService {
   StorageService._();
   static final StorageService instance = StorageService._();
   String? _webSession;
+  bool _locked = false;
+  static const _logoutPendingKey = 'ns_logout_pending';
+  static const _logoutEverywhereKey = 'ns_logout_everywhere';
+  void lockForSignOut() => _locked = true;
+
+  /// Keep account screens locked across a restart until remote revocation is
+  /// confirmed. This marker contains no identity or credential.
+  Future<bool> isLogoutPending() async =>
+      _locked ||
+      (await SharedPreferences.getInstance()).getBool(_logoutPendingKey) ==
+          true;
+
+  Future<bool> isLogoutEverywherePending() async =>
+      (await SharedPreferences.getInstance()).getBool(_logoutEverywhereKey) ==
+      true;
+
+  Future<void> setLogoutPending(bool value, {bool everywhere = false}) async {
+    if (value) _locked = true;
+    final prefs = await SharedPreferences.getInstance();
+    if (!value && !await prefs.remove(_logoutEverywhereKey)) {
+      throw StateError('Sign-out scope could not be cleared');
+    }
+    final saved = value
+        ? await prefs.setBool(_logoutPendingKey, true)
+        : await prefs.remove(_logoutPendingKey);
+    if (!saved) throw StateError('Session lock could not be persisted');
+    if (value &&
+        everywhere &&
+        !await prefs.setBool(_logoutEverywhereKey, true)) {
+      throw StateError('Sign-out scope could not be persisted');
+    }
+    _locked = value;
+  }
+
   static const _secure = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
     iOptions: IOSOptions(
@@ -45,7 +79,11 @@ class StorageService {
   Future<void> saveTokens({
     required String access,
     required String refresh,
+    bool forRevocation = false,
   }) async {
+    if (await isLogoutPending() && !forRevocation) {
+      throw StateError('Session is locked for sign out');
+    }
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
 

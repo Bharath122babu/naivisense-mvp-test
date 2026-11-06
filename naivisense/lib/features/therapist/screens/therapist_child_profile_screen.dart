@@ -133,7 +133,12 @@ class TherapistChildProfileScreen extends ConsumerWidget {
       child: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) => [
           ChildProfileAppBar(child: child),
-          SliverPersistentHeader(pinned: true, delegate: _PinnedTabBarDelegate()),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _PinnedTabBarDelegate(
+              MediaQuery.textScalerOf(context).scale(1),
+            ),
+          ),
         ],
         body: TabBarView(
           children: [
@@ -201,7 +206,10 @@ class TherapistChildProfileScreen extends ConsumerWidget {
       children: [
         SizedBox(
           width: 280,
-          child: _DesktopChildRail(child: child, onRefresh: () => _refreshAll(ref)),
+          child: _DesktopChildRail(
+            child: child,
+            onRefresh: () => _refreshAll(ref),
+          ),
         ),
         Expanded(
           child: ColoredBox(
@@ -267,7 +275,9 @@ class TherapistChildProfileScreen extends ConsumerWidget {
           // `r.maxWidth` already resolves to infinity) — a cap left unused
           // width on tablet's two-column Plan-tab split otherwise, the
           // same class of bug already fixed on the Parent side.
-          constraints: BoxConstraints(maxWidth: r.isTablet ? double.infinity : r.maxWidth),
+          constraints: BoxConstraints(
+            maxWidth: r.isTablet ? double.infinity : r.maxWidth,
+          ),
           child: Align(alignment: Alignment.topLeft, child: child),
         ),
       ),
@@ -276,17 +286,28 @@ class TherapistChildProfileScreen extends ConsumerWidget {
 }
 
 class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
+  final double textScale;
+  _PinnedTabBarDelegate(this.textScale);
+  double get tabHeight => 72 + (textScale - 1).clamp(0, 3) * 24;
   @override
-  double get minExtent => kToolbarHeight;
+  double get minExtent => tabHeight;
   @override
-  double get maxExtent => kToolbarHeight;
+  double get maxExtent => tabHeight;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
     return ColoredBox(
       color: AppColors.surface,
       child: TabBar(
-        tabs: _tabs,
+        isScrollable: textScale > 1.3,
+        tabs: [
+          for (final tab in _tabs)
+            Tab(text: tab.text, icon: tab.icon, height: tabHeight),
+        ],
         labelColor: AppColors.therapistGradient.colors.last,
         unselectedLabelColor: AppColors.textSecondary,
         indicatorColor: AppColors.therapistGradient.colors.last,
@@ -295,7 +316,9 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(covariant SliverPersistentHeaderDelegate oldDelegate) => false;
+  bool shouldRebuild(covariant SliverPersistentHeaderDelegate oldDelegate) =>
+      oldDelegate is! _PinnedTabBarDelegate ||
+      oldDelegate.textScale != textScale;
 }
 
 /// Desktop-only persistent info + tab rail — the same avatar/name/age/
@@ -383,7 +406,10 @@ class _DesktopChildRail extends StatelessWidget {
             runSpacing: 8,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: severityColor.withValues(alpha: .22),
                   borderRadius: BorderRadius.circular(30),
@@ -399,12 +425,18 @@ class _DesktopChildRail extends StatelessWidget {
               ),
               ...child.diagnosis.map(
                 (d) => Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: .18),
                     borderRadius: BorderRadius.circular(30),
                   ),
-                  child: Text(d, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  child: Text(
+                    d,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
                 ),
               ),
             ],
@@ -452,7 +484,11 @@ class _RailItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _RailItem({required this.tab, required this.selected, required this.onTap});
+  const _RailItem({
+    required this.tab,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -463,12 +499,17 @@ class _RailItem extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? Colors.white.withValues(alpha: .18) : Colors.transparent,
+          color: selected
+              ? Colors.white.withValues(alpha: .18)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           children: [
-            IconTheme(data: const IconThemeData(color: Colors.white, size: 18), child: tab.icon!),
+            IconTheme(
+              data: const IconThemeData(color: Colors.white, size: 18),
+              child: tab.icon!,
+            ),
             const SizedBox(width: 10),
             Text(
               tab.text!,

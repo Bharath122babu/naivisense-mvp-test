@@ -102,7 +102,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         _voiceEnabled = status['speech_input_enabled'] == true;
         setState(
           () => _providerNote = status['configured'] == true
-              ? 'Gemini · Child records refreshed for each reply'
+              ? 'AI availability is checked for each request'
               : 'AI is not configured on the server yet.',
         );
       } catch (_) {
@@ -115,16 +115,35 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
       final error = ErrorHandlerService.handle(e);
       setState(() {
         _loading = false;
-        _error = error.message;
+        _error = _loadError(error);
         _needsName =
             error.code == 'CHILD_REQUIRED' || error.code == 'CHILD_NOT_FOUND';
       });
     }
   }
 
-  void _scrollToBottom() {
+  String _loadError(AppException error) => switch (error.code) {
+    'CONNECTION_ERROR' =>
+      'Cannot open AI chat. Check your connection and try again.',
+    'TIMEOUT' ||
+    'AI_TIMEOUT' => 'Opening AI chat took too long. Please try again.',
+    _ when (error.statusCode ?? 0) >= 500 =>
+      'AI chat could not load right now. Please try again.',
+    _ => error.message,
+  };
+
+  void _scrollToBottom({bool force = false}) {
+    final shouldFollow =
+        force ||
+        !_scrollCtrl.hasClients ||
+        _scrollCtrl.position.extentAfter <= 96;
+    if (!shouldFollow) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollCtrl.hasClients) {
+      if (mounted && _scrollCtrl.hasClients) {
+        if (MediaQuery.disableAnimationsOf(context)) {
+          _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
+          return;
+        }
         _scrollCtrl.animateTo(
           _scrollCtrl.position.maxScrollExtent,
           duration: const Duration(milliseconds: 300),
@@ -186,15 +205,15 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
 
       if (!mounted || generation != _contextGeneration) return;
 
+      if (widget.clinical &&
+          reply.childId != null &&
+          reply.childId != _clinicalChildId) {
+        throw const AppException(
+          'AI returned a response for a different child. Your message is kept.',
+          code: 'AI_CHILD_MISMATCH',
+        );
+      }
       setState(() {
-        if (widget.clinical && reply.childId != null) {
-          if (reply.childId != _clinicalChildId) {
-            _messages
-              ..clear()
-              ..add(userMsg);
-          }
-          _clinicalChildId = reply.childId;
-        }
         _messages.add(reply);
         _childName = reply.childName ?? _childName;
         _sending = false;
@@ -213,21 +232,35 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         _voiceUsed = inputMode == 'speech';
       }
       final error = ErrorHandlerService.handle(e);
-      AppToast.showError(
-        context,
-        error.code == 'AI_NOT_CONFIGURED'
-            ? 'AI is not configured on the server yet.'
-            : error.code == 'AI_UPSTREAM_ERROR'
-            ? 'Gemini could not answer. Your message is kept; please retry.'
-            : error.message,
-      );
+      final message = switch (error.code) {
+        'AI_TIMEOUT' || 'TIMEOUT' =>
+          'AI took too long to respond. Your message is kept; please try again.',
+        'AI_BUSY' || 'AI_QUEUE_FULL' =>
+          'AI is handling other requests. Your message is kept; try again shortly.',
+        'AI_PROVIDER_QUOTA' || 'AI_QUOTA_EXCEEDED' || 'RATE_LIMITED' =>
+          'AI usage limit reached. Your message is kept; try again later.',
+        'CONNECTION_ERROR' =>
+          'Cannot reach the AI service. Your message is kept; check your connection and try again.',
+        'AI_NOT_CONFIGURED' => 'AI is not configured on the server yet.',
+        'AI_UPSTREAM_ERROR' ||
+        'AI_EMPTY_RESPONSE' ||
+        'AI_INCOMPLETE_RESPONSE' ||
+        'AI_RESPONSE_TOO_LARGE' =>
+          'AI could not answer. Your message is kept; please retry.',
+        _ =>
+          error.statusCode != null &&
+                  error.statusCode! >= 500 &&
+                  !(error.code?.startsWith('AI_') ?? false)
+              ? 'AI could not answer right now. Your message is kept; please retry.'
+              : error.message,
+      };
+      AppToast.showError(context, message);
     }
   }
 
   Future<void> _changeChild() async {
     await ref.read(voiceInputProvider).cancel();
-    _controller.clear();
-    _voiceUsed = false;
+    if (!mounted) return;
     _nameController.clear();
     final name = await showDialog<String>(
       context: context,
@@ -259,17 +292,22 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
           .read(chatbotRepositoryProvider)
           .resolveChildName(name);
       if (!mounted) return;
+      final childId = child['child_id'] as String;
       setState(() {
-        _clinicalChildId = child['child_id'] as String;
+        if (childId != _clinicalChildId) {
+          ++_contextGeneration;
+          _clinicalChildId = childId;
+          _messages.clear();
+          _controller.clear();
+          _voiceUsed = false;
+        }
         _childName = child['child_name'] as String;
-        _messages.clear();
-        _controller.clear();
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      AppToast.showError(context, ErrorHandlerService.handle(e).message);
+      AppToast.showError(context, _loadError(ErrorHandlerService.handle(e)));
     }
   }
 
@@ -392,7 +430,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
             else if (_error != null || _needsName)
               Expanded(
                 child: Center(
-                  child: Padding(
+                  child: SingleChildScrollView(
                     padding: const EdgeInsets.all(24),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 420),
@@ -520,7 +558,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     final padding = isMobile ? 32.0 : 48.0;
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.all(padding),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
@@ -574,7 +612,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
   Widget _buildInput({required bool isMobile}) {
     final voice = ref.watch(voiceInputProvider);
     _voice = voice;
-    final sendButtonSize = isMobile ? 44.0 : 48.0;
+    const sendButtonSize = 48.0;
     final iconSize = isMobile ? 20.0 : 22.0;
 
     return Container(

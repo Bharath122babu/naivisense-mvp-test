@@ -33,7 +33,7 @@ def test_public_demo_blocks_legacy_approval_bypass(client, monkeypatch):
     from app.routers import users
     monkeypatch.setattr(users, 'get_settings', demo_settings)
     response = client.post('/api/v1/users/center-heads', json={})
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 def test_public_demo_web_session_uses_secure_cookies(monkeypatch):

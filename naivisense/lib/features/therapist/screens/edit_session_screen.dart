@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/session.dart';
-import 'package:naivisense/features/therapist/providers/therapist_provider.dart';
+import 'package:naivisense/features/reports/providers/therapist_provider.dart';
 import 'package:naivisense/features/therapist/widgets/child_dropdown.dart';
 import 'package:naivisense/features/therapist/widgets/date_time_selector.dart';
 import 'package:naivisense/features/therapist/widgets/duration_selector.dart';
@@ -195,6 +195,8 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
     );
 
     final payload = {
+      if (widget.session.editVersion != null)
+        'expected_edit_version': widget.session.editVersion,
       'child_id': _childId,
       'type': _type,
       'mode': _mode,
@@ -393,6 +395,7 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
             backgroundColor: AppColors.surface,
             elevation: 0,
             leading: IconButton(
+              tooltip: 'Close',
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context, true),
             ),

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:naivisense/shared/widgets/brand_logo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:naivisense/features/parent/providers/task_log_session_provider.dart';
+import 'package:naivisense/data/repositories/home_plans_repository.dart';
 import 'package:naivisense/features/parent/widget/parent_child_card.dart';
 import 'package:naivisense/features/parent/widget/parent_home_header.dart';
 import 'package:naivisense/features/parent/widget/parent_stats_section.dart';
@@ -22,6 +22,7 @@ class ParentHomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(parentTodayClockProvider);
     final responsive = Responsive(context);
 
     final user = ref.watch(authProvider).valueOrNull?.user;
@@ -63,14 +64,12 @@ class ParentHomeScreen extends ConsumerWidget {
       final planValue = plan.valueOrNull;
       if (planValue != null) {
         activePlans++;
-        final logged = ref.watch(
-          taskLogSessionProvider.select(
-            (m) => m[planValue.id] ?? const <String>{},
-          ),
-        );
-        tasksLeft += planValue.tasks
-            .where((t) => !logged.contains(t.taskId))
-            .length;
+        final logs =
+            ref.watch(parentTaskLogsProvider(child.id)).valueOrNull ?? const [];
+        tasksLeft += tasksForToday(
+          planValue,
+          logs,
+        ).where((entry) => !entry.logged).length;
       }
 
       final alerts = ref.watch(parentAlertsProvider(child.id));
@@ -98,7 +97,12 @@ class ParentHomeScreen extends ConsumerWidget {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
 
         slivers: [
-          const SliverToBoxAdapter(child:Padding(padding:EdgeInsets.all(16),child:SessionHubButton())),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: SessionHubButton(),
+            ),
+          ),
           SliverSafeArea(
             bottom: false,
             // Sidebar (desktop only) already provides left-edge safe area

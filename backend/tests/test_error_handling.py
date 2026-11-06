@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.errors import AppError
 from pydantic import BaseModel
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.orm.exc import StaleDataError
 
 
 class ValidationProbe(BaseModel):
@@ -48,6 +50,7 @@ def test_validation_does_not_echo_password(client):
     (httpx.ConnectError('SECRET URL'),502,'UPSTREAM_UNAVAILABLE',True),
     (httpx.ReadTimeout('SECRET URL'),504,'UPSTREAM_TIMEOUT',True),
     (RuntimeError('SECRET PASSWORD'),500,'INTERNAL_ERROR',False),
+    (StaleDataError('SECRET SQL'),409,'EDIT_CONFLICT',False),
     (AppError(429,'RATE_LIMITED','Please wait',retryable=True),429,'RATE_LIMITED',True),
 ])
 def test_error_boundaries_preserve_headers_and_hide_internals(client,caplog,failure,status,code,retryable):
@@ -69,5 +72,24 @@ def test_error_boundaries_preserve_headers_and_hide_internals(client,caplog,fail
         assert response.headers['x-content-type-options']=='nosniff'
         assert response.headers['cache-control']=='no-store'
         if status in {429,503}: assert int(response.headers['retry-after'])>0
+    finally:
+        app.router.routes[:]=before
+
+
+def test_custom_validator_messages_and_mapping_keys_never_echo_input(client):
+    path='/api/v1/__validation_privacy_test'
+    secret='private_submitted_value'
+    def fail():
+        raise RequestValidationError([{'type':'value_error','loc':('body','payload',secret),
+            'msg':f'Invalid value: {secret}','input':secret,'ctx':{'error':ValueError(secret)},
+            'url':f'https://example.invalid/{secret}'}])
+    before=list(app.router.routes)
+    app.add_api_route(path,fail,methods=['POST'])
+    try:
+        response=client.post(path,json={})
+        assert response.status_code==422
+        assert secret not in response.text
+        assert response.json()['error']['details']==[
+            {'type':'value_error','loc':['body','payload','field'],'msg':'Please check this field'}]
     finally:
         app.router.routes[:]=before

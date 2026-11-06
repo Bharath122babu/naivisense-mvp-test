@@ -23,12 +23,15 @@ def backup_ready(root,max_age_hours=26,now=None):
 
 
 def check(url,backup_root):
-    result={'api':'unavailable','backup':'stale'}
+    result={'api':'unavailable','backup':'stale','failed_jobs':None}
     try:
         with urllib.request.urlopen(url,timeout=10) as response:
             data=json.load(response)
             if response.status==200 and data.get('status')=='ready':result['api']='ready'
-            result['failed_jobs']=int(data.get('failed_jobs',0))
+            count=data.get('failed_jobs')
+            if isinstance(count,int) and not isinstance(count,bool) and count>=0:result['failed_jobs']=count
+            fingerprint=(data.get('compatibility') or {}).get('configuration_fingerprint')
+            if isinstance(fingerprint,str) and len(fingerprint)==64:result['configuration_fingerprint']=fingerprint
     except Exception:pass
     if backup_ready(backup_root):result['backup']='verified'
     return result
@@ -38,9 +41,10 @@ def record_state(result,state_file,webhook=None,send=None):
     path=Path(state_file)
     try:previous=json.loads(path.read_text())
     except (OSError,ValueError):previous=None
-    changed=previous is None or any(previous.get(k)!=result.get(k) for k in ('api','backup'))
-    increased=int(result.get('failed_jobs',0))>int((previous or {}).get('failed_jobs',0))
-    recovered=int((previous or {}).get('failed_jobs',0))>0 and int(result.get('failed_jobs',0))==0
+    changed=previous is None or any(previous.get(k)!=result.get(k) for k in ('api','backup','configuration_fingerprint'))
+    current=result.get('failed_jobs');prior=(previous or {}).get('failed_jobs')
+    increased=isinstance(current,int) and current>(prior if isinstance(prior,int) else 0)
+    recovered=isinstance(prior,int) and prior>0 and current==0 and result.get('api')=='ready'
     if previous==result:return False
     if webhook and (changed or increased or recovered):
         body=json.dumps({'service':'NaiviSense','checks':result}).encode()
@@ -54,7 +58,7 @@ def record_state(result,state_file,webhook=None,send=None):
 
 
 def healthy(result):
-    return result.get('api')=='ready' and result.get('backup')=='verified' and int(result.get('failed_jobs',0))==0
+    return result.get('api')=='ready' and result.get('backup')=='verified' and result.get('failed_jobs')==0
 
 
 if __name__=='__main__':

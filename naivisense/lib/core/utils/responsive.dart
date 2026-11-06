@@ -59,10 +59,10 @@ class Responsive {
   double sh(double value) => value * scaleHeight;
 
   double ssp(double value) {
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    return value * scaleText * textScale;
+    // Text applies the system TextScaler itself; multiplying here scaled twice.
+    return value * scaleText;
   }
-  
+
   double sIcon(double value) => value * scaleWidth;
   double sRadius(double value) => value * scaleWidth;
 

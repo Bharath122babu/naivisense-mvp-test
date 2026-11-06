@@ -142,6 +142,7 @@ class TherapistHomeScreen extends ConsumerWidget {
           ? null // the sidebar's own "New Session" affordance below covers this
           : responsive.isMobile
           ? FloatingActionButton(
+              tooltip: 'Schedule new session',
               onPressed: openCreateSession,
               backgroundColor: AppColors.primaryBlue,
               foregroundColor: Colors.white,

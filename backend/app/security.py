@@ -67,6 +67,8 @@ def get_current_user(request:Request, authorization:str|None=Header(default=None
     token=authorization.split(" ",1)[1] if authorization and authorization.lower().startswith("bearer ") else request.cookies.get("ns_access")
     if not token: raise AppError(401,"UNAUTHORIZED","Authentication required")
     user=authenticate_access(token,db)
+    db.info["actor_id"]=user.id
+    db.info["access_session_id"]=decode_token(token).get("sid")
     request.state.actor_id=user.id
     request.state.session_id=decode_token(token).get('sid')
     request.state.center_id=user.id if user.role=="center_head" else user.center_id

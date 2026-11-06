@@ -122,7 +122,8 @@ class ChildProfileAppBar extends StatelessWidget {
 
                             r.gapH(8),
 
-                            Row(
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Icon(
                                   Icons.cake_outlined,

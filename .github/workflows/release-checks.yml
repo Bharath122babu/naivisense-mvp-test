@@ -2,13 +2,18 @@ name: Test, build and deliver MVP
 
 on:
   push:
-    branches: [main, 'release/**', 'cleanup/**']
+    branches: [main, 'release/**', 'cleanup/**', 'feature/**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
     inputs:
+      android_profile:
+        description: MVP testing or separately signed production build
+        type: choice
+        options: [mvp, production]
+        default: mvp
       operations_only:
-        description: Run only the disposable Docker recovery rehearsal
+        description: Build the frontend and run the disposable Docker recovery rehearsal
         type: boolean
         default: false
 
@@ -31,14 +36,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: backend/requirements.lock
       - run: pip install -r backend/requirements.lock pytest pip-audit
+      - name: Validate workflow expressions and reusable job contracts
+        run: python tools/check_workflows.py
       - name: Backend tests on disposable SQLite
         run: python -m pytest backend/tests -q --junitxml=backend-results.xml
         env: {PYTHONPATH: backend}
@@ -89,9 +96,9 @@ jobs:
     defaults:
       run: {working-directory: backend}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -111,16 +118,15 @@ jobs:
           retention-days: 7
 
   frontend:
-    if: inputs.operations_only != true
     name: Flutter analysis, tests and web release
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: {python-version: '${{ env.PYTHON_VERSION }}'}
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -141,48 +147,97 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  capacity:
+    if: inputs.operations_only != true
+    name: Capacity
+    uses: ./.github/workflows/production-verification.yml
+    with:
+      users: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/')) && 50 || 250 }}
+      duration_seconds: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/')) && 30 || 600 }}
+
+  quality:
+    name: CI quality gate
+    if: always() && inputs.operations_only != true
+    needs: [backend, postgres-business, frontend, capacity, backup-restore]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every test, capacity and recovery gate
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python - <<'PY'
+          import json,os
+          results=json.loads(os.environ['RESULTS'])
+          expected={'backend','postgres-business','frontend','capacity','backup-restore'}
+          if set(results)!=expected or any(v['result']!='success' for v in results.values()):
+              raise SystemExit('CI quality gate failed: a required job failed, was cancelled or was skipped')
+          print('All required CI gates passed')
+          PY
+
   android:
-    name: Signed Android MVP build
-    if: github.event_name != 'pull_request' && inputs.operations_only != true
+    name: Signed Android build
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/feature/') && inputs.operations_only != true
     needs: [backend, postgres-business, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: {distribution: temurin, java-version: '17'}
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - run: flutter pub get --enforce-lockfile
         working-directory: naivisense
-      - name: Restore existing MVP test signing identity
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: '${{ env.PYTHON_VERSION }}'}
+      - name: Require production builds to use reviewed main
+        if: inputs.android_profile == 'production'
+        run: test "$GITHUB_REF" = refs/heads/main
+      - name: Prepare MVP signing and endpoints
+        if: inputs.android_profile != 'production'
         env:
+          ANDROID_PROFILE: mvp
+          MVP_API_BASE_URL: ${{ vars.MVP_API_BASE_URL || 'https://sb-7ocbi5at5sdk.vercel.run/api/v1' }}
+          MVP_SOCKET_URL: ${{ vars.MVP_SOCKET_URL || 'https://sb-7ocbi5at5sdk.vercel.run' }}
+          MVP_WAKE_URL: ${{ vars.MVP_WAKE_URL || env.NAIVISENSE_WAKE_URL }}
           MVP_KEYSTORE_BASE64: ${{ secrets.MVP_KEYSTORE_BASE64 }}
-        run: |
-          test -n "$MVP_KEYSTORE_BASE64" || { echo 'Configure MVP_KEYSTORE_BASE64 before delivering installable updates'; exit 1; }
-          printf '%s' "$MVP_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mvp.keystore"
-          chmod 600 "$RUNNER_TEMP/mvp.keystore"
+        run: python tools/prepare_android_ci.py
+      - name: Prepare production signing and endpoints
+        if: inputs.android_profile == 'production' && github.ref == 'refs/heads/main'
+        env:
+          ANDROID_PROFILE: production
+          PRODUCTION_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL }}
+          PRODUCTION_SOCKET_URL: ${{ vars.PRODUCTION_SOCKET_URL }}
+          PRODUCTION_KEYSTORE_BASE64: ${{ secrets.PRODUCTION_ANDROID_KEYSTORE_BASE64 }}
+          PRODUCTION_STORE_PASSWORD: ${{ secrets.PRODUCTION_ANDROID_STORE_PASSWORD }}
+          PRODUCTION_KEY_PASSWORD: ${{ secrets.PRODUCTION_ANDROID_KEY_PASSWORD }}
+          PRODUCTION_KEY_ALIAS: ${{ vars.PRODUCTION_ANDROID_KEY_ALIAS }}
+          PRODUCTION_CERT_SHA256: ${{ vars.PRODUCTION_ANDROID_CERT_SHA256 }}
+        run: python tools/prepare_android_ci.py
       - name: Build one APK for ARM32 and ARM64 phones
         working-directory: naivisense
-        env:
-          NAIVISENSE_OPTIMIZED_TEST_BUILD: 'true'
-          NAIVISENSE_DEBUG_KEYSTORE: ${{ runner.temp }}/mvp.keystore
         run: >-
           flutter build apk --release --no-pub --target-platform android-arm,android-arm64
-          --dart-define=NAIVISENSE_API_BASE_URL=https://sb-7ocbi5at5sdk.vercel.run/api/v1
-          --dart-define=NAIVISENSE_SOCKET_URL=https://sb-7ocbi5at5sdk.vercel.run
-          --dart-define=NAIVISENSE_WAKE_URL="$NAIVISENSE_WAKE_URL"
-      - name: Verify Android signature
+          --dart-define=NAIVISENSE_API_BASE_URL="$ANDROID_API_BASE_URL"
+          --dart-define=NAIVISENSE_SOCKET_URL="$ANDROID_SOCKET_URL"
+          --dart-define=NAIVISENSE_WAKE_URL="$ANDROID_WAKE_URL"
+      - name: Verify Android signature and application identity
         run: |
+          set -euo pipefail
+          apk=naivisense/build/app/outputs/flutter-apk/app-release.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          test -n "$signer"
-          result=$("$signer" verify --verbose --print-certs naivisense/build/app/outputs/flutter-apk/app-release.apk)
-          printf '%s\n' "$result"
-          printf '%s\n' "$result" | grep -F 'certificate SHA-1 digest: 04cb9db5ca9198cdeeff0a9892fefa19b08265a9'
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          test -n "$signer" && test -n "$aapt"
+          "$signer" verify --verbose --print-certs "$apk" | grep -F "certificate $ANDROID_CERT_ALGORITHM digest: $ANDROID_EXPECTED_CERT"
+          "$aapt" dump badging "$apk" | grep -F "package: name='$ANDROID_EXPECTED_APP_ID'"
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mvp-signing.keystore" "$RUNNER_TEMP/production-signing.keystore" "$RUNNER_TEMP/production-key.properties"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         with:
           name: android-mvp-candidate
@@ -193,33 +248,39 @@ jobs:
   backup-restore:
     name: Production container and encrypted recovery rehearsal
     needs: frontend
-    if: always() && (inputs.operations_only == true || needs.frontend.result == 'success')
+    if: always() && needs.frontend.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node.js 24)
-        if: inputs.operations_only != true
         with: {name: web-release-candidate, path: naivisense/build/web}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: {python-version: '${{ env.PYTHON_VERSION }}'}
       - run: pip install -r backend/requirements.lock
-      - name: Check committed web freshness for isolated operations dispatch
-        if: inputs.operations_only == true
-        run: python -c "import sys; sys.path.insert(0, 'tools'); from package_release import verify_build; verify_build()"
       - run: python tools/verify_operations.py
+      - name: Stop and recover disposable PostgreSQL, Redis and API processes
+        run: python tools/verify_dependency_outages.py
+      - name: Retain dependency outage evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-outage-evidence
+          path: docs/verification/DEPENDENCY_OUTAGES.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   package:
     name: Verify and package APK and complete source ZIP
-    if: github.event_name != 'pull_request' && inputs.operations_only != true
-    needs: [backend, postgres-business, frontend, android, backup-restore]
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/feature/') && inputs.operations_only != true
+    needs: [quality, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: {python-version: '${{ env.PYTHON_VERSION }}'}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node.js 24)
         with: {name: web-release-candidate, path: naivisense/build/web}
@@ -228,10 +289,20 @@ jobs:
       - run: mv dist/app-release.apk dist/NaiviSense.apk
       - run: python tools/package_release.py --output dist/NaiviSense-source.zip
       - name: Verify archives and write release checksums
-        env: {RELEASE_COMMIT: '${{ github.sha }}'}
-        run: >-
-          python tools/release_manifest.py --source dist/NaiviSense-source.zip
-          --apk dist/NaiviSense.apk --output dist/release-manifest.json --commit "$RELEASE_COMMIT"
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+          ANDROID_PROFILE: ${{ inputs.android_profile || 'mvp' }}
+        run: |
+          python tools/release_manifest.py --source dist/NaiviSense-source.zip \
+            --apk dist/NaiviSense.apk --output dist/release-manifest.json --commit "$RELEASE_COMMIT" \
+            --profile "$ANDROID_PROFILE"
+          python - <<'PY'
+          import os,sys
+          sys.path.insert(0,'tools')
+          from stage_release import stage
+          stage('dist',os.environ['RELEASE_COMMIT'],'verified-package-source',profile=os.environ['ANDROID_PROFILE'])
+          print('Packaged source passed the deployment extractor')
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node.js 24)
         with:
           name: naivisense-mvp-release

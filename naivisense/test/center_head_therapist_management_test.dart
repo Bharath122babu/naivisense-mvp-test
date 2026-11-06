@@ -23,6 +23,8 @@ TherapistOverview _therapist({
   List<String> specialties = const ['Speech Therapy'],
   int yearsExperience = 5,
   List<TherapistChildSummary> children = const [],
+  double? rating,
+  int ratingCount = 0,
 }) {
   return TherapistOverview(
     id: id,
@@ -33,6 +35,8 @@ TherapistOverview _therapist({
     qualification: qualification,
     yearsExperience: yearsExperience,
     children: children,
+    sessionRatingAverage: rating,
+    sessionRatingCount: ratingCount,
   );
 }
 
@@ -97,6 +101,81 @@ Future<void> _pumpAt(
 }
 
 void main() {
+  test(
+    'Therapist rating JSON supports fractional averages and older responses',
+    () {
+      final rated = TherapistOverview.fromJson({
+        'session_rating_average': 4.25,
+        'session_rating_count': 21,
+      });
+      expect(rated.sessionRatingAverage, 4.25);
+      expect(rated.sessionRatingCount, 21);
+      final unrated = TherapistOverview.fromJson({});
+      expect(unrated.sessionRatingAverage, isNull);
+      expect(unrated.sessionRatingCount, 0);
+    },
+  );
+
+  testWidgets(
+    'Card shows parent rating and count, with an honest unrated state',
+    (tester) async {
+      await _pumpAt(
+        tester,
+        539,
+        AsyncValue.data([
+          _therapist(
+            id: 'rated',
+            name: 'Rated therapist',
+            rating: 4.25,
+            ratingCount: 21,
+          ),
+          _therapist(id: 'unrated', name: 'New therapist'),
+        ]),
+      );
+      expect(find.text('4.3 · 21 reviews'), findsOneWidget);
+      expect(find.text('Not yet rated'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Rating fits a narrow screen with enlarged text', (tester) async {
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 1400),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: TherapistAdminCard(
+                  compact: true,
+                  therapist: _therapist(
+                    id: 'rated',
+                    name: 'Rated therapist',
+                    rating: 4.5,
+                    ratingCount: 125,
+                    qualification:
+                        'MSc Clinical Psychology with ABA certification',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('4.5 · 125 reviews'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [390.0, 768.0, 1280.0]) {
     testWidgets(
       'TherapistsSection renders without error at ${width.toInt()}px',

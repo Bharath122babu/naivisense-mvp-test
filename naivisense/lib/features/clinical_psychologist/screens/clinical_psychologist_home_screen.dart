@@ -93,6 +93,7 @@ class ClinicalPsychologistHomeScreen extends ConsumerWidget {
             actions: [
               const AccountMenu(),
               IconButton(
+                tooltip: 'Sign out',
                 icon: Icon(Icons.logout, size: isMobile ? 24 : 26),
                 onPressed: () => ref.read(authProvider.notifier).logout(),
               ),
@@ -377,6 +378,8 @@ class _CpChildObservationScreenState
                           const SizedBox(height: 12),
 
                           DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            itemHeight: null,
                             initialValue: _selectedCategory,
                             decoration: const InputDecoration(
                               labelText: 'Category',

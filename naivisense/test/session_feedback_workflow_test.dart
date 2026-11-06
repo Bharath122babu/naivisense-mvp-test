@@ -92,7 +92,46 @@ class InboxApi extends ApiService {
   }
 }
 
+class ReadFailureApi extends InboxApi {
+  bool failReads = true;
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? params,
+  }) async {
+    if (failReads)
+      throw const AppException('Cannot reach the server.', retryable: true);
+    return super.get<T>(path, params: params);
+  }
+}
+
 void main() {
+  testWidgets(
+    'failed reviews load offers recovery without claiming an empty inbox',
+    (tester) async {
+      final api = ReadFailureApi();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(StaffAuth.new),
+            apiServiceProvider.overrideWithValue(api),
+          ],
+          child: const MaterialApp(home: SessionHub(feedbackOnly: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry loading'), findsOneWidget);
+      expect(find.text('No items here yet.'), findsNothing);
+      expect(find.textContaining('No session reviews yet.'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      api.failReads = false;
+      await tester.tap(find.text('Retry loading'));
+      await tester.pumpAndSettle();
+      expect(find.text('Helpful'), findsOneWidget);
+      expect(find.text('Retry loading'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('staff reply Save becomes enabled after typing', (tester) async {
     final api = InboxApi();
     await tester.pumpWidget(

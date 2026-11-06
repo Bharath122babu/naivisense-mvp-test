@@ -30,6 +30,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://naivisense:${POSTGRES_PASSWORD:-naivisense-local-only}@postgres:5432/naivisense
       AUTO_CREATE_SCHEMA: "false"
+      AUTO_SCHEDULE_RECURRING_SESSIONS: ${AUTO_SCHEDULE_RECURRING_SESSIONS:-true}
       UPLOAD_DIR: /app/uploads
       LOG_DIR: /app/logs
     volumes:

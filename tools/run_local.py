@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """NaiviSense local development launcher.
 
-Starts a zero-config SQLite FastAPI backend and, by default, builds/serves the
-Flutter web client from the same origin.  With --tunnel, one cloudflared/ngrok
+Starts FastAPI with the saved local PostgreSQL profile, or SQLite on a fresh
+development checkout, and builds/serves Flutter web from the same origin.
+With --tunnel, one cloudflared/ngrok
 URL exposes both frontend and API, so no hard-coded public API URL is needed.
 """
 from __future__ import annotations
@@ -26,6 +27,70 @@ FRONTEND = ROOT / "naivisense"
 LOCAL = ROOT / ".local"
 VENV = ROOT / ".venv-local"
 STAMP = VENV / ".requirements.sha256"
+
+
+def load_local_database_env(env, path=None):
+    """Read a dedicated PostgreSQL profile and reject loss of a required profile."""
+    from urllib.parse import urlsplit
+    path = path or LOCAL / 'database.env'
+    marker = path.with_suffix('.required')
+    if path.is_symlink() or marker.is_symlink():
+        raise ValueError('Local database configuration must be a regular private file')
+    if marker.exists() and marker.read_text(encoding='utf-8').strip() != 'postgresql':
+        raise ValueError('Local database requirement marker is invalid')
+    if not path.is_file():
+        if marker.exists():
+            raise ValueError('Restore the required PostgreSQL profile before starting')
+        return
+    values = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if '=' not in line:
+            raise ValueError('Local database configuration requires KEY=value entries')
+        key, value = line.split('=', 1)
+        key, value = key.strip(), value.strip().strip('"\'')
+        if key not in {'DATABASE_URL', 'REQUIRE_POSTGRES', 'AUTO_CREATE_SCHEMA'} or key in values:
+            raise ValueError('Unsupported or duplicate local database setting')
+        values[key] = value
+    try:
+        url = urlsplit(values.get('DATABASE_URL', ''))
+        valid = (url.scheme in {'postgres', 'postgresql', 'postgresql+psycopg'}
+                 and url.hostname and url.username and url.path.strip('/'))
+    except ValueError:
+        valid = False
+    if (not valid or values.get('REQUIRE_POSTGRES', 'true').lower() != 'true'
+            or values.get('AUTO_CREATE_SCHEMA', 'false').lower() != 'false'):
+        raise ValueError('Local database profile requires migrated PostgreSQL')
+    env.update(DATABASE_URL=values['DATABASE_URL'], REQUIRE_POSTGRES='true', AUTO_CREATE_SCHEMA='false')
+
+
+def load_local_ai_env(env, path=None):
+    """Read only the local Gemini settings; never log or expand secret values."""
+    import re
+    path = path or LOCAL / 'ai.env'
+    if not path.is_file():
+        return
+    allowed = {'GEMINI_API_KEY', 'GEMINI_MODEL', 'AI_GENERATION_PROVIDER'}
+    values = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if '=' not in line:
+            raise ValueError('Local AI configuration requires KEY=value entries')
+        key, value = line.split('=', 1)
+        key = key.strip(); value = value.strip().strip('\"\'')
+        if key not in allowed:
+            raise ValueError('Unsupported setting in local AI configuration')
+        if value:
+            values[key] = value
+    if values.get('AI_GENERATION_PROVIDER', 'gemini') != 'gemini':
+        raise ValueError('The local AI file currently supports Gemini only')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', values.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')):
+        raise ValueError('Local Gemini model must be a model identifier')
+    env.update(values)
 
 
 def _venv_python() -> Path:
@@ -69,10 +134,14 @@ def ensure_dev_secrets() -> dict[str, str]:
     if path.exists():
         try:
             data = json.loads(path.read_text())
-            if all(len(data.get(k, "")) >= 32 for k in ("access", "refresh", "field", "oauth")):
+            if isinstance(data, dict) and all(isinstance(data.get(k), str) and len(data[k]) >= 32
+                                             for k in ("access", "refresh", "field", "oauth")):
                 return data
         except Exception:
             pass
+        raise ValueError('Restore the original local signing and encryption keys before starting')
+    if any((LOCAL / name).exists() for name in ('database.env', 'database.required', 'naivisense.db')):
+        raise ValueError('Existing data requires its original signing and encryption keys')
     data = {k: secrets.token_urlsafe(48) for k in ("access", "refresh", "field", "oauth")}
     path.write_text(json.dumps(data, indent=2))
     return data
@@ -84,7 +153,9 @@ def build_web(skip_build: bool) -> Path:
         if not (dist / "index.html").is_file():
             raise SystemExit("--no-build was used, but naivisense/build/web/index.html does not exist.")
         return dist
-    local_flutter = LOCAL / "flutter-sdk" / "bin" / ("flutter.bat" if os.name == "nt" else "flutter")
+    sdk = Path.home() / '.naivisense' / 'toolchains' / 'flutter-sdk'
+    if not sdk.is_dir(): sdk = LOCAL / 'flutter-sdk'
+    local_flutter = sdk / "bin" / ("flutter.bat" if os.name == "nt" else "flutter")
     flutter = shutil.which("flutter") or (str(local_flutter) if local_flutter.is_file() else None)
     if not flutter:
         raise SystemExit(
@@ -153,6 +224,8 @@ def main() -> int:
     (LOCAL / "uploads").mkdir(parents=True, exist_ok=True)
     secrets_data = ensure_dev_secrets()
 
+    database_env = {}
+    load_local_database_env(database_env)
     dist = None if args.api_only else build_web(args.no_build)
 
     env = os.environ.copy()
@@ -174,6 +247,8 @@ def main() -> int:
         }
     )
 
+    env.update(database_env)
+    load_local_ai_env(env)
     backend_cmd = [
         sys.executable,
         "-m",
@@ -183,7 +258,8 @@ def main() -> int:
         "--port",
         str(args.port),
     ]
-    print("[backend] Starting FastAPI + SQLite...")
+    database_name = 'PostgreSQL' if database_env else 'SQLite'
+    print(f"[backend] Starting FastAPI + {database_name}...")
     backend = subprocess.Popen(backend_cmd, cwd=BACKEND, env=env)
     tunnel = None
 

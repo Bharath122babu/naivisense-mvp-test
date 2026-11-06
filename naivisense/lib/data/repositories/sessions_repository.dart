@@ -3,6 +3,7 @@ import 'package:naivisense/data/models/scheduled_session_model.dart';
 import '../services/api_service.dart';
 import '../services/error_handler_service.dart';
 import '../models/session.dart';
+import '../models/api_page.dart';
 
 final sessionsRepositoryProvider = Provider<SessionsRepository>(
   (ref) => SessionsRepository(ref.read(apiServiceProvider)),
@@ -24,17 +25,37 @@ class SessionsRepository {
     }
   }
 
-  Future<List<SessionModel>> getSessions({required String childId}) async {
+  Future<ApiPage<SessionModel>> getSessionPage({
+    String? childId,
+    int offset = 0,
+    int limit = 25,
+  }) async {
     try {
-      final res = await _api.get('/sessions', params: {'childId': childId,'limit':100,'offset':0});
-      final list = res.data as List<dynamic>;
-      return list
-          .map((e) => SessionModel.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      throw ErrorHandlerService.handle(e);
+      final response = await _api.get(
+        '/sessions',
+        params: {
+          if (childId != null) 'childId': childId,
+          'limit': limit,
+          'offset': offset,
+        },
+      );
+      return ApiPage(
+        items: (response.data as List)
+            .map(
+              (row) =>
+                  SessionModel.fromJson(Map<String, dynamic>.from(row as Map)),
+            )
+            .toList(),
+        nextOffset: int.tryParse(response.headers.value('x-next-offset') ?? ''),
+      );
+    } catch (error) {
+      throw ErrorHandlerService.handle(error);
     }
   }
+
+  /// Bounded dashboard preview. Use getSessionPage for complete history.
+  Future<List<SessionModel>> getSessions({required String childId}) async =>
+      (await getSessionPage(childId: childId, limit: 100)).items;
 
   Future<SessionModel> updateSession(
     String sessionId,
@@ -67,7 +88,10 @@ class SessionsRepository {
         '/session-notes/$sessionId/notes',
         data: notes,
       );
-      return SessionModel.fromJson(res.data['data']);
+      return SessionModel.fromJson({
+        ...Map<String, dynamic>.from(res.data['data'] as Map),
+        'recurrence': res.data['recurrence'],
+      });
     } catch (e) {
       throw ErrorHandlerService.handle(e);
     }
@@ -82,7 +106,10 @@ class SessionsRepository {
         '/session-notes/$sessionId/notes',
         data: notes,
       );
-      return SessionModel.fromJson(res.data['data']);
+      return SessionModel.fromJson({
+        ...Map<String, dynamic>.from(res.data['data'] as Map),
+        'recurrence': res.data['recurrence'],
+      });
     } catch (e) {
       throw ErrorHandlerService.handle(e);
     }
@@ -137,7 +164,7 @@ class SessionsRepository {
     required String childId,
   }) async {
     try {
-      final res = await _api.get('/parent/child/$childId/sessions/history');
+      final res = await _api.get('/parent/child/$childId/schedule');
 
       if (res.data == null) return [];
 

@@ -1,4 +1,4 @@
-from fastapi import APIRouter,Body,Depends,File,UploadFile
+from fastapi import APIRouter,Body,Depends,File,UploadFile,Request
 from sqlalchemy.orm import Session
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 from ..db import get_db
@@ -17,7 +17,8 @@ def profile_dict(profile,user):
     out={key:getattr(profile,key) for key in fields}
     if user.role=='center_head':
         from ..services.media_links import signed_url
-        out['registration_doc_url_signed']=signed_url(profile.registration_doc_url)
+        from sqlalchemy.orm import object_session
+        out['registration_doc_url_signed']=signed_url(profile.registration_doc_url,db=object_session(profile))
     return out
 
 @router.get('')
@@ -45,12 +46,19 @@ def update(data:CentreUpdate=Body(...),user=Depends(require_roles('center_head')
     db.commit();return profile_dict(profile,user)
 
 @router.post('/registration-doc')
-def registration_document(document:UploadFile=File(...),user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
+def registration_document(request:Request,document:UploadFile=File(...),user=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
     from ..services.storage import save_upload_sync,SAFE_DOC,commit_upload,enqueue_replaced_media
     profile=db.get(models.CenterProfile,user.id)
     if not profile:raise AppError(404,'NOT_FOUND','Centre profile not found')
+    old=profile.registration_doc_url
+    db.rollback()
     path,url=save_upload_sync(document,category='documents',allowed=SAFE_DOC)
-    old=profile.registration_doc_url;profile.registration_doc_url=url
+    user=get_current_user(request,request.headers.get('authorization'),db)
+    if user.role!='center_head':raise AppError(403,'FORBIDDEN','Centre approval is required')
+    profile=db.query(models.CenterProfile).filter_by(user_id=user.id).populate_existing().with_for_update().one_or_none()
+    if not profile:raise AppError(404,'NOT_FOUND','Centre profile not found')
+    if profile.registration_doc_url!=old:raise AppError(409,'DOCUMENT_CHANGED','Registration proof changed during upload; refresh before trying again')
+    profile.registration_doc_url=url
     db.add(models.AuditEvent(actor_id=user.id,center_id=user.id,action='centre.registration_document_updated',target_id=user.id,details={}))
     enqueue_replaced_media(db,old)
     return commit_upload(db,path,lambda:profile_dict(profile,user))

@@ -4,6 +4,7 @@ import os
 from dataclasses import replace
 from datetime import datetime,timedelta,timezone
 import pytest
+import httpx
 from redis import RedisError
 from app import models
 from app.db import SessionLocal
@@ -13,6 +14,19 @@ from app.services import ai_limits,rate_limits,jobs,gemini
 from app.services.ai_draft_validation import validate
 from app.services.ai_context import ai_child_context
 from test_backend import bootstrap
+
+
+def test_provider_allows_slow_inference_with_bounded_connection_timeout(monkeypatch):
+    from app.services import provider_http
+    client=httpx.Client
+    def upstream(request):
+        timeouts=request.extensions['timeout']
+        assert timeouts['read']==45
+        assert timeouts['connect']==5 and timeouts['pool']==2
+        return httpx.Response(200,json={'answer':'generated'})
+    monkeypatch.setattr(provider_http.httpx,'Client',lambda **options:client(
+        transport=httpx.MockTransport(upstream),**options))
+    assert provider_http.request_json('https://provider.invalid',{},{})==(200,{'answer':'generated'})
 
 def test_provider_concurrency_has_bounded_shared_slots(monkeypatch,client):
     monkeypatch.setattr(ai_limits,'get_settings',lambda:replace(get_settings(),ai_provider_concurrency=1))

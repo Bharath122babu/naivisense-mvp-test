@@ -5,6 +5,7 @@ from alembic.config import Config
 import psycopg
 from psycopg import sql
 from app.log_keeper import configure_logging, log_event
+from app.config import _database_url
 
 def configure_runtime_role(conn,password,role_name='naivisense_app'):
     if len(password)<32: raise RuntimeError('RUNTIME_DB_PASSWORD must contain at least 32 random URL-safe characters')
@@ -29,17 +30,19 @@ def configure_runtime_role(conn,password,role_name='naivisense_app'):
     conn.execute(sql.SQL('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}').format(role))
     conn.execute(sql.SQL('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}').format(role))
     conn.execute(sql.SQL('REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {}').format(role))
-    conn.execute(sql.SQL('REVOKE UPDATE, DELETE ON audit_events FROM {}').format(role))
+    conn.execute(sql.SQL('REVOKE UPDATE, DELETE ON audit_events, clinical_revisions, consent_events FROM {}').format(role))
 
 
 def main():
+    url=_database_url()
+    if not url.startswith('postgresql+psycopg://'):
+        raise RuntimeError('Production migrations require an explicit PostgreSQL DATABASE_URL')
     password=os.environ['RUNTIME_DB_PASSWORD']
     if len(password)<32: raise RuntimeError('RUNTIME_DB_PASSWORD must contain at least 32 random URL-safe characters')
     migration=Config('alembic.ini')
     migration.attributes['keep_log_keeper']=True
     command.upgrade(migration,'head')
-    url=os.environ['DATABASE_URL'].replace('postgresql+psycopg://','postgresql://',1)
-    with psycopg.connect(url,connect_timeout=15) as conn:
+    with psycopg.connect(url.replace('postgresql+psycopg://','postgresql://',1),connect_timeout=15) as conn:
         configure_runtime_role(conn,password)
     log_event('MIGRATIONS_COMPLETE',component='migration',dedupe=False)
 

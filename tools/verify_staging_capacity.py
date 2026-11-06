@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import Counter, defaultdict
+from contextlib import AsyncExitStack
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -17,6 +18,7 @@ import platform
 import re
 from pathlib import Path
 import secrets
+import signal
 import socket
 import subprocess
 import sys
@@ -27,6 +29,30 @@ import httpx
 from sqlalchemy.engine import make_url
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def source_identity():
+    files = [*sorted((ROOT/'backend').rglob('*.py')), ROOT/'backend/requirements.lock',
+             ROOT/'tools/verify_staging_capacity.py', ROOT/'tools/capacity_asgi.py']
+    return {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in files if '__pycache__' not in p.parts}
+
+
+def stop_owned_server(server):
+    if os.name=='nt':
+        # terminate() leaves Windows worker children holding logs/sockets open.
+        # Select only the process tree created by this Popen invocation.
+        subprocess.run(['taskkill','/PID',str(server.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20)
+    else:
+        try:os.killpg(server.pid,signal.SIGTERM)
+        except ProcessLookupError:pass
+    try:server.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        if os.name!='nt':
+            try:os.killpg(server.pid,signal.SIGKILL)
+            except ProcessLookupError:pass
+        else:server.kill()
+        server.wait(timeout=10)
 
 
 def validate_environment():
@@ -40,7 +66,7 @@ def validate_environment():
                  db.host in {'localhost', '127.0.0.1'} and
                  redis.scheme == 'redis' and redis.hostname in {'localhost', '127.0.0.1'} and
                  redis.path == '/14' and not any(os.environ.get(k) for k in
-                     ('GEMINI_API_KEY', 'GOOGLE_CLIENT_SECRET', 'RECOVERY_SMTP_PASSWORD')))
+                     ('GEMINI_API_KEY', 'DEEPSEEK_API_KEY','MIMO_API_KEY','GOOGLE_CLIENT_SECRET', 'RECOVERY_SMTP_PASSWORD')))
     except Exception:
         valid = False
     if not valid:
@@ -124,28 +150,51 @@ def summary(values):
                                      for name, fraction in [('p50_ms',.5),('p95_ms',.95),('p99_ms',.99)]}, 'max_ms':round(max(values),1)}
 
 
+def response_allowed(kind,status,error):
+    if status in {200,201,204}:return True
+    # Concurrent clinical edits must invalidate an in-flight answer. This is a
+    # reported safety rejection, never permission to return stale care advice.
+    expected={429:'AI_QUOTA_EXCEEDED',503:'AI_BUSY',409:'AI_CONTEXT_CHANGED'}
+    return (kind=='ai' and isinstance(error,dict) and error.get('retryable') is True
+            and status in expected and error.get('code')==expected[status])
+
+
 async def workload(origin, actors, duration, interval):
     import socketio
     from app.db import SessionLocal
     from app import models
     from sqlalchemy import func
     latencies, route_latencies, statuses, failures = defaultdict(list), defaultdict(list), defaultdict(Counter), []
+    expected_rejections=Counter()
     sockets, socket_events = [], Counter()
     stop = asyncio.Event()
     max_leases = 0
+    max_client_loop_lag = 0.0
+
+    async def client_loop_probe():
+        nonlocal max_client_loop_lag
+        while not stop.is_set():
+            before = time.monotonic()
+            await asyncio.sleep(.1)
+            max_client_loop_lag = max(max_client_loop_lag, time.monotonic()-before-.1)
 
     async def request(client, kind, actor, method, path, **kwargs):
         before = time.monotonic()
         try:
-            r = await client.request(method, path, headers=actor['headers'], **kwargs)
+            # Distinct virtual users share bounded small pools, not one giant
+            # pool whose bookkeeping can stall the generator's socket heartbeats.
+            transport = clients[int(actor['id'][:8],16) % len(clients)]
+            r = await transport.request(method, path, headers=actor['headers'], **kwargs)
             statuses[kind][str(r.status_code)] += 1
-            allowed = {200, 201, 204}
-            if kind == 'ai':
-                code = (r.json().get('error') or {}).get('code') if r.status_code in {429,503} else None
-                if code in {'AI_BUSY','AI_QUOTA_EXCEEDED'}:
-                    allowed.add(r.status_code)
-            if r.status_code not in allowed:
-                failures.append({'kind':kind, 'status':r.status_code})
+            try:error=r.json().get('error',{}) if r.status_code>=400 else {}
+            except (ValueError,AttributeError):error={}
+            if not isinstance(error,dict):error={}
+            code=error.get('code')
+            if not isinstance(code,str) or not re.fullmatch('[A-Z_]{1,64}',code):code=None
+            if not response_allowed(kind,r.status_code,error):
+                failures.append({'kind':kind, 'status':r.status_code,'code':code})
+            elif r.status_code>=400:
+                expected_rejections[code]+=1
             return r
         except httpx.HTTPError as error:
             statuses[kind][type(error).__name__] += 1
@@ -156,16 +205,25 @@ async def workload(origin, actors, duration, interval):
             route=re.sub(r'/(?:[0-9a-f]{24}|[0-9a-f]{32}\.mp4)(?=/|$)','/:id',path.split('?',1)[0])
             route_latencies[method+' '+route].append(elapsed)
 
-    async with httpx.AsyncClient(base_url=origin, timeout=20, limits=httpx.Limits(max_connections=350, max_keepalive_connections=250)) as client:
+    async with AsyncExitStack() as stack:
+        clients = [await stack.enter_async_context(httpx.AsyncClient(base_url=origin,timeout=20,
+            limits=httpx.Limits(max_connections=35,max_keepalive_connections=25,keepalive_expiry=3)))
+            for _ in range(10)]
+        client = clients[0]
         # Actual sockets, not HTTP probes. Stagger startup to avoid an artificial SYN flood.
         async def connect(index, actor):
             await asyncio.sleep(index * .02)
             connection = socketio.AsyncClient(reconnection=False, logger=False, engineio_logger=False)
+            @connection.event
+            async def disconnect(reason):
+                if not stop.is_set():
+                    socket_events['unplanned_disconnect:'+str(reason)] += 1
             @connection.on('dataChanged')
             async def event(data):
-                socket_events['dataChanged'] += 1
-                if data.get('capacity_actor') != actor['id']:
-                    socket_events['wrong_actor'] += 1
+                if 'capacity_actor' in data:
+                    socket_events['dataChanged'] += 1
+                    if data.get('capacity_actor') != actor['id']:socket_events['wrong_actor'] += 1
+                else:socket_events['outbox_resync_events']+=1
             try:
                 token = actor['headers']['Authorization'][7:]
                 await connection.connect(origin, transports=['websocket'], auth={'token':token}, wait_timeout=20)
@@ -234,7 +292,7 @@ async def workload(origin, actors, duration, interval):
                 try: await asyncio.wait_for(stop.wait(),timeout=.25)
                 except asyncio.TimeoutError: pass
 
-        tasks = [asyncio.create_task(fn()) for fn in (uploads,ai,leases)]
+        tasks = [asyncio.create_task(fn()) for fn in (uploads,ai,leases,client_loop_probe)]
         try:
             await asyncio.gather(*(virtual(i,a) for i,a in enumerate(actors)))
         finally:
@@ -249,23 +307,37 @@ async def workload(origin, actors, duration, interval):
               'requests':{kind:{**summary(values),'statuses':dict(statuses[kind])} for kind,values in latencies.items()},
               'routes':{route:summary(values) for route,values in route_latencies.items()},
               'runner':{'platform':platform.platform(),'logical_cpus':os.cpu_count()},
+              'max_client_event_loop_lag_ms':round(max_client_loop_lag*1000,1),
+              'generator_http_pools':10,
+              'generator_total_http_connection_limit':350,
+              'expected_ai_rejections':dict(expected_rejections),
               'unexpected_failures':len(failures),'failure_samples':failures[:20],
               'ai_provider':'delayed local simulation; actual Gemini latency/cost/quality not tested',
               'scope':'Localhost CI PostgreSQL/Redis, synthetic records; not the live host or a physical phone.'}
+    attempts=sum(sum(counts.values()) for counts in statuses.values())
+    successful=sum(count for counts in statuses.values() for status,count in counts.items() if status.isdigit() and 200<=int(status)<300)
+    rejected=sum(count for counts in statuses.values() for status,count in counts.items() if status.isdigit() and int(status)>=400)
+    result['throughput']={'model':'closed-loop; actual attempts, not an open-loop offered-load guarantee',
+        'attempted':attempts,'successful':successful,'http_rejected':rejected,
+        'transport_failures':attempts-successful-rejected,
+        'attempted_rps':round(attempts/result['duration_seconds'],2),
+        'successful_rps':round(successful/result['duration_seconds'],2)}
+    result['background_delivery_enabled']=True
     return result
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--users',type=int,default=250,choices=[50,250])
+    parser.add_argument('--users',type=int,default=250,choices=[50,250,1000])
     parser.add_argument('--duration',type=int,default=600)
     parser.add_argument('--interval',type=float,default=6)
     parser.add_argument('--output',type=Path,required=True)
     args = parser.parse_args(argv)
     validate_environment()
+    source_start = source_identity()
     if not 30 <= args.duration <= 1800 or not 1 <= args.interval <= 30:
         parser.error('Duration must be 30–1800 seconds and interval 1–30 seconds')
-    os.environ.update(NAIVISENSE_CAPACITY_TEST='true',ENVIRONMENT='development',PUBLIC_TEST_MODE='false',AUTO_CREATE_SCHEMA='false',JOBS_ENABLED='false',SERVE_FRONTEND='false',API_WORKERS='2')
+    os.environ.update(NAIVISENSE_CAPACITY_TEST='true',ENVIRONMENT='development',PUBLIC_TEST_MODE='false',AUTO_CREATE_SCHEMA='false',JOBS_ENABLED='true',SERVE_FRONTEND='false',API_WORKERS='2')
     sys.path.insert(0,str(ROOT/'backend'))
     actors = seed(args.users)
     with tempfile.TemporaryDirectory(prefix='naivisense-capacity-') as folder:
@@ -278,7 +350,7 @@ def main(argv=None):
         origin=f'http://127.0.0.1:{port}'
         env=os.environ.copy();env['PYTHONPATH']=os.pathsep.join([str(ROOT/'backend'),str(ROOT/'tools')])
         with (Path(folder)/'server.log').open('w') as log:
-            server=subprocess.Popen([sys.executable,'-m','uvicorn','capacity_asgi:asgi_app','--host','127.0.0.1','--port',str(port),'--workers','2','--no-access-log'],cwd=ROOT,env=env,stdout=log,stderr=log)
+            server=subprocess.Popen([sys.executable,'-m','uvicorn','capacity_asgi:asgi_app','--host','127.0.0.1','--port',str(port),'--workers','2','--no-access-log'],cwd=ROOT,env=env,stdout=log,stderr=log,start_new_session=os.name!='nt')
             try:
                 for _ in range(100):
                     try:
@@ -288,23 +360,24 @@ def main(argv=None):
                 else:raise RuntimeError('Isolated capacity server did not become ready')
                 result=asyncio.run(workload(origin,actors,args.duration,args.interval))
             finally:
-                server.terminate()
-                try:server.wait(timeout=20)
-                except subprocess.TimeoutExpired:server.kill();server.wait()
+                stop_owned_server(server)
                 args.output.parent.mkdir(parents=True,exist_ok=True)
                 diagnostic=(Path(folder)/'server.log').read_text(errors='replace')[-65536:]
                 diagnostic=re.sub(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+','[REDACTED-TOKEN]',diagnostic)
                 diagnostic=re.sub(r'postgresql(?:\+psycopg)?://[^\s]+','[REDACTED-DB-URL]',diagnostic)
                 args.output.with_suffix('.server.log').write_text(diagnostic)
-        result.update(commit=os.environ.get('GITHUB_SHA'),recorded_at=datetime.now(timezone.utc).isoformat())
+        result.update(commit=os.environ.get('GITHUB_SHA'),recorded_at=datetime.now(timezone.utc).isoformat(),
+                      source_sha256=source_start,source_unchanged_during_run=source_start==source_identity())
         result['passed']=(result['unexpected_failures']==0 and result['socket_connected']==args.users and result['socket_remaining']==args.users
                           and result['socket_events'].get('dataChanged',0)>=args.users and result['socket_events'].get('wrong_actor',0)==0
+                          and result['socket_events'].get('outbox_resync_events',0)>0
+                          and result['max_client_event_loop_lag_ms']<=1000
                           and result['ready_after']==200 and 0<result['max_provider_leases']<=2
                           and result['requests'].get('ai',{}).get('statuses',{}).get('200',0)>0
                           and all(result['requests'].get(kind,{}).get('p95_ms',float('inf'))<=2000 for kind in ('read','write')))
         args.output.parent.mkdir(parents=True,exist_ok=True)
         args.output.write_text(json.dumps(result,indent=2)+'\n')
-        print(json.dumps(result,indent=2))
+        print(json.dumps({k:v for k,v in result.items() if k not in {'source_sha256','routes'}},indent=2))
         if not result['passed']:raise SystemExit(1)
 
 

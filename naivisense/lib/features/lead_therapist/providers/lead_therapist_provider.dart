@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/child.dart';
 import '../../../data/models/concern.dart';
@@ -5,17 +6,26 @@ import '../../../data/repositories/children_repository.dart';
 import '../../../data/repositories/concerns_repository.dart';
 import '../../../data/services/error_handler_service.dart';
 
-final ltChildrenProvider = FutureProvider<List<ChildModel>>(
-  (ref) => ref.read(childrenRepositoryProvider).getChildren(),
+final ltChildrenProvider = FutureProvider.autoDispose<List<ChildModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'children',
+    load: () => ref.read(childrenRepositoryProvider).getChildren(),
+  ),
 );
 
 // Lead therapist sees all open concerns across all children
-final ltAllOpenConcernsProvider =
-    FutureProvider.family<List<ConcernModel>, String>((ref, childId) =>
-        ref.read(concernsRepositoryProvider).getConcerns(
-              childId: childId,
-              status: 'open',
-            ));
+final ltAllOpenConcernsProvider = FutureProvider.autoDispose
+    .family<List<ConcernModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'concerns',
+        childId: childId,
+        load: () => ref
+            .read(concernsRepositoryProvider)
+            .getConcerns(childId: childId, status: 'open'),
+      ),
+    );
 
 // ── Resolve Concern state ─────────────────────────────────────────────────
 

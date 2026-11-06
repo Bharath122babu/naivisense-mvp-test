@@ -1,7 +1,8 @@
 class ReviewModel {
   final String id;
+  final int version;
   final String childId;
-  final String reviewType;   // monthly | quarterly
+  final String reviewType; // monthly | quarterly
   final String createdBy;
   final DateTime periodStart;
   final DateTime periodEnd;
@@ -9,11 +10,12 @@ class ReviewModel {
   final String? adminNotes;
   final List<String> videoIds;
   final String? assessmentId;
-  final String status;       // draft | published
+  final String status; // draft | published
   final DateTime createdAt;
 
   const ReviewModel({
     required this.id,
+    this.version = 1,
     required this.childId,
     required this.reviewType,
     required this.createdBy,
@@ -30,20 +32,26 @@ class ReviewModel {
   bool get isPublished => status == 'published';
 
   factory ReviewModel.fromJson(Map<String, dynamic> j) => ReviewModel(
-        id:                j['_id'] as String? ?? '',
-        childId:           j['child_id'] as String? ?? '',
-        reviewType:        j['review_type'] as String? ?? 'monthly',
-        createdBy:         j['created_by'] as String? ?? '',
-        periodStart:       DateTime.tryParse(j['period_start'] as String? ?? '') ?? DateTime.now(),
-        periodEnd:         DateTime.tryParse(j['period_end'] as String? ?? '') ?? DateTime.now(),
-        textObservations:  j['text_observations'] as String? ?? '',
-        adminNotes:        j['admin_notes'] as String?,
-        videoIds:          (j['video_ids'] as List<dynamic>?)
-                               ?.map((e) => e.toString()).toList() ?? [],
-        assessmentId:      j['assessment_id'] as String?,
-        status:            j['status'] as String? ?? 'draft',
-        createdAt:         DateTime.tryParse(j['created_at'] as String? ?? '') ?? DateTime.now(),
-      );
+    id: j['_id'] as String? ?? '',
+    version: (j['version'] as num?)?.toInt() ?? 1,
+    childId: j['child_id'] as String? ?? '',
+    reviewType: j['review_type'] as String? ?? 'monthly',
+    createdBy: j['created_by'] as String? ?? '',
+    periodStart:
+        DateTime.tryParse(j['period_start'] as String? ?? '') ?? DateTime.now(),
+    periodEnd:
+        DateTime.tryParse(j['period_end'] as String? ?? '') ?? DateTime.now(),
+    textObservations: j['text_observations'] as String? ?? '',
+    adminNotes: j['admin_notes'] as String?,
+    videoIds:
+        (j['video_ids'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+        [],
+    assessmentId: j['assessment_id'] as String?,
+    status: j['status'] as String? ?? 'draft',
+    createdAt:
+        DateTime.tryParse(j['created_at'] as String? ?? '') ?? DateTime.now(),
+  );
 
-  String get typeLabel => reviewType == 'quarterly' ? 'Quarterly Review' : 'Monthly Review';
+  String get typeLabel =>
+      reviewType == 'quarterly' ? 'Quarterly Review' : 'Monthly Review';
 }

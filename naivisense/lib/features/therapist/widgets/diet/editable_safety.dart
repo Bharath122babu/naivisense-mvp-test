@@ -30,7 +30,10 @@ class _EditableSafetyState extends State<EditableSafety> {
             Expanded(
               child: Text(
                 "Safety Instructions",
-                style: TextStyle(fontSize: r.sp(16), fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: r.sp(16),
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -130,6 +133,7 @@ class _SafetyCardState extends State<_SafetyCard> {
                 ),
 
                 IconButton(
+                  tooltip: 'Remove safety instruction',
                   onPressed: widget.onDelete,
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                 ),

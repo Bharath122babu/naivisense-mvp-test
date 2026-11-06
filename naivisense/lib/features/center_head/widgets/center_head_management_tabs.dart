@@ -53,13 +53,13 @@ class CenterHeadManagementTabs extends StatefulWidget {
 
 class _CenterHeadManagementTabsState extends State<CenterHeadManagementTabs> {
   int _tab = 0;
+  final Set<int> _built = {0};
 
   // Therapists (index 0) is the default tab, so it's real from the
   // first frame. Parents/Children join this set — permanently — the
   // first time their tab is opened; only indices in this set get the
   // real section widget below, everything else gets a cheap
   // placeholder that costs nothing to build.
-  final Set<int> _built = {0};
 
   void _selectTab(int index) {
     setState(() {
@@ -124,22 +124,29 @@ class _CenterHeadManagementTabsState extends State<CenterHeadManagementTabs> {
 
           r.gapH(16, tablet: 18, desktop: 20),
 
-          IndexedStack(
-            index: _tab,
+          // Offstage preserves search/page state but contributes zero size.
+          // IndexedStack instead retained the tallest directory's height.
+          Stack(
             alignment: Alignment.topLeft,
             children: [
-              _built.contains(0)
-                  ? TherapistsSection(therapists: widget.therapists)
-                  : const SizedBox.shrink(),
-              _built.contains(1)
-                  ? ParentsSection(
-                      parents: widget.parents,
-                      children: widget.children,
-                    )
-                  : const SizedBox.shrink(),
-              _built.contains(2)
-                  ? ChildrenSection(children: widget.children)
-                  : const SizedBox.shrink(),
+              if (_built.contains(0))
+                Offstage(
+                  offstage: _tab != 0,
+                  child: TherapistsSection(therapists: widget.therapists),
+                ),
+              if (_built.contains(1))
+                Offstage(
+                  offstage: _tab != 1,
+                  child: ParentsSection(
+                    parents: widget.parents,
+                    children: widget.children,
+                  ),
+                ),
+              if (_built.contains(2))
+                Offstage(
+                  offstage: _tab != 2,
+                  child: ChildrenSection(children: widget.children),
+                ),
             ],
           ),
         ],

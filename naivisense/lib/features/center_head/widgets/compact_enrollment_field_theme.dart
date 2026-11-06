@@ -27,15 +27,15 @@ class CompactEnrollmentFieldTheme extends StatelessWidget {
         inputDecorationTheme: base.inputDecorationTheme.copyWith(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 13,
-            vertical: 10,
+            vertical: 14,
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: AppColors.divider),
+            borderSide: const BorderSide(color: AppColors.controlBorder),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: AppColors.divider),
+            borderSide: const BorderSide(color: AppColors.controlBorder),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),

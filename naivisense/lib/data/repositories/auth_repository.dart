@@ -32,23 +32,6 @@ class AuthRepository {
     }
   }
 
-  Future<AuthResponse> register(RegisterRequest req) async {
-    try {
-      final res = await _api.post('/auth/register', data: req.toJson());
-      final auth = AuthResponse.fromJson(res.data as Map<String, dynamic>);
-      if (auth.verificationRequired) return auth;
-      await StorageService.instance.saveTokens(
-        access: auth.accessToken,
-        refresh: auth.refreshToken,
-      );
-
-      await StorageService.instance.saveUserId(auth.user.id);
-      return auth;
-    } catch (e) {
-      throw ErrorHandlerService.handle(e);
-    }
-  }
-
   Future<void> requestPasswordReset(String email) async {
     try {
       await _api.post('/auth/forgot-password', data: {'email': email.trim()});
@@ -143,7 +126,20 @@ class AuthRepository {
   }
 
   Future<void> logoutEverywhere() async {
-    await _api.post('/auth/logout-all');
+    try {
+      await _api.post('/auth/logout-all');
+    } catch (e) {
+      // An expired/revoked session cannot prove other sessions were revoked.
+      final failure = ErrorHandlerService.handle(e);
+      if (failure.code == 'UNAUTHORIZED') {
+        await StorageService.instance.clearAll();
+        throw const AppException(
+          'You are signed out on this device. Other sessions could not be confirmed as signed out. Sign in again to retry signing out everywhere.',
+          code: 'OTHER_SESSIONS_UNCONFIRMED',
+        );
+      }
+      throw failure;
+    }
     await StorageService.instance.clearAll();
   }
 

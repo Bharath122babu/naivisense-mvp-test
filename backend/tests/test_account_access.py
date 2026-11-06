@@ -5,7 +5,7 @@ import pytest
 from app import models
 from app.db import SessionLocal
 from app.security import hash_password
-from test_backend import bootstrap,auth,_counter
+from test_backend import bootstrap,auth,_counter,provision_center
 
 @pytest.fixture
 def admin(client):
@@ -19,12 +19,40 @@ def admin(client):
 
 def pending_centre(client):
     n=next(_counter)
-    response=client.post('/api/v1/auth/register',json={'name':'Applicant','center_name':'Synthetic centre','phone':f'+91988400{n:04d}',
+    response=provision_center(client,{'name':'Applicant','center_name':'Synthetic centre','phone':f'+91988400{n:04d}',
         'password':'strongpass123','city':'Indore','registration_number':'SYNTHETIC-REG'})
     assert response.status_code==201,response.text
-    return response.json(),auth(response.json()['accessToken'])
+    ident=response.json()['user']['_id']
+    with SessionLocal() as db:
+        profile=db.get(models.CenterProfile,ident);profile.status='pending';profile.centre_code=None
+        db.get(models.User,ident).must_change_password=False;db.commit()
+    login=client.post('/api/v1/auth/login',json={'phone':f'+91988400{n:04d}','password':'strongpass123'}).json()
+    return login,auth(login['accessToken'])
 
 def token_from(link):return parse_qs(urlsplit(link).fragment.split('?',1)[1])['token'][0]
+
+
+def test_public_centre_signup_is_removed_and_creation_requires_operator(client,admin):
+    payload={'name':'Private head','center_name':'Private clinic','phone':'+919898001234','email':'private-head@example.com'}
+    assert '/api/v1/auth/register' not in client.app.openapi()['paths']
+    assert client.post('/api/v1/auth/register',json=payload).status_code==404
+    assert client.post('/api/v1/users/center-heads',json=payload).status_code==401
+    family=bootstrap(client,'Cannot create centre')
+    for header in [family['H'],family['P'],family['T']]:
+        assert client.post('/api/v1/users/center-heads',headers=header,json=payload).status_code==403
+    created=client.post('/api/v1/users/center-heads',headers=admin,json=payload)
+    assert created.status_code==201,created.text
+    data=created.json();ident=data['user']['_id']
+    assert data['user']['role']=='center_head' and data['user']['centreStatus']=='active'
+    assert data['profile']['centre_code'].startswith('NVS-')
+    assert 'accessToken' not in data and 'refreshToken' not in data
+    assert not created.headers.get('set-cookie')
+    assert client.get('/api/v1/auth/me',headers=admin).json()['role']=='platform_admin'
+    with SessionLocal() as db:
+        assert db.query(models.AuditEvent).filter_by(actor_id=client.get('/api/v1/auth/me',headers=admin).json()['_id'],action='centre.created',target_id=ident).count()==1
+    accepted=client.post('/api/v1/auth/accept-invite',json={'token':token_from(data['invite_url']),'password':'chosen centre password'})
+    assert accepted.status_code==200 and accepted.json()['user']['_id']==ident
+    assert client.post('/api/v1/users/center-heads',headers=admin,json=payload).status_code==409
 
 def test_pending_centre_waits_for_admin_and_receives_unique_code(client,admin):
     data,head=pending_centre(client);ident=data['user']['_id']
@@ -50,7 +78,7 @@ def test_admin_cannot_read_clinical_data_and_head_cannot_approve(client,admin):
     for endpoint in ['/api/v1/children','/api/v1/children/'+family['child']['_id'],'/api/v1/centre','/api/v1/users/staff']:
         assert client.get(endpoint,headers=admin).status_code==403
     assert client.post('/api/v1/admin/centres/'+family['center']['id']+'/approve',headers=family['H']).status_code==403
-    assert client.post('/api/v1/auth/register',json={'role':'platform_admin','name':'Attacker','phone':'+919898000002','password':'strongpass123'}).status_code==403
+    assert client.post('/api/v1/auth/register',json={'role':'platform_admin','name':'Attacker','phone':'+919898000002','password':'strongpass123'}).status_code==404
 
 def test_suspension_revokes_every_device_and_reactivation_keeps_code(client,admin):
     family=bootstrap(client,'Suspension');ident=family['center']['id']
@@ -114,6 +142,8 @@ def test_registration_document_is_available_to_review_without_clinical_access(cl
     assert uploaded.status_code==200,uploaded.text
     signed=uploaded.json()['registration_doc_url_signed']
     assert client.get(signed).status_code==200
+    assert client.get(uploaded.json()['registration_doc_url'],headers=head).status_code==200
+    assert client.get(uploaded.json()['registration_doc_url'],headers=admin).status_code==200
     listing=client.get('/api/v1/admin/centres',headers=admin,params={'status':'pending'}).json()
     row=next(x for x in listing if x['_id']==data['user']['_id'])
     assert row['registration_doc_url_signed']

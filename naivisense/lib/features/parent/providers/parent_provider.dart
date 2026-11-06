@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,98 +34,186 @@ final parentTodayClockProvider = StreamProvider.autoDispose<DateTime>(
   ),
 );
 
-final parentChildrenProvider = FutureProvider<List<ChildModel>>(
-  (ref) => ref.read(childrenRepositoryProvider).getChildren(),
+final parentChildrenProvider = FutureProvider.autoDispose<List<ChildModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'children',
+    load: () => ref.read(childrenRepositoryProvider).getChildren(),
+  ),
 );
 
-final parentActivePlanProvider = FutureProvider.family<HomePlanModel?, String>(
-  (ref, childId) =>
-      ref.read(homePlansRepositoryProvider).getActivePlan(childId),
-);
+final parentActivePlanProvider = FutureProvider.autoDispose
+    .family<HomePlanModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'home_plan',
+        childId: childId,
+        load: () =>
+            ref.read(homePlansRepositoryProvider).getActivePlan(childId),
+      ),
+    );
 
 /// The child's clinical assessment (latest/previous/initial snapshots),
 /// used by the Progress tab. `child_id` is unique per assessment doc, so
 /// at most one result comes back from `getAssessments`.
-final parentAssessmentProvider =
-    FutureProvider.family<AssessmentModel?, String>((ref, childId) async {
-      final list = await ref
-          .read(assessmentsRepositoryProvider)
-          .getAssessments(childId);
-      return list.isNotEmpty ? list.first : null;
-    });
+final parentAssessmentProvider = FutureProvider.autoDispose
+    .family<AssessmentModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'assessments',
+        childId: childId,
+        load: () async {
+          final list = await ref
+              .read(assessmentsRepositoryProvider)
+              .getAssessments(childId);
+          return list.isNotEmpty ? list.first : null;
+        },
+      ),
+    );
 
 /// Previously-logged home-plan tasks for a child — used to restore
 /// "Done" state on the Today tab after the app is reopened.
-final parentTaskLogsProvider =
-    FutureProvider.family<List<HomeTaskLogEntry>, String>(
-      (ref, childId) =>
-          ref.read(homePlansRepositoryProvider).getTaskLogs(childId: childId),
+final parentTaskLogsProvider = FutureProvider.autoDispose
+    .family<List<HomeTaskLogEntry>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'home_logs',
+        childId: childId,
+        load: () =>
+            ref.read(homePlansRepositoryProvider).getTaskLogs(childId: childId),
+      ),
     );
 
-final parentDietPlanProvider = FutureProvider.family<DietPlanModel?, String>(
-  (ref, childId) =>
-      ref.read(dietPlansRepositoryProvider).getActivePlan(childId),
-);
-
-final parentSessionsProvider =
-    FutureProvider.family<List<SessionModel>, String>(
-      (ref, childId) =>
-          ref.read(sessionsRepositoryProvider).getSessions(childId: childId),
+final parentDietPlanProvider = FutureProvider.autoDispose
+    .family<DietPlanModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'diet_plan',
+        childId: childId,
+        load: () =>
+            ref.read(dietPlansRepositoryProvider).getActivePlan(childId),
+      ),
     );
 
-final parentPendingAttendanceProvider =
-    FutureProvider.family<List<SessionModel>, String>((ref, childId) {
-      return ref
-          .read(sessionsRepositoryProvider)
-          .getPendingAttendanceSessions(childId: childId);
-    });
-
-final parentUpcomingSessionsProvider =
-    FutureProvider.family<List<SessionModel>, String>((ref, childId) {
-      return ref
-          .read(sessionsRepositoryProvider)
-          .getUpcomingSessions(childId: childId);
-    });
-
-final parentScheduledSessionProvider =
-    FutureProvider.family<List<ScheduledSessionModel>, String>((ref, childId) {
-      return ref
-          .read(sessionsRepositoryProvider)
-          .getScheduledSession(childId: childId);
-    });
-
-final parentAlertsProvider = FutureProvider.family<List<AlertModel>, String>(
-  (ref, childId) => ref.read(alertsRepositoryProvider).getAlerts(childId),
-);
-
-final parentGoalsProvider = FutureProvider.family<List<GoalModel>, String>(
-  (ref, childId) =>
-      ref.read(goalsRepositoryProvider).getGoals(childId: childId),
-);
-
-final parentReviewsProvider = FutureProvider.family<List<ReviewModel>, String>(
-  (ref, childId) =>
-      ref.read(reviewsRepositoryProvider).getReviews(childId: childId),
-);
-
-final parentVideosProvider =
-    FutureProvider.family<List<VideoItemModel>, String>(
-      (ref, childId) =>
-          ref.read(videosRepositoryProvider).getVideos(childId: childId),
+final parentSessionsProvider = FutureProvider.autoDispose
+    .family<List<SessionModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        childId: childId,
+        load: () =>
+            ref.read(sessionsRepositoryProvider).getSessions(childId: childId),
+      ),
     );
 
-final parentPaymentsProvider = FutureProvider<List<PaymentModel>>(
-  (ref) => ref.read(paymentsRepositoryProvider).getPayments(),
+final parentPendingAttendanceProvider = FutureProvider.autoDispose
+    .family<List<SessionModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        childId: childId,
+        load: () async {
+          return ref
+              .read(sessionsRepositoryProvider)
+              .getPendingAttendanceSessions(childId: childId);
+        },
+      ),
+    );
+
+final parentUpcomingSessionsProvider = FutureProvider.autoDispose
+    .family<List<SessionModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        childId: childId,
+        load: () async {
+          return ref
+              .read(sessionsRepositoryProvider)
+              .getUpcomingSessions(childId: childId);
+        },
+      ),
+    );
+
+final parentScheduledSessionProvider = FutureProvider.autoDispose
+    .family<List<ScheduledSessionModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'sessions',
+        childId: childId,
+        load: () async {
+          return ref
+              .read(sessionsRepositoryProvider)
+              .getScheduledSession(childId: childId);
+        },
+      ),
+    );
+
+final parentAlertsProvider = FutureProvider.autoDispose
+    .family<List<AlertModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'alerts',
+        childId: childId,
+        load: () => ref.read(alertsRepositoryProvider).getAlerts(childId),
+      ),
+    );
+
+final parentGoalsProvider = FutureProvider.autoDispose
+    .family<List<GoalModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'goals',
+        childId: childId,
+        load: () =>
+            ref.read(goalsRepositoryProvider).getGoals(childId: childId),
+      ),
+    );
+
+final parentReviewsProvider = FutureProvider.autoDispose
+    .family<List<ReviewModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'reviews',
+        childId: childId,
+        load: () =>
+            ref.read(reviewsRepositoryProvider).getReviews(childId: childId),
+      ),
+    );
+
+final parentVideosProvider = FutureProvider.autoDispose
+    .family<List<VideoItemModel>, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'videos',
+        childId: childId,
+        load: () =>
+            ref.read(videosRepositoryProvider).getVideos(childId: childId),
+      ),
+    );
+
+final parentPaymentsProvider = FutureProvider.autoDispose<List<PaymentModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'payments',
+    load: () => ref.read(paymentsRepositoryProvider).getPayments(),
+  ),
 );
 
-final parentChatThreadProvider = FutureProvider<ChatThreadModel>(
-  (ref) => ref.read(chatbotRepositoryProvider).getOrCreateThread(),
+final parentChatThreadProvider = FutureProvider.autoDispose<ChatThreadModel>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'chat',
+    load: () => ref.read(chatbotRepositoryProvider).getOrCreateThread(),
+  ),
 );
 
-final parentChatMessagesProvider =
-    FutureProvider.family<List<ChatMessageModel>, String>(
-      (ref, threadId) =>
-          ref.read(chatbotRepositoryProvider).getMessages(threadId),
+final parentChatMessagesProvider = FutureProvider.autoDispose
+    .family<List<ChatMessageModel>, String>(
+      (ref, threadId) => resourceRead(
+        ref,
+        resource: 'chat',
+        load: () => ref.read(chatbotRepositoryProvider).getMessages(threadId),
+      ),
     );
 
 class ChatSendState {
@@ -195,9 +284,7 @@ class TaskLogNotifier extends Notifier<TaskLogState> {
     }
   }
 
-  /// Inverse of [logTask] — same persistence mechanism (the repository
-  /// call, then the caller flips [taskLogSessionProvider] only once this
-  /// succeeds), just the opposite HTTP verb.
+  /// Inverse of [logTask]. Callers refresh the stored task logs after success.
   Future<bool> unlogTask({
     required String planId,
     required String taskId,

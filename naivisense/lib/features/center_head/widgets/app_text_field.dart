@@ -29,6 +29,7 @@ class AppTextField extends StatelessWidget {
       validator: validator,
       style: TextStyle(fontSize: r.sp(14, tablet: 15, desktop: 16)),
       decoration: InputDecoration(
+        labelText: hint,
         hintText: hint,
         hintStyle: TextStyle(
           fontSize: r.sp(14, tablet: 15, desktop: 16),
@@ -56,7 +57,10 @@ class AppTextField extends StatelessWidget {
 
         enabledBorder: OutlineInputBorder(
           borderRadius: r.borderRadius(12, tablet: 14, desktop: 16),
-          borderSide: const BorderSide(color: AppColors.divider, width: 1),
+          borderSide: const BorderSide(
+            color: AppColors.controlBorder,
+            width: 1,
+          ),
         ),
 
         focusedBorder: OutlineInputBorder(
@@ -69,12 +73,12 @@ class AppTextField extends StatelessWidget {
 
         errorBorder: OutlineInputBorder(
           borderRadius: r.borderRadius(12, tablet: 14, desktop: 16),
-          borderSide: const BorderSide(color: Colors.red),
+          borderSide: const BorderSide(color: AppColors.error),
         ),
 
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: r.borderRadius(12, tablet: 14, desktop: 16),
-          borderSide: const BorderSide(color: Colors.red, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
       ),
     );

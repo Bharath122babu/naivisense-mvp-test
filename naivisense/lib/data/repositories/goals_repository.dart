@@ -22,4 +22,21 @@ class GoalsRepository {
       throw ErrorHandlerService.handle(e);
     }
   }
+
+  Future<GoalModel> update(
+    GoalModel original,
+    Map<String, dynamic> changes,
+  ) async {
+    try {
+      final response = await _api.patch(
+        '/goals/${original.id}',
+        data: {...changes, 'expected_version': original.version},
+      );
+      return GoalModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } catch (error) {
+      throw ErrorHandlerService.handle(error);
+    }
+  }
 }

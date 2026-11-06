@@ -6,20 +6,19 @@ import re
 from app.main import app
 from app.db import SessionLocal
 from app import models
+from test_backend import admin_headers
 
 
 METHODS = {"get", "post", "put", "patch", "delete"}
 PUBLIC_VALIDATION_ROUTES = {
     ("POST", "/api/v1/auth/join-requests"),
     ("POST", "/api/v1/auth/join-status"),
-    ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/accept-invite"),
     ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/forgot-password"),
     ("POST", "/api/v1/auth/reset-password"),
     ("POST", "/api/v1/auth/verify-email"),
     ("POST", "/api/v1/auth/resend-verification"),
-    ("POST", "/api/v1/users/center-heads"),
     ("GET", "/api/v1/google/callback"),
 }
 
@@ -47,7 +46,8 @@ def _request(client, method: str, path: str, headers=None):
 
 def _center(client, suffix: str):
     response = client.post(
-        "/api/v1/auth/register",
+        "/api/v1/users/center-heads",
+        headers=admin_headers(client),
         json={
             "name": "Connection Audit Center",
             "phone": f"+919800000{suffix}01",
@@ -58,8 +58,10 @@ def _center(client, suffix: str):
     )
     assert response.status_code == 201, response.text
     result=response.json()
+    result.update(client.post("/api/v1/auth/login",json={"phone":f"+919800000{suffix}01","password":"AuditPass123!"}).json())
     with SessionLocal() as db:
-        db.get(models.CenterProfile,result["user"]["_id"]).status="active";db.commit()
+        db.get(models.CenterProfile,result["user"]["_id"]).status="active"
+        db.get(models.User,result["user"]["_id"]).must_change_password=False;db.commit()
     return result
 
 

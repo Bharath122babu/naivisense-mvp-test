@@ -13,14 +13,13 @@ class StepNavigationButtons extends StatelessWidget {
 
   const StepNavigationButtons({
     super.key,
-    int? step,
-    int? currentStep,
-    this.totalSteps = 6,
+    required this.step,
+    required this.totalSteps,
     required this.loading,
     required this.onBack,
     required this.onNext,
-    this.finalLabel = 'Submit',
-  }) : step = (step ?? currentStep) ?? 0;
+    this.finalLabel = 'Enroll Therapist',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -36,12 +35,12 @@ class StepNavigationButtons extends StatelessWidget {
         children: [
           if (step > 0) ...[
             Expanded(
-              child: SizedBox(
-                height: r.isMobile ? r.h(42) : r.h(44),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
                 child: AppButton(
                   label: 'Back',
                   outlined: true,
-                  onPressed: onBack,
+                  onPressed: loading ? null : onBack,
                 ),
               ),
             ),
@@ -50,8 +49,8 @@ class StepNavigationButtons extends StatelessWidget {
           ],
 
           Expanded(
-            child: SizedBox(
-              height: r.isMobile ? r.h(42) : r.h(44),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
               child: AppButton(
                 label: step == totalSteps - 1 ? finalLabel : 'Next',
                 loading: loading,

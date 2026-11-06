@@ -70,24 +70,6 @@ class _ScheduleCard extends StatelessWidget {
 
   const _ScheduleCard({required this.session});
 
-  static const List<String> _weekDays = [
-    'Sun',
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-  ];
-
-  String get daysLabel {
-    return session.days
-        .map((e) => (e >= 0 && e < 7) ? _weekDays[e] : e.toString())
-        .join(', ');
-  }
-
-  String get timeLabel => '${session.fromTime} - ${session.toTime}';
-
   String? get modeLabel => switch (session.enrollmentMode) {
     'online' => 'Online',
     'offline' => 'Offline',
@@ -149,11 +131,11 @@ class _ScheduleCard extends StatelessWidget {
                   children: [
                     _ScheduleInfoChip(
                       icon: Icons.schedule_outlined,
-                      text: timeLabel,
+                      text: session.timeLabel,
                     ),
                     _ScheduleInfoChip(
                       icon: Icons.calendar_today_outlined,
-                      text: daysLabel,
+                      text: session.daysLabel,
                     ),
                     if (modeLabel != null)
                       _ScheduleInfoChip(

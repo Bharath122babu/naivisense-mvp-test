@@ -11,9 +11,10 @@ from ..errors import AppError
 
 def check_delivery(application, settings):
     if not settings.jobs_enabled:return 'disabled'
-    task=getattr(application.state,'job_worker',None)
-    if task is None or task.done():
-        raise AppError(503,'JOB_WORKER_UNAVAILABLE','Background delivery is not ready',retryable=True)
+    for name in ('job_worker','realtime_worker','knowledge_worker'):
+        task=getattr(application.state,name,None)
+        if task is None or task.done():
+            raise AppError(503,'JOB_WORKER_UNAVAILABLE','Background delivery is not ready',retryable=True)
     now=datetime.now(timezone.utc)
     with SessionLocal() as db:
         unhealthy=db.query(models.Job.id).filter(or_(
@@ -27,11 +28,12 @@ def check_delivery(application, settings):
 
 def failed_jobs():
     with SessionLocal() as db:
-        return db.query(models.Job).filter(models.Job.status=='failed',
-            models.Job.updated_at>=datetime.now(timezone.utc)-timedelta(days=1)).count()
+        return db.query(models.Job).filter(models.Job.status=='failed').count()
 
 
 def check_storage(settings):
+    from .media_scan import check_ready
+    check_ready(settings)
     root=Path(settings.upload_dir)
     try:
         # Reserve space for the admitted request spools and normal file writes.

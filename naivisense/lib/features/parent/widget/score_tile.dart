@@ -34,8 +34,6 @@ class ScoreTile extends StatelessWidget {
         children: [
           Text(
             title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: r.sp(12, tablet: 13, desktop: 14),
               color: color,
@@ -45,32 +43,18 @@ class ScoreTile extends StatelessWidget {
 
           r.gapH(12),
 
-          Row(
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(r.radius(8)),
-
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: r.h(6, tablet: 7, desktop: 8),
-                    backgroundColor: color.withValues(alpha: 0.15),
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
-                  ),
-                ),
-              ),
-
-              r.gapW(10),
-
-              Text(
-                score==null?'Not assessed':'$score/10',
-                style: TextStyle(
-                  fontSize: r.sp(12, tablet: 13, desktop: 14),
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                ),
-              ),
-            ],
+          if (score != null)
+            LinearProgressIndicator(
+              value: progress,
+              semanticsLabel: '$title: $score out of 10',
+              minHeight: 6,
+              backgroundColor: color.withValues(alpha: 0.15),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            score == null ? 'Not assessed' : '$score/10',
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
       ),

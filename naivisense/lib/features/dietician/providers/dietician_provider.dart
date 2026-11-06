@@ -1,3 +1,4 @@
+import 'package:naivisense/data/services/resource_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/child.dart';
 import '../../../data/models/diet_plan.dart';
@@ -7,18 +8,32 @@ import '../../../data/repositories/diet_plans_repository.dart';
 import '../../../data/repositories/diet_requests_repository.dart';
 import '../../../data/services/error_handler_service.dart';
 
-final dieticianChildrenProvider = FutureProvider<List<ChildModel>>(
-  (ref) => ref.read(childrenRepositoryProvider).getChildren(),
+final dieticianChildrenProvider = FutureProvider.autoDispose<List<ChildModel>>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'children',
+    load: () => ref.read(childrenRepositoryProvider).getChildren(),
+  ),
 );
 
-final dieticianRequestsProvider = FutureProvider<List<DietRequestModel>>(
-  (ref) => ref.read(dietRequestsRepositoryProvider).getDietRequests(),
-);
+final dieticianRequestsProvider =
+    FutureProvider.autoDispose<List<DietRequestModel>>(
+      (ref) => resourceRead(
+        ref,
+        resource: 'diet_requests',
+        load: () => ref.read(dietRequestsRepositoryProvider).getDietRequests(),
+      ),
+    );
 
-final dieticianChildDietPlanProvider =
-    FutureProvider.family<DietPlanModel?, String>(
-      (ref, childId) =>
-          ref.read(dietPlansRepositoryProvider).getActivePlan(childId),
+final dieticianChildDietPlanProvider = FutureProvider.autoDispose
+    .family<DietPlanModel?, String>(
+      (ref, childId) => resourceRead(
+        ref,
+        resource: 'diet_plan',
+        childId: childId,
+        load: () =>
+            ref.read(dietPlansRepositoryProvider).getActivePlan(childId),
+      ),
     );
 
 // ── Create Diet Request state ──────────────────────────────────────────────

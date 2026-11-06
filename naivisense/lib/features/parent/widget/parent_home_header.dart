@@ -121,7 +121,7 @@ class ParentHomeHeader extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const AccountMenu(),
+        const AccountMenu(color: Colors.white),
         _HeaderIconButton(
           icon: Icons.auto_awesome_outlined,
           tooltip: 'AI Assistant',
@@ -161,7 +161,7 @@ class ParentHomeHeader extends StatelessWidget {
       // header for the sidebar dashboard) instead of stacked — same two
       // pieces of content, just a different arrangement for the extra
       // width. Mobile/tablet keep the already-approved stacked layout.
-      child: r.isDesktop
+      child: r.isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -178,13 +178,19 @@ class ParentHomeHeader extends StatelessWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: greeting),
-                    actions,
-                  ],
-                ),
+                if (MediaQuery.sizeOf(context).width < 480 ||
+                    MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
+                  Align(alignment: Alignment.centerRight, child: actions),
+                  const SizedBox(height: 12),
+                  greeting,
+                ] else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: greeting),
+                      actions,
+                    ],
+                  ),
                 if (nextUpCard != null) ...[r.gapH(18), nextUpCard],
               ],
             ),
@@ -207,22 +213,16 @@ class _HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: r.borderRadius(13),
-        child: Container(
-          width: r.w(44),
-          height: r.w(44),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .18),
-            borderRadius: r.borderRadius(13),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, color: Colors.white, size: r.icon(20)),
-        ),
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(48, 48),
+        foregroundColor: Colors.white,
+        backgroundColor: Colors.white.withValues(alpha: .12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
+      icon: Icon(icon, size: 22),
     );
   }
 }

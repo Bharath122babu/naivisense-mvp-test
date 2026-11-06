@@ -65,18 +65,23 @@ def fetch(category, key, target: Path):
             expected = download.metadata.size
             if expected is not None and (expected <= 0 or expected > limit):
                 raise AppError(503, 'STORAGE_UNAVAILABLE', 'Stored media cannot be retrieved safely', retryable=True)
-            with tempfile.NamedTemporaryFile(dir=target.parent, prefix='.download-', delete=False) as output:
+            from .media_cache import reserve, download_prefix
+            with reserve(target,expected or limit) as touch, tempfile.NamedTemporaryFile(dir=target.parent, prefix=download_prefix(target), delete=False) as output:
                 pending = Path(output.name)
                 size = 0
                 for chunk in download:
                     size += len(chunk)
-                    if size > limit:
+                    if size > limit or expected is not None and size > expected:
                         raise AppError(503, 'STORAGE_UNAVAILABLE', 'Stored media exceeds its configured size limit', retryable=True)
                     output.write(chunk)
-            if not size or expected is not None and size != expected:
-                raise AppError(503, 'STORAGE_UNAVAILABLE', 'Stored media download was incomplete', retryable=True)
-            pending.replace(target)
-            pending = None
+                    touch()
+                if not size or expected is not None and size != expected:
+                    raise AppError(503, 'STORAGE_UNAVAILABLE', 'Stored media download was incomplete', retryable=True)
+                output.flush()
+                # Close before replace for Windows; reserve remains active.
+                output.close()
+                pending.replace(target)
+                pending = None
     except OSError:
         raise AppError(503, 'STORAGE_UNAVAILABLE', 'Media cache is temporarily unavailable', retryable=True) from None
     finally:
