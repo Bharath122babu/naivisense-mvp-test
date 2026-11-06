@@ -16,20 +16,34 @@ from ..config import get_settings
 from ..log_keeper import log_event
 
 def enqueue(db,kind,payload,key):
+    enqueue_many(db,[(kind,payload,key)])
+
+
+def enqueue_many(db,entries):
+    """Queue distinct outbox keys in bounded batches in the caller's transaction."""
     now=datetime.now(timezone.utc)
     insert=pg_insert if db.bind.dialect.name=='postgresql' else sqlite_insert
-    encoded=encrypt_secret(json.dumps(payload,separators=(',',':')))
-    statement=insert(models.Job).values(id=models.new_id(),created_at=now,updated_at=now,kind=kind,dedupe_key=key,payload_encrypted=encoded,status='pending',attempts=0,available_at=now)
+    groups={False:[],True:[]}
+    for kind,payload,key in entries:
+        encoded=encrypt_secret(json.dumps(payload,separators=(',',':')))
+        coalesce=kind=='calendar' or (kind=='realtime' and payload.get('event')=='dataChanged')
+        groups[coalesce].append(dict(id=models.new_id(),created_at=now,updated_at=now,
+            kind=kind,dedupe_key=key,payload_encrypted=encoded,status='pending',attempts=0,available_at=now))
     # Calendar and generic refresh jobs represent the latest desired state. Updating a leased job
     # keeps its lease, so a second worker cannot run the same resource in parallel.
-    if kind=='calendar' or (kind=='realtime' and payload.get('event')=='dataChanged'):
-        statement=statement.on_conflict_do_update(index_elements=['dedupe_key'],set_={
-            'payload_encrypted':encoded,'updated_at':now,'available_at':now,'error_code':None,
-            'status':case((models.Job.status=='processing','processing'),else_='pending'),
-            'attempts':case((models.Job.status=='processing',models.Job.attempts),else_=0),
-        })
-    else:statement=statement.on_conflict_do_nothing(index_elements=['dedupe_key'])
-    db.execute(statement)
+    for coalesce,rows in groups.items():
+        rows.sort(key=lambda row:row['dedupe_key'])
+        for offset in range(0,len(rows),64):
+            statement=insert(models.Job).values(rows[offset:offset+64])
+            if coalesce:
+                statement=statement.on_conflict_do_update(index_elements=['dedupe_key'],set_={
+                    'payload_encrypted':statement.excluded.payload_encrypted,
+                    'updated_at':now,'available_at':now,'error_code':None,
+                    'status':case((models.Job.status=='processing','processing'),else_='pending'),
+                    'attempts':case((models.Job.status=='processing',models.Job.attempts),else_=0),
+                })
+            else:statement=statement.on_conflict_do_nothing(index_elements=['dedupe_key'])
+            db.execute(statement)
 
 def claim(job_id=None,lane=None):
     now=datetime.now(timezone.utc)

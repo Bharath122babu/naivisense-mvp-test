@@ -1,5 +1,7 @@
 """Versions/outbox must commit together without losing unrelated invalidations."""
 import json
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import event
 from app import models
 from app.db import SessionLocal
 from app.security import decrypt_secret
@@ -64,3 +66,44 @@ def test_reassignment_notifies_former_parent_and_new_parent(client):
         for uid in [old,parent.id]:
             key=f'data-change:{uid}:{child.id}:access'
             assert db.query(models.Job).filter_by(dedupe_key=key,status='pending').count()==1
+
+
+def test_large_audience_batches_refreshes_and_preserves_active_delivery_lease(client):
+    family=bootstrap(client,'Batched refresh audience')
+    with SessionLocal() as db:
+        child=db.get(models.Child,family['child']['_id'])
+        therapists=[]
+        for index in range(130):
+            user=models.User(role='therapist',name=f'Synthetic clinician {index}',
+                phone='+91870'+str(index).zfill(7),password_hash='!invite',center_id=child.center_id)
+            db.add(user);therapists.append(user)
+        db.flush()
+        db.add_all([models.ChildTherapist(child_id=child.id,therapist_id=user.id,therapy_type='speech')
+            for user in therapists])
+        concern(db,family);db.commit()
+        key=f"data-change:{family['parent']['_id']}:{child.id}:concerns"
+        leased=db.query(models.Job).filter_by(dedupe_key=key).one()
+        previous=json.loads(decrypt_secret(leased.payload_encrypted))['data']['revision']
+        lease_until=datetime.now(timezone.utc)+timedelta(minutes=1)
+        leased.status='processing';leased.owner='existing-worker';leased.lease_until=lease_until;leased.attempts=3
+        db.commit()
+        queries=[]
+        def count(*_):queries.append(1)
+        engine=db.get_bind()
+        event.listen(engine,'before_cursor_execute',count)
+        try:
+            concern(db,family)
+            db.add(models.Goal(center_id=child.center_id,child_id=child.id,
+                created_by=family['center']['id'],title='Synthetic batch goal'))
+            db.commit()
+        finally:event.remove(engine,'before_cursor_execute',count)
+        # A refresh must not add one database round trip per recipient/resource.
+        assert len(queries)<=12,len(queries)
+        db.refresh(leased)
+        assert leased.status=='processing' and leased.owner=='existing-worker' and leased.attempts==3
+        assert leased.lease_until.replace(tzinfo=timezone.utc)==lease_until
+        assert json.loads(decrypt_secret(leased.payload_encrypted))['data']['revision']==previous+1
+        for resource in ('concerns','goals'):
+            recipients={json.loads(decrypt_secret(row.payload_encrypted))['user_id'] for row in
+                db.query(models.Job).filter(models.Job.dedupe_key.like(f'data-change:%:{child.id}:{resource}'))}
+            assert {user.id for user in therapists}<=recipients
