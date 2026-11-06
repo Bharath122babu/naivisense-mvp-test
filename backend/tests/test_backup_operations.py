@@ -40,10 +40,10 @@ def test_operations_rehearsal_refuses_non_ci_before_docker(monkeypatch):
         operations.main()
 
 
-def bundle(root,key):
+def bundle(root,key,metadata=None):
     ident='a'*32
     for name in backup.FILES:
-        payload=json.dumps({'field_encryption_key':'synthetic-field-key'}).encode() if 'credentials' in name else b'synthetic protected records'*100000
+        payload=json.dumps(metadata or {'field_encryption_key':'synthetic-field-key'}).encode() if 'credentials' in name else b'synthetic protected records'*100000
         with (root/name).open('wb') as output:
             backup.encrypt_stream(io.BytesIO(payload),output,key,(ident+name).encode())
     manifest={'version':1,'backup_id':ident,'created_at':datetime.now(timezone.utc).isoformat(),
@@ -76,6 +76,19 @@ def test_restore_refuses_unsafe_project_before_commands(tmp_path,monkeypatch,pro
     monkeypatch.setattr(backup,'_run',forbidden)
     with pytest.raises(ValueError,match='isolated project'):
         backup.restore_drill(tmp_path/'env',tmp_path,project,b'k'*32)
+
+
+def test_large_media_inventory_has_a_configurable_metadata_budget(tmp_path,monkeypatch):
+    key=b'k'*32
+    metadata={'field_encryption_key':'synthetic-field-key',
+        'media_inventory':{f'photos/{index:032x}.webp':{'bytes':100,'sha256':'a'*64} for index in range(1000)}}
+    bundle(tmp_path,key,metadata)
+    assert (tmp_path/backup.FILES[2]).stat().st_size>16384
+    assert backup.verify_bundle(tmp_path,key)[1]==metadata
+    monkeypatch.setenv('BACKUP_MAX_METADATA_BYTES','16384')
+    with pytest.raises(ValueError,match='configured capacity'):backup.verify_bundle(tmp_path,key)
+    monkeypatch.setenv('BACKUP_MAX_METADATA_BYTES','0')
+    with pytest.raises(ValueError,match='positive'):backup.verify_bundle(tmp_path,key)
 
 
 def test_restore_refuses_existing_target_even_with_safe_name(tmp_path,monkeypatch):

@@ -137,6 +137,8 @@ def create_backup(env_file,output,key,project=None):
 
 def verify_bundle(path,key):
     path=Path(path)
+    metadata_limit=int(os.environ.get('BACKUP_MAX_METADATA_BYTES',str(16*1024*1024)))
+    if metadata_limit<=0:raise ValueError('Backup metadata capacity must be positive')
     manifest=json.loads((path/'manifest.json').read_text())
     if not hmac.compare_digest(str(manifest.get('authentication','')),manifest_mac(manifest,key)):
         raise ValueError('Backup manifest authentication failed')
@@ -147,7 +149,8 @@ def verify_bundle(path,key):
         source_path=path/name
         if source_path.is_symlink() or digest(source_path)!=manifest['files'][name]:raise ValueError('Backup checksum mismatch')
         target=io.BytesIO() if name==FILES[2] else Discard()
-        if name==FILES[2] and source_path.stat().st_size>16384:raise ValueError('Invalid credential metadata')
+        if name==FILES[2] and source_path.stat().st_size>metadata_limit:
+            raise ValueError('Backup metadata exceeds its configured capacity')
         with source_path.open('rb') as source:decrypt_stream(source,target,key,(manifest['backup_id']+name).encode())
         if name==FILES[2]:metadata=json.loads(target.getvalue())
     if not isinstance(metadata,dict) or not isinstance(metadata.get('field_encryption_key'),str):raise ValueError('Missing recovery key')
