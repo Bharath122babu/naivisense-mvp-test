@@ -39,7 +39,7 @@ class TherapistChildProfileScreen extends ConsumerWidget {
 
   const TherapistChildProfileScreen({super.key, required this.child});
 
-  void _refreshAll(WidgetRef ref) {
+  Future<void> _refreshAll(WidgetRef ref) async {
     ref.invalidate(therapistChildSessionsProvider(child.id));
     ref.invalidate(therapistChildNextSessionProvider(child.id));
     ref.invalidate(therapistChildPlanProvider(child.id));
@@ -50,6 +50,24 @@ class TherapistChildProfileScreen extends ConsumerWidget {
     ref.invalidate(therapistChildVideosProvider(child.id));
     ref.invalidate(therapistAiDraftsProvider(child.id));
     ref.invalidate(therapistSessionNotesProvider);
+
+    await Future.wait(
+      [
+        ref.read(therapistChildSessionsProvider(child.id).future),
+        ref.read(therapistChildNextSessionProvider(child.id).future),
+        ref.read(therapistChildPlanProvider(child.id).future),
+        ref.read(therapistChildDietPlanProvider(child.id).future),
+        ref.read(childAssessmentsProvider(child.id).future),
+        ref.read(therapistChildGoalsProvider(child.id).future),
+        ref.read(therapistChildReviewsProvider(child.id).future),
+        ref.read(therapistChildVideosProvider(child.id).future),
+        ref.read(therapistAiDraftsProvider(child.id).future),
+        ref.read(therapistSessionNotesProvider.future),
+      ].map(
+        (read) =>
+            read.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+      ),
+    );
   }
 
   @override
@@ -128,8 +146,8 @@ class TherapistChildProfileScreen extends ConsumerWidget {
     AsyncValue<List<VideoItemModel>> videos,
     AsyncValue<List<AiDraftModel>> aiDrafts,
   ) {
-    return RefreshIndicator(
-      onRefresh: () async => _refreshAll(ref),
+    return NaiviRefreshIndicator(
+      onRefresh: () => _refreshAll(ref),
       child: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) => [
           ChildProfileAppBar(child: child),

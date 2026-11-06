@@ -509,7 +509,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                   ),
                 ),
               Expanded(
-                child: RefreshIndicator(
+                child: NaiviRefreshIndicator(
                   onRefresh: () => _load(),
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),

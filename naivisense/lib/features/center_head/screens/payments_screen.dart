@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/state_widgets.dart' as sw;
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/naivi_refresh_indicator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/models/payment.dart';
 import '../../../data/repositories/payments_repository.dart';
@@ -191,12 +192,25 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               ),
             )
           : null,
-      body: RefreshIndicator(
+      body: NaiviRefreshIndicator(
         onRefresh: () async {
           ref.invalidate(paymentsListProvider);
           ref.invalidate(paymentsSummaryProvider);
           ref.invalidate(allParentsProvider);
           ref.invalidate(centerChildrenProvider);
+          await Future.wait(
+            [
+              ref.read(paymentsListProvider.future),
+              ref.read(paymentsSummaryProvider.future),
+              ref.read(allParentsProvider.future),
+              ref.read(centerChildrenProvider.future),
+            ].map(
+              (read) => read.then<void>(
+                (_) {},
+                onError: (Object _, StackTrace _) {},
+              ),
+            ),
+          );
         },
         child: payments.when(
           loading: () => const sw.LoadingWidget(),

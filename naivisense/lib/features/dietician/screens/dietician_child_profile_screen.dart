@@ -48,9 +48,12 @@ class DieticianChildProfileScreen extends ConsumerWidget {
             leading: BackButton(onPressed: () => Navigator.pop(context)),
           ),
 
-          body: RefreshIndicator(
+          body: NaiviRefreshIndicator(
             onRefresh: () async {
               ref.invalidate(dieticianChildDietPlanProvider(childId));
+              await ref
+                  .read(dieticianChildDietPlanProvider(childId).future)
+                  .then<void>((_) {}, onError: (Object _, StackTrace _) {});
             },
 
             child: Center(
@@ -58,6 +61,7 @@ class DieticianChildProfileScreen extends ConsumerWidget {
                 constraints: const BoxConstraints(maxWidth: 900),
 
                 child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.all(horizontalPadding),
 
                   children: [

@@ -31,10 +31,21 @@ class TherapistHomeScreen extends ConsumerWidget {
     final sessions = ref.watch(therapistSessionsProvider);
     final pending = ref.watch(therapistPendingVerificationsProvider);
 
-    void doRefresh() {
+    Future<void> doRefresh() async {
       ref.invalidate(therapistChildrenProvider);
       ref.invalidate(therapistSessionsProvider);
       ref.invalidate(therapistPendingVerificationsProvider);
+
+      await Future.wait(
+        [
+          ref.read(therapistChildrenProvider.future),
+          ref.read(therapistSessionsProvider.future),
+          ref.read(therapistPendingVerificationsProvider.future),
+        ].map(
+          (read) =>
+              read.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+        ),
+      );
     }
 
     Future<void> openCreateSession() async {
@@ -56,9 +67,10 @@ class TherapistHomeScreen extends ConsumerWidget {
         ? double.infinity
         : responsive.maxWidth;
 
-    final scrollBody = RefreshIndicator(
-      onRefresh: () async => doRefresh(),
+    final scrollBody = NaiviRefreshIndicator(
+      onRefresh: doRefresh,
       child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
           SliverSafeArea(

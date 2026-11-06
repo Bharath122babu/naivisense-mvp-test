@@ -26,8 +26,25 @@ class ClinicalPsychologistHomeScreen extends ConsumerWidget {
         // Responsive spacing
         final horizontalPadding = isMobile ? 16.0 : 24.0;
 
-        Widget body = RefreshIndicator(
-          onRefresh: () async => ref.invalidate(cpChildrenProvider),
+        Widget body = NaiviRefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(cpChildrenProvider);
+            final list = await ref
+                .read(cpChildrenProvider.future)
+                .catchError((_) => <ChildModel>[]);
+            final futures = <Future<void>>[];
+            for (final child in list) {
+              ref.invalidate(cpChildConcernsProvider(child.id));
+              futures.add(
+                ref
+                    .read(cpChildConcernsProvider(child.id).future)
+                    .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+              );
+            }
+            if (futures.isNotEmpty) {
+              await Future.wait(futures);
+            }
+          },
           child: children.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (_, _) => Center(

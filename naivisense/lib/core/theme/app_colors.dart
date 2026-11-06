@@ -20,6 +20,16 @@ class AppColors {
   static const Color success = mintGreen;
   static const Color warning = Color(0xFF94620A);
   static const Color error = softCoral;
+  static const Color destructive = softCoral;
+
+  // Subtle tonal variants for status badges, highlights, and clinical cards
+  static const Color primarySubtle = Color(0xFFEEF4FB);
+  static const Color primaryBorder = Color(0xFFA5C4E8);
+  static const Color mintSubtle = Color(0xFFE8F5E9);
+  static const Color mintBorder = Color(0xFF81C784);
+  static const Color surfaceSubtle = Color(0xFFF1F5F9);
+  static const Color warningSubtle = Color(0xFFFEF3C7);
+  static const Color errorSubtle = Color(0xFFFDF2F2);
 
   static const LinearGradient therapistGradient = LinearGradient(
     colors: [Color(0xFF2D70B9), Color(0xFF245A99)],

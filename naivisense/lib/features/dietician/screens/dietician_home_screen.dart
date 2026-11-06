@@ -50,9 +50,12 @@ class DieticianHomeScreen extends ConsumerWidget {
             ],
           ),
 
-          body: RefreshIndicator(
+          body: NaiviRefreshIndicator(
             onRefresh: () async {
               ref.invalidate(dieticianRequestsProvider);
+              await ref
+                  .read(dieticianRequestsProvider.future)
+                  .then<void>((_) {}, onError: (Object _, StackTrace _) {});
             },
 
             child: Center(

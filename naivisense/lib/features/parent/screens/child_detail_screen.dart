@@ -21,6 +21,7 @@ import '../../../data/models/video_item.dart';
 import '../../../data/models/session.dart';
 import '../providers/parent_provider.dart';
 import 'chatbot_screen.dart';
+import '../../../shared/widgets/naivi_refresh_indicator.dart';
 
 const _tabs = [
   Tab(text: 'Today', icon: Icon(Icons.today_outlined)),
@@ -50,18 +51,38 @@ class ChildDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
-  void _refreshAll() {
-    ref.invalidate(parentSessionsProvider(widget.child.id));
-    ref.invalidate(parentPendingAttendanceProvider(widget.child.id));
-    ref.invalidate(parentUpcomingSessionsProvider(widget.child.id));
-    ref.invalidate(parentScheduledSessionProvider(widget.child.id));
-    ref.invalidate(parentActivePlanProvider(widget.child.id));
-    ref.invalidate(parentDietPlanProvider(widget.child.id));
-    ref.invalidate(parentAlertsProvider(widget.child.id));
-    ref.invalidate(parentGoalsProvider(widget.child.id));
-    ref.invalidate(parentReviewsProvider(widget.child.id));
-    ref.invalidate(parentVideosProvider(widget.child.id));
-    ref.invalidate(parentAssessmentProvider(widget.child.id));
+  Future<void> _refreshAll() async {
+    final id = widget.child.id;
+    ref.invalidate(parentSessionsProvider(id));
+    ref.invalidate(parentPendingAttendanceProvider(id));
+    ref.invalidate(parentUpcomingSessionsProvider(id));
+    ref.invalidate(parentScheduledSessionProvider(id));
+    ref.invalidate(parentActivePlanProvider(id));
+    ref.invalidate(parentDietPlanProvider(id));
+    ref.invalidate(parentAlertsProvider(id));
+    ref.invalidate(parentGoalsProvider(id));
+    ref.invalidate(parentReviewsProvider(id));
+    ref.invalidate(parentVideosProvider(id));
+    ref.invalidate(parentAssessmentProvider(id));
+
+    await Future.wait(
+      [
+        ref.read(parentSessionsProvider(id).future),
+        ref.read(parentPendingAttendanceProvider(id).future),
+        ref.read(parentUpcomingSessionsProvider(id).future),
+        ref.read(parentScheduledSessionProvider(id).future),
+        ref.read(parentActivePlanProvider(id).future),
+        ref.read(parentDietPlanProvider(id).future),
+        ref.read(parentAlertsProvider(id).future),
+        ref.read(parentGoalsProvider(id).future),
+        ref.read(parentReviewsProvider(id).future),
+        ref.read(parentVideosProvider(id).future),
+        ref.read(parentAssessmentProvider(id).future),
+      ].map(
+        (read) =>
+            read.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+      ),
+    );
   }
 
   @override
@@ -161,8 +182,8 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     AsyncValue<List<VideoItemModel>> videos,
     AsyncValue<AssessmentModel?> assessment,
   ) {
-    return RefreshIndicator(
-      onRefresh: () async => _refreshAll(),
+    return NaiviRefreshIndicator(
+      onRefresh: _refreshAll,
       child: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) => [
           ChildDetailAppBar(child: widget.child),

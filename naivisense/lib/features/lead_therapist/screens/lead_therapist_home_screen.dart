@@ -24,15 +24,21 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
         final horizontalPadding = isMobile ? 16.0 : 24.0;
         final sectionSpacing = isMobile ? 12.0 : 16.0;
 
-        Widget body = RefreshIndicator(
+        Widget body = NaiviRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(ltAllOpenConcernsProvider);
             ref.invalidate(ltChildrenProvider);
-            try {
-              await ref.read(ltChildrenProvider.future);
-            } catch (_) {
-              /* The provider renders its retry state. */
-            }
+            await Future.wait(
+              [
+                ref.read(ltChildrenProvider.future),
+                ref.read(ltAllOpenConcernsProvider.future),
+              ].map(
+                (read) => read.then<void>(
+                  (_) {},
+                  onError: (Object _, StackTrace _) {},
+                ),
+              ),
+            );
           },
           child: children.when(
             loading: () => const Center(child: CircularProgressIndicator()),
