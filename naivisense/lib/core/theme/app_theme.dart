@@ -1,20 +1,27 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 import 'app_tokens.dart';
 import 'page_transitions.dart';
 
+/// Clinical Theme System aligned with the NaiviSense Landing Page standard.
+/// Features Bricolage Grotesque for titles & KPI metrics, Inter with tabular figures
+/// for clinical ratings, and seamless Light (Ivory) & Dark (Slate Navy) themes.
 class AppTheme {
   AppTheme._();
 
   static ThemeData get light {
     final base = ThemeData(
       useMaterial3: true,
-      fontFamily: 'NaiviIntro',
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.primaryBlue,
+        seedColor: AppColors.indigo,
         surface: AppColors.surface,
-        primary: AppColors.primaryBlue,
+        primary: AppColors.indigo,
         onPrimary: Colors.white,
+        secondary: AppColors.emerald,
+        onSecondary: Colors.white,
+        tertiary: AppColors.oceanBlue,
         error: AppColors.error,
         onError: Colors.white,
         onSurface: AppColors.textPrimary,
@@ -26,88 +33,97 @@ class AppTheme {
     );
 
     return base.copyWith(
-      textTheme: base.textTheme
-          .apply(fontFamily: 'NaiviIntro')
-          .copyWith(
-            headlineLarge: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-              letterSpacing: -0.5,
-            ),
-            headlineMedium: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-              letterSpacing: -0.3,
-            ),
-            headlineSmall: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-              letterSpacing: -0.2,
-            ),
-            titleLarge: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-            titleMedium: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-            titleSmall: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-            bodyLarge: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 16,
-              fontWeight: FontWeight.normal,
-              color: AppColors.textPrimary,
-              height: 1.4,
-            ),
-            bodyMedium: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 14,
-              fontWeight: FontWeight.normal,
-              color: AppColors.textSecondary,
-              height: 1.4,
-            ),
-            bodySmall: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 13,
-              fontWeight: FontWeight.normal,
-              color: AppColors.textSecondary,
-              height: 1.35,
-            ),
-            labelLarge: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-            labelMedium: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
-            ),
-            labelSmall: const TextStyle(
-              fontFamily: 'NaiviIntro',
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
-            ),
-          ),
+      textTheme: base.textTheme.copyWith(
+        displayLarge: GoogleFonts.bricolageGrotesque(
+          fontSize: 34,
+          fontWeight: FontWeight.w800,
+          color: AppColors.textPrimary,
+          letterSpacing: -0.8,
+        ),
+        displayMedium: GoogleFonts.bricolageGrotesque(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textPrimary,
+          letterSpacing: -0.5,
+        ),
+        displaySmall: GoogleFonts.bricolageGrotesque(
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textPrimary,
+          letterSpacing: -0.4,
+        ),
+        headlineLarge: GoogleFonts.bricolageGrotesque(
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textPrimary,
+          letterSpacing: -0.3,
+        ),
+        headlineMedium: GoogleFonts.bricolageGrotesque(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textPrimary,
+          letterSpacing: -0.2,
+        ),
+        headlineSmall: GoogleFonts.bricolageGrotesque(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+        titleLarge: GoogleFonts.bricolageGrotesque(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+        titleMedium: GoogleFonts.inter(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+        titleSmall: GoogleFonts.inter(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+        bodyLarge: GoogleFonts.inter(
+          fontSize: 16,
+          fontWeight: FontWeight.normal,
+          color: AppColors.textPrimary,
+          height: 1.4,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        bodyMedium: GoogleFonts.inter(
+          fontSize: 14,
+          fontWeight: FontWeight.normal,
+          color: AppColors.textSecondary,
+          height: 1.4,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        bodySmall: GoogleFonts.inter(
+          fontSize: 13,
+          fontWeight: FontWeight.normal,
+          color: AppColors.textSecondary,
+          height: 1.35,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        labelLarge: GoogleFonts.inter(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        labelMedium: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: AppColors.textSecondary,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        labelSmall: GoogleFonts.inter(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          color: AppColors.textSecondary,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
       cardTheme: CardThemeData(
         color: AppColors.surface,
         elevation: 0,
@@ -119,7 +135,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryBlue,
+          backgroundColor: AppColors.indigo,
           foregroundColor: Colors.white,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -127,24 +143,22 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-          textStyle: const TextStyle(
-            fontFamily: 'NaiviIntro',
-            fontSize: 16,
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primaryBlue,
+          foregroundColor: AppColors.indigo,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           side: const BorderSide(color: AppColors.controlBorder, width: 1.0),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-          textStyle: const TextStyle(
-            fontFamily: 'NaiviIntro',
+          textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
@@ -152,10 +166,9 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primaryBlue,
+          foregroundColor: AppColors.indigo,
           minimumSize: const Size(48, 48),
-          textStyle: const TextStyle(
-            fontFamily: 'NaiviIntro',
+          textStyle: GoogleFonts.inter(
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -171,12 +184,10 @@ class AppTheme {
         filled: true,
         errorMaxLines: 3,
         helperMaxLines: 3,
-        labelStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        labelStyle: GoogleFonts.inter(
           color: AppColors.textSecondary,
         ),
-        hintStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        hintStyle: GoogleFonts.inter(
           color: AppColors.textSecondary,
         ),
         fillColor: AppColors.surface,
@@ -194,7 +205,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColors.primaryBlue, width: 2.0),
+          borderSide: const BorderSide(color: AppColors.indigo, width: 2.0),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -205,13 +216,12 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.softCoral, width: 2.0),
         ),
       ),
-      dropdownMenuTheme: const DropdownMenuThemeData(
-        textStyle: TextStyle(
-          fontFamily: 'NaiviIntro',
+      dropdownMenuTheme: DropdownMenuThemeData(
+        textStyle: GoogleFonts.inter(
           color: AppColors.textPrimary,
-          fontSize: 16,
+          fontSize: 15,
         ),
-        menuStyle: MenuStyle(
+        menuStyle: const MenuStyle(
           backgroundColor: WidgetStatePropertyAll(AppColors.surface),
           surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
           elevation: WidgetStatePropertyAll(4),
@@ -234,27 +244,24 @@ class AppTheme {
           color: AppColors.textPrimary,
           borderRadius: BorderRadius.circular(AppRadius.xs),
         ),
-        textStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        textStyle: GoogleFonts.inter(
           color: Colors.white,
           fontSize: 12,
         ),
       ),
-      snackBarTheme: const SnackBarThemeData(
+      snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.textPrimary,
-        contentTextStyle: TextStyle(
-          fontFamily: 'NaiviIntro',
+        contentTextStyle: GoogleFonts.inter(
           color: Colors.white,
           fontSize: 14,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.surface,
-        indicatorColor: AppColors.primaryBlue.withValues(alpha: 0.12),
+        indicatorColor: AppColors.indigo.withValues(alpha: 0.12),
         labelTextStyle: WidgetStateProperty.all(
-          const TextStyle(
-            fontFamily: 'NaiviIntro',
+          GoogleFonts.inter(
             fontSize: 12,
             fontWeight: FontWeight.w500,
           ),
@@ -262,13 +269,12 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.background,
-        selectedColor: AppColors.primaryBlue.withValues(alpha: 0.15),
+        selectedColor: AppColors.indigo.withValues(alpha: 0.15),
         side: const BorderSide(color: AppColors.controlBorder),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
-        labelStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        labelStyle: GoogleFonts.inter(
           fontSize: 13,
           color: AppColors.textPrimary,
         ),
@@ -281,33 +287,29 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: const BorderSide(color: AppColors.divider, width: 1.0),
         ),
-        titleTextStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        titleTextStyle: GoogleFonts.bricolageGrotesque(
           fontSize: 18,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: AppColors.textPrimary,
         ),
-        contentTextStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        contentTextStyle: GoogleFonts.inter(
           fontSize: 14,
           color: AppColors.textSecondary,
           height: 1.4,
         ),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: AppColors.primaryBlue,
+        labelColor: AppColors.indigo,
         unselectedLabelColor: AppColors.textSecondary,
-        labelStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        labelStyle: GoogleFonts.inter(
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
-        unselectedLabelStyle: const TextStyle(
-          fontFamily: 'NaiviIntro',
+        unselectedLabelStyle: GoogleFonts.inter(
           fontSize: 14,
           fontWeight: FontWeight.normal,
         ),
-        indicatorColor: AppColors.primaryBlue,
+        indicatorColor: AppColors.indigo,
         indicatorSize: TabBarIndicatorSize.tab,
         dividerColor: AppColors.divider,
       ),
@@ -316,7 +318,7 @@ class AppTheme {
         collapsedBackgroundColor: Colors.transparent,
         textColor: AppColors.textPrimary,
         collapsedTextColor: AppColors.textPrimary,
-        iconColor: AppColors.primaryBlue,
+        iconColor: AppColors.indigo,
         collapsedIconColor: AppColors.textSecondary,
         shape: Border(),
         collapsedShape: Border(),
@@ -333,6 +335,99 @@ class AppTheme {
           TargetPlatform.macOS: NaiviPageTransitionsBuilder(),
           TargetPlatform.linux: NaiviPageTransitionsBuilder(),
         },
+      ),
+    );
+  }
+
+  static ThemeData get dark {
+    final base = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.indigoLight,
+        brightness: Brightness.dark,
+        surface: AppColors.darkSurface,
+        primary: AppColors.indigoLight,
+        onPrimary: AppColors.darkCanvas,
+        secondary: AppColors.emeraldLight,
+        onSecondary: AppColors.darkCanvas,
+        tertiary: AppColors.oceanBlueLight,
+        error: AppColors.softCoral,
+        onError: Colors.white,
+        onSurface: AppColors.darkTextPrimary,
+        outline: AppColors.darkBorder,
+      ),
+      scaffoldBackgroundColor: AppColors.darkCanvas,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
+    );
+
+    return base.copyWith(
+      textTheme: base.textTheme.copyWith(
+        displayLarge: GoogleFonts.bricolageGrotesque(
+          fontSize: 34,
+          fontWeight: FontWeight.w800,
+          color: AppColors.darkTextPrimary,
+          letterSpacing: -0.8,
+        ),
+        displayMedium: GoogleFonts.bricolageGrotesque(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          color: AppColors.darkTextPrimary,
+          letterSpacing: -0.5,
+        ),
+        headlineLarge: GoogleFonts.bricolageGrotesque(
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          color: AppColors.darkTextPrimary,
+          letterSpacing: -0.3,
+        ),
+        headlineMedium: GoogleFonts.bricolageGrotesque(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          color: AppColors.darkTextPrimary,
+        ),
+        titleLarge: GoogleFonts.bricolageGrotesque(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: AppColors.darkTextPrimary,
+        ),
+        bodyLarge: GoogleFonts.inter(
+          fontSize: 16,
+          fontWeight: FontWeight.normal,
+          color: AppColors.darkTextPrimary,
+          height: 1.4,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        bodyMedium: GoogleFonts.inter(
+          fontSize: 14,
+          fontWeight: FontWeight.normal,
+          color: AppColors.darkTextSecondary,
+          height: 1.4,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: AppColors.darkCard,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: const BorderSide(color: AppColors.darkBorder, width: 1.0),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.indigoLight,
+          foregroundColor: AppColors.darkCanvas,
+          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
     );
   }
