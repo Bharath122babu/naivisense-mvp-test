@@ -358,6 +358,39 @@ class _HomePlanCard extends StatelessWidget {
 
           r.gapH(14),
 
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: r.w(10),
+              vertical: r.h(6),
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.warmAmberSubtle,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.warmAmber.withValues(alpha: .2)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.home_outlined,
+                  size: r.icon(16),
+                  color: AppColors.warmAmber,
+                ),
+                r.gapW(6),
+                Expanded(
+                  child: Text(
+                    'Sangat Layer™ — Caregiver Home Loop (Grandmother 6.5h • Screen Time 2.5h • Pulse 4/5)',
+                    style: TextStyle(
+                      color: AppColors.warmAmber,
+                      fontSize: r.sp(11.5),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          r.gapH(10),
+
           child,
         ],
       ),

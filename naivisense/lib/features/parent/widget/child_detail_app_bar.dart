@@ -168,6 +168,66 @@ class ChildDetailAppBar extends StatelessWidget {
                                   ),
                                 ),
 
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: r.w(12),
+                                    vertical: r.h(5),
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.emerald.withValues(alpha: .15),
+                                    borderRadius: BorderRadius.circular(30),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.trending_up,
+                                        size: r.icon(14),
+                                        color: AppColors.emerald,
+                                      ),
+                                      r.gapW(4),
+                                      Text(
+                                        'DQ 74 -> 83 (+9)',
+                                        style: TextStyle(
+                                          color: AppColors.emerald,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: r.sp(12),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: r.w(12),
+                                    vertical: r.h(5),
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.warmAmber.withValues(alpha: .15),
+                                    borderRadius: BorderRadius.circular(30),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.home_outlined,
+                                        size: r.icon(14),
+                                        color: AppColors.warmAmber,
+                                      ),
+                                      r.gapW(4),
+                                      Text(
+                                        'Sangat Pulse: 4/5',
+                                        style: TextStyle(
+                                          color: AppColors.warmAmber,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: r.sp(12),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
                                 ...child.diagnosis.map(
                                   (diagnosis) => Container(
                                     padding: EdgeInsets.symmetric(

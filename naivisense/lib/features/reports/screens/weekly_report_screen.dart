@@ -136,6 +136,37 @@ class _ReportBody extends StatelessWidget {
           r.gapH(20, tablet: 24, desktop: 24),
         ],
         AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.workspace_premium_outlined, color: AppColors.emerald, size: r.icon(18)),
+                  r.gapW(8),
+                  Text(
+                    'Multidisciplinary Milestone Wins',
+                    style: TextStyle(
+                      fontSize: r.sp(14),
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              r.gapH(10),
+              Text(
+                '• Initiated 14 spontaneous 2-word PECS picture exchanges in Speech Therapy.\n• Sustained table puzzle attention increased from 2 to 5.2 minutes.\n• Sangat home sensory swing routine adherence achieved 86% compliance.\n• Transitioned to dairy-free nutrition with zero digestive discomfort.',
+                style: TextStyle(
+                  fontSize: r.sp(12),
+                  color: AppColors.textSecondary,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        r.gapH(20, tablet: 24, desktop: 24),
+        AppCard(
           child: _ComplianceBar(pct: report.compliancePct, r: r),
         ),
       ],

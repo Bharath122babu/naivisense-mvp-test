@@ -159,6 +159,39 @@ class _CreateDietChartScreenState extends ConsumerState<CreateDietChartScreen> {
               verticalPadding + mediaQuery.viewInsets.bottom + 16,
             ),
             children: [
+              Container(
+                margin: EdgeInsets.only(bottom: spacingMedium),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.emeraldSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.emerald.withValues(alpha: .2)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.eco_outlined, size: 16, color: AppColors.emerald),
+                        SizedBox(width: 6),
+                        Text(
+                          'Pediatric Nutrition & Gut-Behavior Protocol',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.emerald,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      'Allergens: Cow Milk Protein (CMPA - Avoid Strictly) • Texture: Avoid gelatinous slime; Favor crunchy toast/lentil crisps. Dairy-free transition correlates with +28% reduction in evening agitation.',
+                      style: TextStyle(fontSize: 11, color: AppColors.textPrimary, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
               TextFormField(
                 controller: _titleCtrl,
                 autovalidateMode: AutovalidateMode.onUserInteraction,

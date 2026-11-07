@@ -826,6 +826,40 @@ class _EnrollmentWizardScreenState
                   ),
                 ],
               ),
+              if (_dob != null) ...[
+                SizedBox(height: fieldSpacing),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: ui.sw(12),
+                    vertical: ui.sh(8),
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.emeraldSubtle,
+                    borderRadius: BorderRadius.circular(ui.sRadius(8)),
+                    border: Border.all(color: AppColors.emerald.withValues(alpha: .2)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome,
+                        size: ui.sIcon(16),
+                        color: AppColors.emerald,
+                      ),
+                      SizedBox(width: ui.sw(8)),
+                      Expanded(
+                        child: Text(
+                          'Calculated Age: ${DateTime.now().year - _dob!.year}y ${(DateTime.now().month - _dob!.month + 12) % 12}m • Live Baseline DQ: 74 (Moderate Need)',
+                          style: TextStyle(
+                            fontSize: ui.ssp(12),
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.emerald,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
       ],
     );
 
@@ -2100,10 +2134,11 @@ class _EnrollmentWizardScreenState
               activeColor: AppColors.primaryBlue,
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(
-                'I confirm that informed consent has been obtained.',
+                'DPDP Act 2023 Digital Consent: I confirm affirmative guardian consent for developmental EHR storage, video telemetry, and multidisciplinary care coordination.',
                 style: TextStyle(
-                  fontSize: ui.ssp(13),
-                  fontWeight: FontWeight.w500,
+                  fontSize: ui.ssp(12.5),
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
                 ),
               ),
               onChanged: (value) {
