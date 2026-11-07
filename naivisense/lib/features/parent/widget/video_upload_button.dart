@@ -95,6 +95,7 @@ class _VideoUploadButtonState extends ConsumerState<VideoUploadButton> {
     String? filePath;
     Uint8List? fileBytes;
     String? fileName;
+    int? fileSize;
 
     try {
       // ---------------- WEB ----------------
@@ -108,6 +109,7 @@ class _VideoUploadButtonState extends ConsumerState<VideoUploadButton> {
 
         fileBytes = result.bytes;
         fileName = result.name;
+        fileSize = result.bytes.lengthInBytes;
       }
       // -------------- MOBILE --------------
       else if (Platform.isAndroid || Platform.isIOS) {
@@ -120,6 +122,7 @@ class _VideoUploadButtonState extends ConsumerState<VideoUploadButton> {
 
         filePath = picked.path;
         fileName = picked.name;
+        fileSize = await picked.length();
       }
       // -------------- DESKTOP -------------
       else {
@@ -137,6 +140,7 @@ class _VideoUploadButtonState extends ConsumerState<VideoUploadButton> {
 
         filePath = file.path;
         fileName = file.name;
+        fileSize = file.size;
       }
     } catch (e) {
       titleController.dispose();
@@ -148,6 +152,37 @@ class _VideoUploadButtonState extends ConsumerState<VideoUploadButton> {
         );
       }
 
+      return;
+    }
+
+    // Client-side preflight size check (< 150 MiB)
+    const maxVideoSize = 150 * 1024 * 1024;
+    if (fileSize != null && fileSize > maxVideoSize) {
+      titleController.dispose();
+      final mb = (fileSize / (1024 * 1024)).toStringAsFixed(1);
+      if (mounted) {
+        AppToast.showError(
+          context,
+          'Selected video is ${mb} MB, which exceeds the 150 MB limit. Please select a shorter or trimmed clip.',
+        );
+      }
+      return;
+    }
+
+    // Client-side preflight format/MIME validation
+    final mime = videoMimeType(fileName);
+    final validExts = {'.mp4', '.mov', '.avi', '.webm', '.mkv', '.m4v'};
+    final ext = fileName != null && fileName.contains('.')
+        ? fileName.substring(fileName.lastIndexOf('.')).toLowerCase()
+        : '';
+    if (!validExts.contains(ext) && !mime.startsWith('video/')) {
+      titleController.dispose();
+      if (mounted) {
+        AppToast.showError(
+          context,
+          'Unsupported video format ($ext). Please upload MP4, MOV, or WebM.',
+        );
+      }
       return;
     }
 
@@ -189,10 +224,13 @@ class _VideoUploadButtonState extends ConsumerState<VideoUploadButton> {
     final r = Responsive(context);
     final uploadState = ref.watch(videoUploadProvider);
 
+    final isFailed = uploadState.error != null;
     return TextButton.icon(
       onPressed: uploadState.loading ? null : _upload,
 
-      style: TextButton.styleFrom(foregroundColor: AppColors.primaryBlue),
+      style: TextButton.styleFrom(
+        foregroundColor: isFailed ? AppColors.softCoral : AppColors.primaryBlue,
+      ),
 
       icon: uploadState.loading
           ? SizedBox(
@@ -201,12 +239,16 @@ class _VideoUploadButtonState extends ConsumerState<VideoUploadButton> {
               child: const CircularProgressIndicator(strokeWidth: 2),
             )
           : Icon(
-              Icons.upload_outlined,
+              isFailed ? Icons.replay : Icons.upload_outlined,
               size: r.icon(22, tablet: 24, desktop: 26),
             ),
 
       label: Text(
-        'Upload',
+        uploadState.loading
+            ? 'Uploading...'
+            : isFailed
+            ? 'Retry Upload'
+            : 'Upload',
         style: TextStyle(fontSize: r.sp(14, tablet: 15, desktop: 16)),
       ),
     );

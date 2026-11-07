@@ -216,6 +216,17 @@ def care_records(db,child,*,parent):
             ordered=cls.date if cls is models.Attendance else cls.updated_at
             result[key]=[{**source(row,f'{prefix}{i+1}'),**{field:getattr(row,field) for field in fields}}
                 for i,row in enumerate(query.order_by(ordered.desc(),cls.id).limit(10).all())]
+    else:
+        assessments=db.query(models.Assessment).filter_by(center_id=child.center_id,child_id=child.id,is_complete=True).order_by(
+            models.Assessment.date.desc(),models.Assessment.id).limit(3).all()
+        result['assessment_summaries']=[{**source(a,f'A{i+1}'),'date':iso(a.date),'type':a.type,
+            'domain_scores':a.domain_scores,'overall_score_pct':a.overall_score_pct,'risk_level':a.risk_level} for i,a in enumerate(assessments)]
+        from ..serializers import session_notes
+        sessions=db.query(models.Session).filter_by(center_id=child.center_id,child_id=child.id,notes_published=True).filter(
+            models.Session.scheduled_at<=now).order_by(models.Session.scheduled_at.desc(),models.Session.id).limit(10).all()
+        parent_user=models.User(role='parent')
+        result['published_session_notes']=[{**source(s,f'S{i+1}'),'scheduled_at':aware(s.scheduled_at).astimezone(local_now.tzinfo).isoformat(),
+            'type':s.type,'status':s.status,'notes':session_notes(s,parent_user)} for i,s in enumerate(sessions) if session_notes(s,parent_user)]
     result['_source_manifest']=sources
     return result
 

@@ -425,6 +425,7 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
 
           return Scaffold(
             backgroundColor: AppColors.background,
+            resizeToAvoidBottomInset: true,
             appBar: AppTopBar(
               title: widget.isEditing ? "Edit Session Notes" : "Session Notes",
               subtitle: "Clinical observations, milestones & next steps",
@@ -604,23 +605,26 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
                             ),
                           ),
 
-                        Container(
-                          color: AppColors.surface,
-                          padding: EdgeInsets.fromLTRB(
-                            r.w(20),
-                            r.h(12),
-                            r.w(20),
-                            r.h(28),
-                          ),
-                          child: SizedBox(
-                            width: r.isDesktop ? 300 : double.infinity,
-                            child: AppButton(
-                              label: widget.isEditing
-                                  ? "Update Notes"
-                                  : "Save Notes",
-                              loading: state.loading,
-                              onPressed: _submit,
-                              icon: Icons.check_circle_outline,
+                        SafeArea(
+                          top: false,
+                          child: Container(
+                            color: AppColors.surface,
+                            padding: EdgeInsets.fromLTRB(
+                              r.w(20),
+                              r.h(12),
+                              r.w(20),
+                              r.h(16),
+                            ),
+                            child: SizedBox(
+                              width: r.isDesktop ? 300 : double.infinity,
+                              child: AppButton(
+                                label: widget.isEditing
+                                    ? "Update Notes"
+                                    : "Save Notes",
+                                loading: state.loading,
+                                onPressed: _submit,
+                                icon: Icons.check_circle_outline,
+                              ),
                             ),
                           ),
                         ),

@@ -106,6 +106,7 @@ class SocketService {
     candidate.onReconnect((_) {
       if (!isCurrent()) return;
       candidate.emit('joinRoom', userId);
+      _listeners['connectionRestored']?.call(null);
     });
 
     candidate.onConnectError((err) {
@@ -187,6 +188,10 @@ class SocketService {
         callback(data);
       }
     });
+  }
+
+  void onConnectionRestored(void Function() callback) {
+    on('connectionRestored', (_) => callback());
   }
 
   void on(String event, Function(dynamic) callback) {

@@ -3,7 +3,7 @@ import 'package:naivisense/shared/widgets/app_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/session.dart';
-import 'package:naivisense/features/reports/providers/therapist_provider.dart';
+import 'package:naivisense/features/reports/providers/therapist_report_provider.dart';
 import 'package:naivisense/features/therapist/widgets/child_dropdown.dart';
 import 'package:naivisense/features/therapist/widgets/date_time_selector.dart';
 import 'package:naivisense/features/therapist/widgets/duration_selector.dart';

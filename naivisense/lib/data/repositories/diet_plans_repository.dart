@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import '../services/offline_sync_queue.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/diet_plan.dart';
@@ -101,6 +103,34 @@ class DietPlansRepository {
           ? GeneratedDietPlan.fromJson(json).plan
           : DietPlanModel.fromJson(json);
     } catch (e) {
+      throw ErrorHandlerService.handle(e);
+    }
+  }
+
+  Future<void> logMeal({
+    required String planId,
+    required String mealId,
+    required String childId,
+    String notes = 'Completed',
+    String? logDate,
+  }) async {
+    final day = logDate ?? DateTime.now().toIso8601String().split('T').first;
+    try {
+      await _api.post(
+        '/diet-plans/$planId/meals/$mealId/log',
+        data: {'notes': notes, 'status': 'completed', 'log_date': day},
+      );
+    } catch (e) {
+      if (e is DioException && (e.type != DioExceptionType.badResponse || (e.response?.statusCode ?? 500) >= 500)) {
+        await OfflineSyncQueue.instance.enqueueMeal(
+          childId: childId,
+          planId: planId,
+          mealId: mealId,
+          logDate: day,
+          note: notes,
+        );
+        return;
+      }
       throw ErrorHandlerService.handle(e);
     }
   }

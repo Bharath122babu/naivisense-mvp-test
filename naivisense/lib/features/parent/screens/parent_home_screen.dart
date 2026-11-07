@@ -226,9 +226,10 @@ class ParentHomeScreen extends ConsumerWidget {
       ),
     );
 
+    final isMobile = responsive.isMobile;
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: responsive.isDesktop
+      body: !isMobile
           ? Row(
               children: [
                 _DesktopSidebar(
@@ -240,6 +241,52 @@ class ParentHomeScreen extends ConsumerWidget {
               ],
             )
           : scrollBody,
+      bottomNavigationBar: isMobile
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: NavigationBar(
+                selectedIndex: 0,
+                elevation: 0,
+                backgroundColor: Colors.transparent,
+                indicatorColor: AppColors.primaryBlue.withValues(alpha: 0.12),
+                onDestinationSelected: (index) {
+                  if (index == 0) {
+                    // Home (already active)
+                  } else if (index == 1) {
+                    context.go('/parent/chatbot');
+                  } else if (index == 2) {
+                    doRefresh();
+                  }
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home_rounded, color: AppColors.primaryBlue),
+                    label: 'Home',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.smart_toy_outlined),
+                    selectedIcon: Icon(Icons.smart_toy, color: AppColors.primaryBlue),
+                    label: 'AI Chat',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.refresh_rounded),
+                    selectedIcon: Icon(Icons.refresh_rounded, color: AppColors.primaryBlue),
+                    label: 'Refresh',
+                  ),
+                ],
+              ),
+            )
+          : null,
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'offline_sync_queue.dart';
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/socket_provider.dart';
@@ -84,6 +85,7 @@ class SocketEventHandler {
     socket.on('connectionRestored', (_) {
       ref.read(resourceCacheProvider).reconnect();
       unawaited(_renewCredentials());
+      unawaited(OfflineSyncQueue.instance.replayPending(ref.read(apiServiceProvider)));
     });
   }
 

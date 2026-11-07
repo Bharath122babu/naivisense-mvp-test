@@ -4,7 +4,8 @@ import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/shared/widgets/app_button.dart';
 
 class StepNavigationButtons extends StatelessWidget {
-  final int step;
+  final int? step;
+  final int? currentStep;
   final int totalSteps;
   final bool loading;
   final VoidCallback onBack;
@@ -13,17 +14,21 @@ class StepNavigationButtons extends StatelessWidget {
 
   const StepNavigationButtons({
     super.key,
-    required this.step,
-    required this.totalSteps,
+    this.step,
+    this.currentStep,
+    this.totalSteps = 6,
     required this.loading,
     required this.onBack,
     required this.onNext,
-    this.finalLabel = 'Enroll Therapist',
+    this.finalLabel = 'Next',
   });
+
+  int get activeStep => currentStep ?? step ?? 0;
 
   @override
   Widget build(BuildContext context) {
     final r = Responsive(context);
+    final isLast = activeStep >= totalSteps - 1;
 
     return Container(
       color: AppColors.surface,
@@ -33,7 +38,7 @@ class StepNavigationButtons extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (step > 0) ...[
+          if (activeStep > 0) ...[
             Expanded(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
@@ -44,20 +49,16 @@ class StepNavigationButtons extends StatelessWidget {
                 ),
               ),
             ),
-
             SizedBox(width: r.isMobile ? r.w(10) : r.w(14)),
           ],
-
           Expanded(
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: AppButton(
-                label: step == totalSteps - 1 ? finalLabel : 'Next',
+                label: isLast ? finalLabel : 'Next',
                 loading: loading,
                 onPressed: onNext,
-                icon: step == totalSteps - 1
-                    ? Icons.check
-                    : Icons.arrow_forward,
+                icon: isLast ? Icons.check : Icons.arrow_forward,
               ),
             ),
           ),

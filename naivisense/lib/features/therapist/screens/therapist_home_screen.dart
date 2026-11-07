@@ -138,9 +138,10 @@ class TherapistHomeScreen extends ConsumerWidget {
       ),
     );
 
+    final isMobile = responsive.isMobile;
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: responsive.isDesktop
+      body: !isMobile
           ? Row(
               children: [
                 _DesktopSidebar(
@@ -152,23 +153,65 @@ class TherapistHomeScreen extends ConsumerWidget {
               ],
             )
           : SafeArea(child: scrollBody),
-      floatingActionButton: responsive.isDesktop
-          ? null // the sidebar's own "New Session" affordance below covers this
-          : responsive.isMobile
-          ? FloatingActionButton(
-              tooltip: 'Schedule new session',
-              onPressed: openCreateSession,
-              backgroundColor: AppColors.primaryBlue,
-              foregroundColor: Colors.white,
-              child: const Icon(Icons.add),
+      bottomNavigationBar: isMobile
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: NavigationBar(
+                selectedIndex: 0,
+                elevation: 0,
+                backgroundColor: Colors.transparent,
+                indicatorColor: AppColors.primaryBlue.withValues(alpha: 0.12),
+                onDestinationSelected: (index) {
+                  if (index == 0) {
+                    // Current sessions tab
+                  } else if (index == 1) {
+                    openCreateSession();
+                  } else if (index == 2) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TherapistProfileScreen(),
+                      ),
+                    );
+                  } else if (index == 3) {
+                    doRefresh();
+                  }
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.calendar_today_outlined),
+                    selectedIcon: Icon(Icons.calendar_today, color: AppColors.primaryBlue),
+                    label: 'Sessions',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.add_circle_outline),
+                    selectedIcon: Icon(Icons.add_circle, color: AppColors.primaryBlue),
+                    label: 'New Session',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    selectedIcon: Icon(Icons.person, color: AppColors.primaryBlue),
+                    label: 'Profile',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.refresh_rounded),
+                    selectedIcon: Icon(Icons.refresh_rounded, color: AppColors.primaryBlue),
+                    label: 'Refresh',
+                  ),
+                ],
+              ),
             )
-          : FloatingActionButton.extended(
-              onPressed: openCreateSession,
-              icon: const Icon(Icons.add),
-              label: const Text('New Session'),
-              backgroundColor: AppColors.primaryBlue,
-              foregroundColor: Colors.white,
-            ),
+          : null,
+      floatingActionButton: isMobile ? null : null,
     );
   }
 }

@@ -121,5 +121,15 @@ class StorageService {
   Future<void> saveUserId(String id) => _write(AppConstants.keyUserId, id);
   Future<String?> getUserId() => _read(AppConstants.keyUserId);
 
+  Future<void> saveDraft(String key, String jsonStr) =>
+      _write('draft_$key', jsonStr);
+
+  Future<String?> getDraft(String key) => _read('draft_$key');
+
+  Future<void> clearDraft(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('draft_$key');
+  }
+
   Future<void> clearAll() => _deleteAll();
 }

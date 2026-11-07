@@ -101,6 +101,46 @@ class LeadTherapistHomeScreen extends ConsumerWidget {
             showBackButton: false,
           ),
           body: body,
+          bottomNavigationBar: isMobile
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 8,
+                        offset: const Offset(0, -2),
+                      ),
+                    ],
+                  ),
+                  child: NavigationBar(
+                    selectedIndex: 0,
+                    elevation: 0,
+                    backgroundColor: Colors.transparent,
+                    indicatorColor: AppColors.primaryBlue.withValues(alpha: 0.12),
+                    onDestinationSelected: (index) {
+                      if (index == 0) {
+                        // Current Concerns Queue
+                      } else if (index == 1) {
+                        ref.invalidate(ltAllOpenConcernsProvider);
+                        ref.invalidate(ltChildrenProvider);
+                      }
+                    },
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.assignment_late_outlined),
+                        selectedIcon: Icon(Icons.assignment_late, color: AppColors.primaryBlue),
+                        label: 'Concerns',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.refresh_rounded),
+                        selectedIcon: Icon(Icons.refresh_rounded, color: AppColors.primaryBlue),
+                        label: 'Refresh',
+                      ),
+                    ],
+                  ),
+                )
+              : null,
         );
       },
     );

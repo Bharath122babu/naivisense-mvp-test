@@ -156,7 +156,7 @@ class _CreateDietChartScreenState extends ConsumerState<CreateDietChartScreen> {
               horizontalPadding,
               verticalPadding,
               horizontalPadding,
-              verticalPadding + mediaQuery.viewInsets.bottom + 16,
+              verticalPadding + MediaQuery.viewInsetsOf(context).bottom + 16,
             ),
             children: [
               Container(
@@ -299,22 +299,25 @@ class _CreateDietChartScreenState extends ConsumerState<CreateDietChartScreen> {
           ),
         );
 
-        final responsiveBody = isMobile
-            ? content
-            // Center and constrain wider layouts so the form stays readable.
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    // Forms stay comfortably readable on tablet and desktop widths.
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 600),
-                      child: content,
+        final responsiveBody = SafeArea(
+          top: false,
+          child: isMobile
+              ? content
+              // Center and constrain wider layouts so the form stays readable.
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      // Forms stay comfortably readable on tablet and desktop widths.
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: content,
+                      ),
                     ),
                   ),
                 ),
-              );
+        );
 
         return Scaffold(
           backgroundColor: AppColors.background,

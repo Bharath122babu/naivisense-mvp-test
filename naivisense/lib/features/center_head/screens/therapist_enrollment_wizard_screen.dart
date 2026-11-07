@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:naivisense/data/services/storage_service.dart';
 import 'package:naivisense/shared/widgets/invitation_link_dialog.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'dart:typed_data';
@@ -97,8 +100,73 @@ class _TherapistEnrollmentWizardScreenState
   @override
   void initState() {
     super.initState();
-    if (widget.isEditing) _loadExisting();
+    if (widget.isEditing) {
+      _loadExisting();
+    } else {
+      _loadDraft();
+    }
   }
+
+  Future<void> _saveDraft() async {
+    if (widget.isEditing) return;
+    try {
+      final draft = {
+        'step': _step,
+        'name': _nameCtr.text,
+        'phone': _phoneCtr.text,
+        'complete_phone': _completePhone,
+        'email': _emailCtr.text,
+        'dob': _dob?.toIso8601String(),
+        'gender': _gender,
+        'qualification': _qualCtr.text,
+        'license': _licenseCtr.text,
+        'organization': _orgCtr.text,
+        'years_exp': _yearsExp,
+        'workplace_type': _workplaceType,
+        'certifications': _certifications,
+        'therapy_methods': _therapyMethods.toList(),
+        'conditions_handled': _conditionsHandled.toList(),
+        'age_groups': _ageGroups.toList(),
+        'available_days': _availableDays.toList(),
+        'session_modes': _sessionModes.toList(),
+        'session_duration': _sessionDuration,
+        'identity_proof_type': _identityProofType,
+      };
+      await StorageService.instance.saveDraft('enrollment_therapist', jsonEncode(draft));
+    } catch (_) {}
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final jsonStr = await StorageService.instance.getDraft('enrollment_therapist');
+      if (jsonStr == null || jsonStr.isEmpty || !mounted) return;
+      final d = jsonDecode(jsonStr) as Map<String, dynamic>;
+      setState(() {
+        _step = (d['step'] as num?)?.toInt() ?? 0;
+        _nameCtr.text = d['name'] as String? ?? '';
+        _phoneCtr.text = d['phone'] as String? ?? '';
+        _completePhone = d['complete_phone'] as String? ?? '';
+        _emailCtr.text = d['email'] as String? ?? '';
+        final dobStr = d['dob'] as String?;
+        if (dobStr != null) _dob = DateTime.tryParse(dobStr);
+        _gender = d['gender'] as String? ?? 'male';
+        _qualCtr.text = d['qualification'] as String? ?? '';
+        _licenseCtr.text = d['license'] as String? ?? '';
+        _orgCtr.text = d['organization'] as String? ?? '';
+        _yearsExp = (d['years_exp'] as num?)?.toInt() ?? 0;
+        _workplaceType = d['workplace_type'] as String? ?? 'clinic';
+        if (d['certifications'] is List) _certifications.addAll((d['certifications'] as List).cast<String>());
+        if (d['therapy_methods'] is List) _therapyMethods.addAll((d['therapy_methods'] as List).cast<String>());
+        if (d['conditions_handled'] is List) _conditionsHandled.addAll((d['conditions_handled'] as List).cast<String>());
+        if (d['age_groups'] is List) _ageGroups.addAll((d['age_groups'] as List).cast<String>());
+        if (d['available_days'] is List) _availableDays.addAll((d['available_days'] as List).cast<String>());
+        if (d['session_modes'] is List) _sessionModes.addAll((d['session_modes'] as List).cast<String>());
+        _sessionDuration = (d['session_duration'] as num?)?.toDouble() ?? 45.0;
+        _identityProofType = d['identity_proof_type'] as String? ?? 'aadhar';
+      });
+    } catch (_) {}
+  }
+
 
   TimeOfDay _parseTime(String hhmm, TimeOfDay fallback) {
     final parts = hhmm.split(':');
@@ -272,10 +340,14 @@ class _TherapistEnrollmentWizardScreenState
       return;
     }
     setState(() => _step++);
+    _saveDraft();
   }
 
   void _back() {
-    if (_step > 0) setState(() => _step--);
+    if (_step > 0) {
+      setState(() => _step--);
+      _saveDraft();
+    }
   }
 
   void _addSlot() {
@@ -376,6 +448,7 @@ class _TherapistEnrollmentWizardScreenState
             duration: const Duration(seconds: 10),
           ),
         );
+      unawaited(StorageService.instance.clearDraft('enrollment_therapist'));
       if (mounted) Navigator.pop(context);
     }
   }
@@ -409,6 +482,15 @@ class _TherapistEnrollmentWizardScreenState
     );
     if (file == null) return;
     final bytes = await file.readAsBytes();
+    if (bytes.lengthInBytes > 25 * 1024 * 1024) {
+      if (mounted) {
+        AppToast.showError(
+          context,
+          'Selected file exceeds 25 MB limit. Please select a smaller file.',
+        );
+      }
+      return;
+    }
     setState(() {
       switch (field) {
         case 'photo':

@@ -176,3 +176,17 @@ except AppError as error:
     with _lock(tmp_path,'same-media'):
         result=subprocess.run([sys.executable,'-c',script,str(tmp_path)],capture_output=True,text=True,timeout=15)
     assert result.returncode==0 and result.stdout.strip()=='MEDIA_CACHE_BUSY',result.stderr
+
+
+def test_mutation_audit_outage_does_not_return_false_503(client,monkeypatch):
+    from app import main
+    family=bootstrap(client,'Mutation audit resiliency')
+    def unavailable(*args):raise RuntimeError('synthetic audit outage')
+    monkeypatch.setattr(main,'_audit_request',unavailable)
+    response=client.post('/api/v1/goals',headers=family['T'],json={
+        'child_id':family['child']['_id'],'title':'Committed resilient goal'})
+    assert response.status_code in {200,201}
+    assert response.json().get('title')=='Committed resilient goal'
+    goal_id = response.json()['_id']
+    read_resp=client.get('/api/v1/goals/' + goal_id + '/history',headers=family['T'])
+    assert read_resp.status_code==503

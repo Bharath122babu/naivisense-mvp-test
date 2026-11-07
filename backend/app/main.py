@@ -199,7 +199,8 @@ async def _harden_request(request:Request,call_next):
             await run_in_threadpool(_audit_request,actor,getattr(request.state,'center_id',None),request.url.path,request.state.request_id,request.method,response.status_code)
         except Exception as error:
             log_event('AUDIT_WRITE_FAILED',error=error,request=request,component='audit')
-            response=await app_error_handler(request,AppError(503,'AUDIT_UNAVAILABLE','The request could not be fully recorded. Refresh to check its status before retrying.',retryable=True))
+            if request.method in {'GET','HEAD'}:
+                response=await app_error_handler(request,AppError(503,'AUDIT_UNAVAILABLE','The request could not be fully recorded. Refresh to check its status before retrying.',retryable=True))
     return _secure_response(response, request)
 
 from sqlalchemy.orm.exc import StaleDataError

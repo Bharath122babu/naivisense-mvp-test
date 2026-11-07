@@ -267,12 +267,40 @@ class TaskLogNotifier extends Notifier<TaskLogState> {
     required String planId,
     required String taskId,
     String note = 'Completed',
+    String? childId,
   }) async {
     state = state.copyWith(loading: true, error: null);
     try {
       await ref
           .read(homePlansRepositoryProvider)
-          .logTask(planId: planId, taskId: taskId, note: note);
+          .logTask(planId: planId, taskId: taskId, note: note, childId: childId);
+      state = state.copyWith(loading: false, success: true);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        loading: false,
+        error: ErrorHandlerService.handle(e).message,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> logMeal({
+    required String planId,
+    required String mealId,
+    required String childId,
+    String note = 'Completed',
+    String? logDate,
+  }) async {
+    state = state.copyWith(loading: true, error: null);
+    try {
+      await ref.read(dietPlansRepositoryProvider).logMeal(
+            planId: planId,
+            mealId: mealId,
+            childId: childId,
+            notes: note,
+            logDate: logDate,
+          );
       state = state.copyWith(loading: false, success: true);
       return true;
     } catch (e) {

@@ -1,3 +1,4 @@
+import '../services/offline_sync_queue.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -97,12 +98,24 @@ class HomePlansRepository {
     required String planId,
     required String taskId,
     String note = 'Completed',
+    String? childId,
   }) async {
     try {
       final form = FormData.fromMap({'note': note});
 
       await _api.postForm('/home-plans/$planId/tasks/$taskId/log', form);
     } catch (e) {
+      if (childId != null && e is DioException && (e.type != DioExceptionType.badResponse || (e.response?.statusCode ?? 500) >= 500)) {
+        final now = DateTime.now().toIso8601String().split('T').first;
+        await OfflineSyncQueue.instance.enqueueHomeTask(
+          childId: childId,
+          planId: planId,
+          taskId: taskId,
+          logDate: now,
+          note: note,
+        );
+        return;
+      }
       throw ErrorHandlerService.handle(e);
     }
   }

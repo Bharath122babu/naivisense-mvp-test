@@ -286,3 +286,40 @@ def test_speech_transcript_keeps_parent_privacy_and_is_audited_as_text(client,fa
     assert client.post(f'/api/v1/chatbot/thread/{thread}/messages',headers=family['P'],json={'message':'Test','input_mode':'unvalidated'}).status_code==422
     assert client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Review recorded progress','input_mode':'speech'}).status_code==200
     assert client.post('/api/v1/ai/chat',headers=family['T'],json={'child_id':family['child']['_id'],'message':'Test','input_mode':'audio'}).status_code==422
+
+
+def test_clinical_chat_thread_persistence_and_contract_validation(client,family,provider):
+    cid = family['child']['_id']
+    # 1. Contract validation: extra fields forbidden on AI draft generation
+    extra_body = client.post('/api/v1/ai/insights', headers=family['T'], json={'child_id': cid, 'unsupported_field': True})
+    assert extra_body.status_code == 422
+
+    # 2. Persisted clinical chat thread
+    first = client.post('/api/v1/ai/chat', headers=family['T'], json={
+        'child_id': cid,
+        'message': 'Initial clinical query',
+        'persist_thread': True
+    })
+    assert first.status_code == 200, first.text
+    first_data = first.json()
+    assert first_data['history_persisted'] is True
+    thread_id = first_data['thread_id']
+    assert thread_id
+
+    # 3. Follow-up query using thread_id
+    second = client.post('/api/v1/ai/chat', headers=family['T'], json={
+        'child_id': cid,
+        'message': 'Follow up query',
+        'thread_id': thread_id
+    })
+    assert second.status_code == 200, second.text
+    second_data = second.json()
+    assert second_data['history_persisted'] is True
+    assert second_data['thread_id'] == thread_id
+
+    with SessionLocal() as db:
+        messages = db.query(models.ChatMessage).filter_by(thread_id=thread_id).order_by(models.ChatMessage.created_at).all()
+        assert len(messages) == 4
+        assert [m.role for m in messages] == ['user', 'assistant', 'user', 'assistant']
+        assert messages[0].content == 'Initial clinical query'
+        assert messages[2].content == 'Follow up query'

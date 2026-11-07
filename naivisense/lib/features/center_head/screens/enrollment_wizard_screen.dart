@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:naivisense/data/services/storage_service.dart';
 import 'package:naivisense/core/utils/calendar_date.dart';
 import 'package:naivisense/shared/widgets/date_form_field.dart';
 import 'parent_enrollment_screen.dart';
@@ -17,8 +20,8 @@ import 'package:naivisense/features/center_head/widgets/selectable_card_group.da
 import 'package:naivisense/features/center_head/widgets/severity_card.dart';
 import 'package:naivisense/features/center_head/widgets/step4_availability.dart'
     show kSlotDayNames;
-import 'package:naivisense/features/center_head/widgets/step_indicator2.dart';
-import 'package:naivisense/features/center_head/widgets/step_navigation_buttons2.dart';
+import 'package:naivisense/features/center_head/widgets/step_indicator.dart';
+import 'package:naivisense/features/center_head/widgets/step_navigation_buttons.dart';
 import 'package:naivisense/features/center_head/widgets/therapist_dropdown.dart';
 import 'package:naivisense/features/center_head/widgets/two_column_row.dart';
 import 'package:naivisense/shared/widgets/app_toast.dart';
@@ -180,8 +183,104 @@ class _EnrollmentWizardScreenState
   @override
   void initState() {
     super.initState();
-    if (widget.isEditing) _loadExisting();
+    if (widget.isEditing) {
+      _loadExisting();
+    } else {
+      _loadDraft();
+    }
   }
+
+  Future<void> _saveDraft() async {
+    if (widget.isEditing) return;
+    try {
+      final draftData = {
+        'step': _step,
+        'name': _nameCtr.text,
+        'nickname': _nicknameCtr.text,
+        'dob': _dob?.toIso8601String(),
+        'gender': _gender,
+        'parent_id': _parentId,
+        'diagnoses': _diagnoses.toList(),
+        'severity': _severity,
+        'concerns': _concerns.toList(),
+        'birth_history': _birthHistory,
+        'milestones_delay': _milestonesDelay,
+        'hearing_issues': _hearingIssues,
+        'vision_issues': _visionIssues,
+        'medications': _medications,
+        'had_prev_therapy': _hadPrevTherapy,
+        'prev_types': _prevTypes.toList(),
+        'prev_months': _prevMonths,
+        'progress': _progressCtr.text,
+        'comm_level': _commLevel,
+        'attention_mins': _attentionMins,
+        'social_level': _socialLevel,
+        'motor_level': _motorLevel,
+        'behavior_pat': _behaviorPat,
+        'caregiver': _caregiverCtr.text,
+        'screen_time': _screenTime,
+        'play_type': _playType,
+        'parent_inv': _parentInv,
+        'therapy_targets': _therapyTargets.toList(),
+        'therapist_assignments': _therapistAssignments,
+        'goal_priorities': _goalPriorities.toList(),
+        'timeline': _timeline,
+        'consent_by': _consentByCtr.text,
+        'consent_given': _consentGiven,
+        'allow_external_ai': _allowExternalAi,
+      };
+      await StorageService.instance.saveDraft('enrollment_child', jsonEncode(draftData));
+    } catch (_) {}
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final jsonStr = await StorageService.instance.getDraft('enrollment_child');
+      if (jsonStr == null || jsonStr.isEmpty || !mounted) return;
+      final d = jsonDecode(jsonStr) as Map<String, dynamic>;
+      setState(() {
+        _step = (d['step'] as num?)?.toInt() ?? 0;
+        _nameCtr.text = d['name'] as String? ?? '';
+        _nicknameCtr.text = d['nickname'] as String? ?? '';
+        final dobStr = d['dob'] as String?;
+        if (dobStr != null) _dob = DateTime.tryParse(dobStr);
+        _gender = d['gender'] as String? ?? '';
+        _parentId = d['parent_id'] as String?;
+        if (d['diagnoses'] is List) _diagnoses.addAll((d['diagnoses'] as List).cast<String>());
+        _severity = d['severity'] as String? ?? 'mild';
+        if (d['concerns'] is List) _concerns.addAll((d['concerns'] as List).cast<String>());
+        _birthHistory = d['birth_history'] as String? ?? 'normal';
+        _milestonesDelay = d['milestones_delay'] == true;
+        _hearingIssues = d['hearing_issues'] == true;
+        _visionIssues = d['vision_issues'] == true;
+        if (d['medications'] is List) _medications.addAll((d['medications'] as List).cast<String>());
+        _hadPrevTherapy = d['had_prev_therapy'] == true;
+        if (d['prev_types'] is List) _prevTypes.addAll((d['prev_types'] as List).cast<String>());
+        _prevMonths = (d['prev_months'] as num?)?.toInt() ?? 0;
+        _progressCtr.text = d['progress'] as String? ?? '';
+        _commLevel = d['comm_level'] as String? ?? 'non_verbal';
+        _attentionMins = (d['attention_mins'] as num?)?.toDouble() ?? 5.0;
+        _socialLevel = d['social_level'] as String? ?? 'avoids';
+        _motorLevel = d['motor_level'] as String? ?? 'low';
+        _behaviorPat = d['behavior_pat'] as String? ?? 'mixed';
+        _caregiverCtr.text = d['caregiver'] as String? ?? '';
+        _screenTime = (d['screen_time'] as num?)?.toDouble() ?? 2.0;
+        _playType = d['play_type'] as String? ?? 'guided';
+        _parentInv = d['parent_inv'] as String? ?? 'medium';
+        if (d['therapy_targets'] is List) _therapyTargets.addAll((d['therapy_targets'] as List).cast<String>());
+        if (d['therapist_assignments'] is Map) {
+          final m = d['therapist_assignments'] as Map;
+          m.forEach((k, v) => _therapistAssignments[k.toString()] = v?.toString());
+        }
+        if (d['goal_priorities'] is List) _goalPriorities.addAll((d['goal_priorities'] as List).cast<String>());
+        _timeline = (d['timeline'] as num?)?.toDouble() ?? 6.0;
+        _consentByCtr.text = d['consent_by'] as String? ?? '';
+        _consentGiven = d['consent_given'] == true;
+        _allowExternalAi = d['allow_external_ai'] == true;
+      });
+    } catch (_) {}
+  }
+
 
   Future<void> _loadExisting() async {
     setState(() => _loadingExisting = true);
@@ -335,10 +434,14 @@ class _EnrollmentWizardScreenState
       return;
     }
     setState(() => _step++);
+    _saveDraft();
   }
 
   void _back() {
-    if (_step > 0) setState(() => _step--);
+    if (_step > 0) {
+      setState(() => _step--);
+      _saveDraft();
+    }
   }
 
   Future<void> _submit() async {
@@ -485,6 +588,9 @@ class _EnrollmentWizardScreenState
           ),
         );
         if (!mounted) return;
+      }
+      if (!widget.isEditing) {
+        unawaited(StorageService.instance.clearDraft('enrollment_child'));
       }
       if (widget.isEditing) {
         ScaffoldMessenger.of(context).showSnackBar(

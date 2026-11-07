@@ -26,6 +26,8 @@ from ..services.ai_context import ai_child_context, chat_child_context, require_
 from ..operations import OperationRoute,commit_result
 from ..services import ai_trace
 
+CHAT_ROLES=('parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist')
+
 rag_router=APIRouter(prefix="/rag",tags=["rag"],dependencies=[Depends(ai_budget)])
 ai_router=APIRouter(prefix="/ai",tags=["ai"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
 chat_router=APIRouter(prefix="/chatbot",tags=["chatbot"],dependencies=[Depends(ai_budget)])
@@ -78,8 +80,13 @@ def _generate_draft(db,user,child_id,kind,task,system,instruction):
     latency=int((time.perf_counter()-started)*1000); d=models.AiDraft(center_id=c.center_id,child_id=c.id,generated_by=user.id,type=kind,status="pending",content=json.dumps(result,ensure_ascii=False),structured_content=result,model_used=client.model,prompt_hash=hashlib.sha256((system+instruction).encode()).hexdigest());db.add(d);db.flush();run_id=ai_trace.accept(db,result,d);db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,endpoint=f"/ai/{kind}",model=client.model,input_tokens=int(client.usage.get("promptTokenCount",0)),output_tokens=int(client.usage.get("candidatesTokenCount",0)),latency_ms=latency,redacted_request={"child_id":c.id,"task":task,"generation_run_id":run_id},response_summary="Structured draft generated; clinical content omitted from telemetry"));commit_result(db,ai_draft_dict(d));return d
 
 @ai_router.post("/plan")
-def legacy_plan(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
-    return ai_draft_dict(_generate_draft(db,user,data.get("child_id"),"therapy_plan","therapy plan","You assist licensed pediatric therapists. Do not diagnose or prescribe. Output JSON only.","Create a therapist-reviewable therapy plan with goals, interventions, safety notes and measurable review criteria."))
+class AiDraftWrite(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    child_id: str = Field(min_length=24, max_length=24)
+
+
+def legacy_plan(data:AiDraftWrite=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
+    return ai_draft_dict(_generate_draft(db,user,data.child_id,"therapy_plan","therapy plan","You assist licensed pediatric therapists. Do not diagnose or prescribe. Output JSON only.","Create a therapist-reviewable therapy plan with goals, interventions, safety notes and measurable review criteria."))
 @ai_router.post("/plan/{draft_id}/approve")
 def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     d=db.get(models.AiDraft,draft_id)
@@ -90,9 +97,9 @@ def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_h
     validate_draft(d.type,d.structured_content)
     d.status="approved";d.approved_by=user.id;d.approved_at=datetime.now(timezone.utc);db.commit();return ai_draft_dict(d)
 @ai_router.post("/insights")
-def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
-    guard=ProviderGuard.capture(db,user,get_child(db,user,data.get("child_id")))
-    c,ctx,k=_child_prompt(db,user,data.get("child_id"),"therapy progress insights")
+def legacy_insights(data:AiDraftWrite=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
+    guard=ProviderGuard.capture(db,user,get_child(db,user,data.child_id))
+    c,ctx,k=_child_prompt(db,user,data.child_id,"therapy progress insights")
     release_read(db)
     started=time.perf_counter();client=GeminiClient()
     result=ai_trace.generate(db,user,c,client,"You analyze pediatric therapy progress for clinicians. Do not diagnose. Output JSON.",f"Context:{ctx}\nKnowledge:{k}\n"+draft_instruction("insights"),'insights',knowledge=k)
@@ -118,9 +125,9 @@ GENS={
 for _path,(_kind,_task,_inst,_roles) in GENS.items():
     def _factory(path=_path,kind=_kind,task=_task,inst=_inst,roles=_roles):
         @ai_router.post(f"/{path}")
-        def endpoint(data:dict=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
+        def endpoint(data:AiDraftWrite=Body(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
             if user.role not in roles:raise AppError(403,"FORBIDDEN","Insufficient permissions")
-            return ai_draft_dict(_generate_draft(db,user,data.get("child_id"),kind,task,"You are a clinical support assistant. Use only supplied context/knowledge, state uncertainty, never diagnose or prescribe, and output valid JSON only.",inst))
+            return ai_draft_dict(_generate_draft(db,user,data.child_id,kind,task,"You are a clinical support assistant. Use only supplied context/knowledge, state uncertainty, never diagnose or prescribe, and output valid JSON only.",inst))
         return endpoint
     _factory()
 
@@ -173,7 +180,7 @@ def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles("par
             _thread(db,user,t.id)
     return {**model_dict(t),'child_name':child.name}
 @chat_router.get("/thread/{i}/messages")
-def history(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+def history(i:str,user=Depends(require_roles(*CHAT_ROLES)),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     _thread(db,user,i);return [model_dict(x) for x in page.rows(db.query(models.ChatMessage).filter_by(thread_id=i).order_by(models.ChatMessage.created_at))]
 @chat_router.post("/thread/{i}/messages")
 def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function")):
@@ -198,7 +205,6 @@ def close(i:str,user=Depends(require_roles("parent","center_head")),db:Session=D
     t=_thread(db,user,i);t.is_active=False;db.commit();return model_dict(t)
 
 
-CHAT_ROLES=('parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist')
 
 @ai_router.get('/status')
 def ai_status(user=Depends(require_roles(*CHAT_ROLES))):
@@ -222,6 +228,8 @@ class ClinicalChatWrite(BaseModel):
     message:str=Field(min_length=1,max_length=10000)
     history:list[ConversationTurn]=Field(default_factory=list,max_length=6)
     input_mode:Literal['text','speech']='text'
+    persist_thread:bool=False
+    thread_id:str|None=Field(default=None,max_length=24)
 
 
 def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='text'):
@@ -289,8 +297,33 @@ def clinical_child_by_name(name:str,user=Depends(require_roles('center_head','th
 @ai_router.post('/chat')
 def clinical_chat(data:ClinicalChatWrite,user=Depends(require_roles('center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
     child=resolve_chat_child(db,user,child_id=data.child_id,child_name=data.child_name)
+    thread_id=None
+    if data.thread_id:
+        thread=db.get(models.ChatThread,data.thread_id)
+        if not thread or thread.center_id!=center_id_for(user) or thread.child_id!=child.id:
+            raise AppError(404,'NOT_FOUND','Thread not found')
+        if not thread.is_active:
+            raise AppError(409,'THREAD_CLOSED','This chat is closed')
+        thread_id=thread.id
+    elif data.persist_thread:
+        scope={'center_id':center_id_for(user),'parent_id':user.id,'child_id':child.id,'is_active':True}
+        thread=db.query(models.ChatThread).filter_by(**scope).first()
+        if not thread:
+            thread=models.ChatThread(**scope,title=f'Clinical: {child.name[:180]}')
+            db.add(thread)
+            db.commit()
+        thread_id=thread.id
     recent=[turn.model_dump() for turn in data.history] if data.child_id or data.child_name else []
+    if not recent and thread_id:
+        msgs=db.query(models.ChatMessage).filter_by(thread_id=thread_id).order_by(models.ChatMessage.created_at.desc(),models.ChatMessage.id.desc()).limit(6).all()
+        recent=[{'role':m.role,'content':m.content[:1800]} for m in reversed(msgs)]
     reply,metadata=_chat_answer(db,user,child,req_str({'message':data.message},'message',1,10000),recent,input_mode=data.input_mode)
+    if thread_id:
+        db.add(models.ChatMessage(thread_id=thread_id,role='user',content=data.message))
+        db.add(models.ChatMessage(thread_id=thread_id,role='assistant',content=reply))
+        db.commit()
+        return {'role':'assistant','content':reply,'created_at':datetime.now(timezone.utc).isoformat(),**metadata,
+                'history_persisted':True,'thread_id':thread_id}
     db.commit()
     return {'role':'assistant','content':reply,'created_at':datetime.now(timezone.utc).isoformat(),**metadata,
             'history_persisted':False}
