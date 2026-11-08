@@ -78,10 +78,17 @@ def _submit_notes(session,data):
     session.notes_published=data.pop('publish_to_parent',True)
     session.notes={**data,'submitted_at':datetime.now(timezone.utc).isoformat()};session.status='completed'
 
-def _notes_saved(db,s,user):
+def _checked_note_draft(db,s,user,data):
+    from ..services.note_drafts import draft_for,require_draft_version
+    expected=data.pop('expected_draft_version',None)
+    if expected is not None:require_draft_version(draft_for(db,s.id,user.id),expected)
+    return expected
+
+
+def _notes_saved(db,s,user,draft_version=None):
     from .session_workflows import completed_notice
     completed_notice(db,s)
-    db.query(models.SessionNoteDraft).filter_by(session_id=s.id,actor_id=user.id).delete()
+    if draft_version is not None:db.query(models.SessionNoteDraft).filter_by(session_id=s.id,actor_id=user.id).delete()
     if (s.notes or {}).get('follow_up_required') and s.follow_up_status=='none':
         s.follow_up_owner=s.therapist_id;s.follow_up_status='open';s.follow_up_due=datetime.now(timezone.utc)+timedelta(days=1)
     db.flush();_queue_session_event(db,s)
@@ -287,7 +294,8 @@ def next_(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depen
 
 @router.get("/pending-attendance")
 def pending(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
-    rows=_visible_query(db,user).filter(models.Session.end_at<datetime.now(timezone.utc),models.Session.status=="scheduled",~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc()).limit(50).all(); out=[]
+    now=datetime.now(timezone.utc)
+    rows=_visible_query(db,user).filter(models.Session.scheduled_at<=now+timedelta(minutes=30),models.Session.end_at>=now-timedelta(hours=2),models.Session.status.in_(["scheduled","completed"]),~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc()).limit(50).all(); out=[]
     for s in rows:
         d=session_dict(s,user); d["hasPendingAttendance"]=True; out.append(d)
     return out
@@ -295,7 +303,7 @@ def pending(user=Depends(get_current_user),db:Session=Depends(get_db,scope="func
 @router.post("/{sid}/notes")
 def legacy_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    s=_ensure_session(db,user,sid,True); _submit_notes(s,data); recurrence=_notes_saved(db,s,user);db.commit()
+    s=_ensure_session(db,user,sid,True); draft_version=_checked_note_draft(db,s,user,data); _submit_notes(s,data); recurrence=_notes_saved(db,s,user,draft_version);db.commit()
     return {**session_dict(s,user),'recurrence':recurrence}
 
 @router.patch("/{sid}")
@@ -336,7 +344,7 @@ def cancel(sid:str,if_match:str|None=Header(None,alias='If-Match'),user=Depends(
 @notes_router.post("/{sid}/notes")
 def create_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("therapist","lead_therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    s=_ensure_session(db,user,sid,True); _submit_notes(s,data); recurrence=_notes_saved(db,s,user);db.commit()
+    s=_ensure_session(db,user,sid,True); draft_version=_checked_note_draft(db,s,user,data); _submit_notes(s,data); recurrence=_notes_saved(db,s,user,draft_version);db.commit()
     return {"data":session_dict(s,user),'recurrence':recurrence}
 @notes_router.get("/{sid}/notes")
 def get_notes(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
@@ -346,9 +354,10 @@ def edit_notes(sid:str,data:SessionNotes=Body(...),user=Depends(require_roles("t
     data=data.model_dump(mode='json',exclude_unset=True)
     s=_ensure_session(db,user,sid,True)
     if s.status!='completed':raise AppError(409,'INVALID_SESSION_STATE','Only completed session notes can be edited')
+    draft_version=_checked_note_draft(db,s,user,data)
     require_edit_version(s,data.pop('expected_edit_version',None))
     s.notes_published=data.pop('publish_to_parent',s.notes_published)
-    s.notes={**(s.notes or {}),**data,"submitted_at":datetime.now(timezone.utc).isoformat()};recurrence=_notes_saved(db,s,user); db.commit()
+    s.notes={**(s.notes or {}),**data,"submitted_at":datetime.now(timezone.utc).isoformat()};recurrence=_notes_saved(db,s,user,draft_version); db.commit()
     return {"data":session_dict(s,user),'recurrence':recurrence}
 
 @timing_router.post("")

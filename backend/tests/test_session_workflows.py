@@ -7,6 +7,65 @@ from test_backend import bootstrap
 @pytest.fixture
 def family(client):return bootstrap(client,'Session workflow')
 
+def test_private_draft_conflicts_preserve_newer_editor(client,family):
+    sid=session(family,'scheduled');path=f'/api/v1/sessions/{sid}/note-draft'
+    base=client.get('/api/v1/sessions/'+sid,headers=family['T']).json()['updated_at']
+    first=client.put(path,headers=family['T'],json={'notes':'First editor','expected_draft_version':'none','expected_edit_version':base})
+    assert first.status_code==200,first.text
+    version=first.json()['draft_version']
+    newer=client.put(path,headers=family['T'],json={'notes':'Newer editor','expected_draft_version':version,'expected_edit_version':base})
+    assert newer.status_code==200,newer.text
+    for result in (
+        client.put(path,headers=family['T'],json={'notes':'Stale overwrite','expected_draft_version':version}),
+        client.delete(path,headers={**family['T'],'If-Match':version}),
+        client.post(f'/api/v1/session-notes/{sid}/notes',headers=family['T'],json={'notes':'Stale final notes','expected_draft_version':version,'expected_edit_version':base}),
+    ):
+        assert result.status_code==409,result.text
+    assert client.get(path,headers=family['T']).json()['data']['notes']=='Newer editor'
+    saved=client.post(f'/api/v1/session-notes/{sid}/notes',headers=family['T'],json={'notes':'Final private notes','publish_to_parent':False,'expected_draft_version':newer.json()['draft_version'],'expected_edit_version':base})
+    assert saved.status_code==200,saved.text
+    assert client.get(path,headers=family['T']).json()['data'] is None
+    assert client.get('/api/v1/sessions/'+sid,headers=family['P']).json()['notes'] is None
+
+
+def test_follow_up_stale_edits_cannot_reopen_resolution(client,family):
+    sid=session(family,'completed');path=f'/api/v1/sessions/{sid}/follow-up'
+    base=client.get('/api/v1/sessions/'+sid,headers=family['H']).json()['updated_at']
+    data={'owner_id':family['therapist']['_id'],'due_at':(datetime.now(timezone.utc)+timedelta(days=1)).isoformat(),'expected_edit_version':base}
+    assigned=client.patch(path,headers=family['H'],json=data)
+    assert assigned.status_code==200,assigned.text
+    resolved=client.patch(path,headers=family['T'],json={**data,'status':'resolved','resolution':'Spoke with parent','expected_edit_version':assigned.json()['updated_at']})
+    assert resolved.status_code==200,resolved.text
+    assert client.patch(path,headers=family['H'],json=data).status_code==409
+    with SessionLocal() as db:
+        assert db.get(models.Session,sid).follow_up_status=='resolved'
+        notices=db.query(models.Notification).filter_by(user_id=family['therapist']['_id'],type='session_follow_up').all()
+        assert any(n.title=='Session follow-up resolved' for n in notices)
+
+
+def test_pending_checkin_matches_allowed_window(client,family):
+    now=datetime.now(timezone.utc);ids={}
+    with SessionLocal() as db:
+        for label,status,start,end in (
+            ('early','scheduled',now+timedelta(minutes=20),now+timedelta(minutes=65)),
+            ('completed','completed',now-timedelta(minutes=60),now-timedelta(minutes=15)),
+            ('expired','scheduled',now-timedelta(hours=4),now-timedelta(hours=3)),
+            ('future','scheduled',now+timedelta(hours=1),now+timedelta(hours=2)),
+            ('missed','no_show',now-timedelta(minutes=60),now-timedelta(minutes=15)),
+        ):
+            row=models.Session(center_id=family['center']['id'],child_id=family['child']['_id'],therapist_id=family['therapist']['_id'],scheduled_at=start,end_at=end,type='speech',status=status)
+            db.add(row);db.flush();ids[label]=row.id
+        db.commit()
+    response=client.get('/api/v1/sessions/pending-attendance',headers=family['P'])
+    assert response.status_code==200,response.text
+    found={s['_id'] for s in response.json()}
+    assert ids['early'] in found and ids['completed'] in found
+    assert not ({ids['expired'],ids['future'],ids['missed']} & found)
+    response=client.get(f"/api/v1/parent/child/{family['child']['_id']}/sessions/pending-attendance",headers=family['P'])
+    assert response.status_code==200,response.text
+    assert {row['_id'] for row in response.json()}==found
+    assert all(row['hasPendingAttendance'] for row in response.json())
+
 def session(family,status='completed',future=False):
     now=datetime.now(timezone.utc);start=now+timedelta(days=2) if future else now-timedelta(days=1)
     with SessionLocal() as db:

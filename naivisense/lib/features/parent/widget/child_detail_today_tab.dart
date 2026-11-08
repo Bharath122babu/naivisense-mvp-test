@@ -287,6 +287,7 @@ class _TasksSection extends ConsumerWidget {
                             task: entry.task,
                             planId: homePlan.id,
                             logged: entry.logged,
+                            reviewStatus: entry.reviewStatus,
                             enabled: homePlan.isCurrent,
                             onLogged: () => ref.invalidate(
                               parentTaskLogsProvider(homePlan.childId),

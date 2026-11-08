@@ -2,7 +2,7 @@
 import json
 from datetime import datetime,timedelta,timezone
 from typing import Annotated,Literal
-from fastapi import APIRouter,Depends,Query
+from fastapi import APIRouter,Depends,Query,Header
 from pydantic import Field,StrictInt
 from sqlalchemy.orm import Session,object_session
 from sqlalchemy import func
@@ -165,22 +165,31 @@ def feedback_reply(fid:str,data:ReplyWrite,user=Depends(require_roles(*STAFF)),d
 @router.get('/sessions/{sid}/note-draft')
 def draft_get(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     _ensure_session(db,user,sid,True)
-    row=db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).first()
-    return {'data':json.loads(decrypt_secret(row.content_encrypted)) if row else None}
+    from ..services.note_drafts import draft_for,draft_version
+    row=draft_for(db,sid,user.id)
+    return {'data':json.loads(decrypt_secret(row.content_encrypted)) if row else None,'draft_version':draft_version(row)}
 
 @router.put('/sessions/{sid}/note-draft')
 def draft_save(sid:str,data:SessionNotes,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     s=_ensure_session(db,user,sid,True)
     if s.status not in {'scheduled','completed'}:raise AppError(409,'INVALID_SESSION_STATE','This session cannot have draft notes')
-    row=db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).first()
+    from ..services.note_drafts import draft_for,draft_version,require_draft_version
+    row=draft_for(db,sid,user.id)
+    require_draft_version(row,data.expected_draft_version or 'none')
     if not row:row=models.SessionNoteDraft(center_id=s.center_id,child_id=s.child_id,session_id=s.id,actor_id=user.id);db.add(row)
-    row.content_encrypted=encrypt_secret(json.dumps(data.model_dump(mode='json'),ensure_ascii=False));db.commit()
-    return {'saved':True}
+    content=data.model_dump(mode='json',exclude={'expected_draft_version'})
+    row.content_encrypted=encrypt_secret(json.dumps(content,ensure_ascii=False));db.flush()
+    version=draft_version(row);db.commit()
+    return {'saved':True,'draft_version':version}
 
 @router.delete('/sessions/{sid}/note-draft')
-def draft_delete(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
+def draft_delete(sid:str,if_match:str|None=Header(default=None),user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     _ensure_session(db,user,sid,True)
-    db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).delete();db.commit();return {'deleted':True}
+    from ..services.note_drafts import draft_for,require_draft_version
+    row=draft_for(db,sid,user.id)
+    require_draft_version(row,if_match or 'none')
+    if row:db.delete(row)
+    db.commit();return {'deleted':True}
 
 @router.post('/sessions/{sid}/outcome')
 def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
@@ -239,11 +248,13 @@ def follow_up(sid:str,data:FollowUpWrite,user=Depends(require_roles(*STAFF)),db:
         s=db.query(models.Session).filter_by(id=sid).populate_existing().with_for_update().first()
         if s.follow_up_owner!=user.id:raise AppError(409,'FOLLOW_UP_REASSIGNED','This follow-up has been reassigned')
     else:s=_ensure_session(db,user,sid,True)
+    from ..services.edit_versions import require_edit_version
+    require_edit_version(s,data.expected_edit_version)
     owner=ensure_same_center_user(db,user,data.owner_id,set(STAFF))
     get_child(db,owner,s.child_id)
     if data.status=='resolved' and not (data.resolution or '').strip():raise AppError(422,'VALIDATION_ERROR','Explain how the follow-up was resolved')
     s.follow_up_owner=owner.id;s.follow_up_due=parse_dt(data.due_at,'due_at');s.follow_up_status=data.status;s.follow_up_resolution=data.resolution
-    notify(db,owner.id,s,'Session follow-up assigned','session_follow_up','follow:'+sid+':'+data.due_at)
+    notify(db,owner.id,s,'Session follow-up resolved' if data.status=='resolved' else 'Session follow-up assigned','session_follow_up','follow:'+sid+':'+str(s.updated_at)+':'+data.status+':'+data.due_at)
     db.commit();return session_dict(s,user)
 
 @router.post('/sessions/{sid}/change-requests')

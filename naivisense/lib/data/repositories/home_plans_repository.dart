@@ -246,18 +246,38 @@ bool taskLoggedForPeriod(
   });
 }
 
-List<({HomePlanTask task, bool logged})> tasksForToday(
+String? taskReviewForPeriod(
+  HomePlanTask task,
+  Iterable<HomeTaskLogEntry> logs,
+  DateTime now,
+) {
+  final flexibleWeek = isFlexibleWeekly(task.frequency, task.daysOfWeek);
+  for (final log in logs) {
+    final day = log.logDate ?? log.loggedAt;
+    if (day != null &&
+        log.taskId == task.taskId &&
+        samePlanOccurrence(day, now, flexibleWeek: flexibleWeek))
+      return log.status;
+  }
+  return null;
+}
+
+List<({HomePlanTask task, bool logged, String? reviewStatus})> tasksForToday(
   HomePlanModel plan,
   Iterable<HomeTaskLogEntry> logs,
 ) {
   if (!plan.isCurrent) return [];
   final today = plan.centerNow;
   final planLogs = logs.where((log) => log.planId == plan.id).toList();
-  final entries = <({HomePlanTask task, bool logged})>[];
+  final entries = <({HomePlanTask task, bool logged, String? reviewStatus})>[];
   for (final task in plan.tasks) {
     final logged = taskLoggedForPeriod(task, planLogs, today);
     if (logged || isPlanItemScheduled(task.frequency, task.daysOfWeek, today)) {
-      entries.add((task: task, logged: logged));
+      entries.add((
+        task: task,
+        logged: logged,
+        reviewStatus: taskReviewForPeriod(task, planLogs, today),
+      ));
     }
   }
   return entries;

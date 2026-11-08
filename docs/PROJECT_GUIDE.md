@@ -512,9 +512,13 @@ experience reviews for children they can still access, plus staff replies. It is
 paginated and supports an authorized `childId` filter. It excludes private edit
 history. The staff review inbox and clinical progress reviews remain separate.
 
-Practice tasks distinguish the action `Mark done` from saved completion, keep
-Undo available, and show failed-save messages. Completion read failures block
-unchecked-task assumptions on both Today and Plan. Enlarged-text task actions
+Practice tasks distinguish `Mark done` from saved completion and show failed-save
+messages. Undo is available only while evidence is unreviewed. Approved and rejected
+records display their review state without offering a mutation the server forbids.
+Completion read failures block unchecked-task assumptions on both Today and Plan.
+Plan retains the complete activity instructions, caregiver guidance and safety content
+when completion is unavailable; only completion actions are disabled. Today filters
+activities by the centre calendar day or flexible weekly occurrence. Enlarged-text task actions
 wrap below the task description. Session/schedule labels use readable therapy
 names; Parent Home resolves the booked session's therapist by ID.
 
@@ -522,3 +526,25 @@ Therapist Home reads its notes-owed total from the authorized
 `GET /api/v1/sessions/notes-owed-count` aggregate, not the upcoming-session list.
 The count includes past scheduled sessions for the signed-in clinician's current
 accessible children, without downloading or truncating their session history.
+
+
+Parent check-in uses the same inclusive window on both session APIs and the client:
+30 minutes before the start through two hours after the end, for scheduled or
+completed sessions without attendance. Cancelled and no-show sessions are excluded.
+The parent pending list refreshes each minute while watched. Staff recording reads
+attendance after the session lock and rejects a conflicting status rather than
+silently confirming the existing status; corrections use the existing correction API.
+
+Private session-note drafts return an opaque `draft_version`. Saves send
+`expected_draft_version` (`none` for a new draft); discards send `If-Match`.
+Final notes also send the draft version, and clear only that checked draft in the
+same transaction. A stale editor receives `DRAFT_CONFLICT`; its form stays open.
+The session edit version saved with the draft is retained on recovery, preventing
+an older draft from overwriting newer final clinical notes. Legacy final submissions
+without a draft version preserve unseen drafts. Follow-up and outcome actions send
+the last-read session version; stale follow-up assignments cannot reopen a resolution.
+Resolution notifications identify resolution rather than assignment.
+
+Protected video playback disposes the old stream before refreshing and stops when
+the signed-in account changes. Requests and player initialization from an older
+account or load are ignored; the current account must obtain authorized media again.

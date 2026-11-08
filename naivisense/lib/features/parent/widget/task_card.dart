@@ -12,6 +12,8 @@ class TaskCard extends ConsumerWidget {
   final String planId;
   final bool logged;
   final bool enabled;
+  final bool completionKnown;
+  final String? reviewStatus;
   final VoidCallback onLogged;
   final VoidCallback onUnlogged;
   const TaskCard({
@@ -20,6 +22,8 @@ class TaskCard extends ConsumerWidget {
     required this.planId,
     required this.logged,
     this.enabled = true,
+    this.completionKnown = true,
+    this.reviewStatus,
     required this.onLogged,
     required this.onUnlogged,
   });
@@ -28,6 +32,7 @@ class TaskCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final r = Responsive(context);
     final state = ref.watch(taskLogProvider);
+    final reviewed = reviewStatus == 'approved' || reviewStatus == 'rejected';
     Future<void> changeCompletion() async {
       try {
         final notifier = ref.read(taskLogProvider.notifier);
@@ -153,8 +158,10 @@ class TaskCard extends ConsumerWidget {
               runSpacing: 8,
               children: [
                 if (logged)
-                  const Text(
-                    'Completed today',
+                  Text(
+                    reviewStatus == 'approved'
+                        ? 'Verified by care team'
+                        : 'Reported complete',
                     style: TextStyle(color: AppColors.mintGreen),
                   ),
                 if (state.loading)
@@ -169,11 +176,24 @@ class TaskCard extends ConsumerWidget {
                         ? AppColors.textSecondary
                         : AppColors.mintGreen,
                   ),
-                  onPressed: !enabled || state.loading
+                  onPressed:
+                      !enabled || !completionKnown || reviewed || state.loading
                       ? null
                       : changeCompletion,
                   icon: Icon(logged ? Icons.undo : Icons.check, size: 18),
-                  label: Text(logged ? 'Undo' : 'Mark done'),
+                  label: Text(
+                    !completionKnown
+                        ? 'Completion unavailable'
+                        : reviewStatus == 'approved'
+                        ? 'Verified'
+                        : reviewStatus == 'rejected'
+                        ? 'Reviewed - contact care team'
+                        : !enabled
+                        ? 'Not scheduled today'
+                        : logged
+                        ? 'Undo'
+                        : 'Mark done',
+                  ),
                 ),
               ],
             ),

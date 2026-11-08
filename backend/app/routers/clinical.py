@@ -424,7 +424,7 @@ def parent_checkin(data:AttendanceWrite=Body(...),user=Depends(require_roles("pa
     c=get_child(db,user,s.child_id,True)
     s=db.query(models.Session).filter_by(id=sid).populate_existing().with_for_update().one()
     now=datetime.now(timezone.utc); start=s.scheduled_at if s.scheduled_at.tzinfo else s.scheduled_at.replace(tzinfo=timezone.utc);end=s.end_at if s.end_at.tzinfo else s.end_at.replace(tzinfo=timezone.utc)
-    if s.status=='cancelled' or now<start-timedelta(minutes=30) or now>end+timedelta(hours=2):raise AppError(409,"CHECKIN_WINDOW_CLOSED","Attendance can only be marked around the scheduled session")
+    if s.status not in {'scheduled','completed'} or now<start-timedelta(minutes=30) or now>end+timedelta(hours=2):raise AppError(409,"CHECKIN_WINDOW_CLOSED","Attendance can only be marked around the scheduled session")
     if db.query(models.Attendance).filter_by(session_id=s.id).first():raise AppError(409,"CONFLICT","Attendance already marked")
     loc=ensure_dict(data.get("location"),"location")
     source="online" if s.mode=="online" else "geo"
@@ -478,7 +478,7 @@ def attendance_update(data:AttendanceWrite=Body(...),user=Depends(require_roles(
 @attendance_router.post("/google-meet",deprecated=True)
 def meet_attendance(request:Request,data:AttendanceWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    sid=req_str(data,"session_id",24,24);s=_item(db,models.Session,user,sid);c=get_child(db,user,s.child_id,True);a=db.query(models.Attendance).filter_by(session_id=s.id).first()
+    sid=req_str(data,"session_id",24,24);s=_item(db,models.Session,user,sid);c=get_child(db,user,s.child_id,True)
     s=db.query(models.Session).filter_by(id=sid).populate_existing().with_for_update().one()
     if user.role=='therapist' and s.therapist_id!=user.id:
         raise AppError(403,'FORBIDDEN','Only the session clinician or centre supervisors can record attendance')
@@ -486,10 +486,13 @@ def meet_attendance(request:Request,data:AttendanceWrite=Body(...),user=Depends(
         raise AppError(422,'ONLINE_SESSION_REQUIRED','Use manual attendance for an offline session')
     from ..services.center_time import aware
     now=datetime.now(timezone.utc)
-    if s.status=='cancelled' or now<aware(s.scheduled_at)-timedelta(minutes=30) or now>aware(s.end_at)+timedelta(hours=2):raise AppError(409,'CHECKIN_WINDOW_CLOSED','Attendance can only be marked around the scheduled session')
-    if a:return {**model_dict(a),'provider_verified':False}
+    if s.status not in {'scheduled','completed'} or now<aware(s.scheduled_at)-timedelta(minutes=30) or now>aware(s.end_at)+timedelta(hours=2):raise AppError(409,'CHECKIN_WINDOW_CLOSED','Attendance can only be marked around the scheduled session')
     status=str(data.get("status","present"))
     if status not in {"present","absent","late"}: raise AppError(422,"VALIDATION_ERROR","Invalid attendance status")
+    a=db.query(models.Attendance).filter_by(session_id=s.id).first()
+    if a:
+        if a.status!=status:raise AppError(409,'ATTENDANCE_EXISTS','Attendance is already recorded. Use the attendance correction action to change its status.')
+        return {**model_dict(a),'provider_verified':False}
     # A permitted staff assertion is useful, but it is not provider evidence.
     # Keep the old online path as a deprecated alias without inventing Google
     # verification. New callers use the explicitly named manual interface.
@@ -580,7 +583,10 @@ def parent_upcoming(cid:str,user=Depends(require_roles("parent")),db:Session=Dep
     get_child(db,user,cid);return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter(models.Session.child_id==cid,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at))]
 @parent_router.get("/child/{cid}/sessions/pending-attendance")
 def parent_pending(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    get_child(db,user,cid);q=db.query(models.Session).filter(models.Session.child_id==cid,models.Session.end_at<datetime.now(timezone.utc),models.Session.status=="scheduled",~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc());return [session_dict(s,user) for s in page.rows(q)]
+    get_child(db,user,cid)
+    now=datetime.now(timezone.utc)
+    q=db.query(models.Session).filter(models.Session.child_id==cid,models.Session.scheduled_at<=now+timedelta(minutes=30),models.Session.end_at>=now-timedelta(hours=2),models.Session.status.in_(['scheduled','completed']),~models.Session.id.in_(db.query(models.Attendance.session_id).filter(models.Attendance.session_id.is_not(None)))).order_by(models.Session.scheduled_at.desc())
+    return [{**session_dict(s,user),'hasPendingAttendance':True} for s in page.rows(q)]
 @parent_router.get("/child/{cid}/sessions/history")
 def parent_history(cid:str,view:Literal['sessions','recurring']='sessions',user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     get_child(db,user,cid)
@@ -608,7 +614,11 @@ def parent_notes(sid:str,view:Literal['notes','envelope']='notes',user=Depends(r
     return notes
 @parent_router.get("/child/{cid}/homework")
 def parent_homework(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    get_child(db,user,cid);return [model_dict(x) for x in page.rows(db.query(models.HomeTaskLog).filter_by(child_id=cid).order_by(models.HomeTaskLog.logged_at.desc()))]
+    get_child(db,user,cid)
+    rows=page.rows(db.query(models.HomeTaskLog).filter_by(child_id=cid).order_by(models.HomeTaskLog.logged_at.desc()))
+    reviews=db.query(models.Verification).filter(models.Verification.child_id==cid,models.Verification.log_type=='home',models.Verification.log_id.in_([row.id for row in rows])).order_by(models.Verification.created_at).all() if rows else []
+    states={review.log_id:review.status for review in reviews}
+    return [{**model_dict(row),'status':states.get(row.id,row.status)} for row in rows]
 @parent_router.get("/dashboard")
 def parent_dashboard(user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     cs=db.query(models.Child).filter_by(parent_id=user.id,deleted_at=None).order_by(models.Child.created_at,models.Child.id).all()

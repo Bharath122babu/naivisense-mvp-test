@@ -1,3 +1,4 @@
+import '../../../core/utils/plan_schedule.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -45,19 +46,11 @@ class HomePlanSection extends ConsumerWidget {
   ) {
     ref.watch(parentTodayClockProvider);
     final taskLogs = ref.watch(parentTaskLogsProvider(plan.childId));
-    if (taskLogs.isLoading) {
-      return const LinearProgressIndicator(
-        semanticsLabel: 'Loading task completion',
-      );
-    }
-    if (taskLogs.hasError) {
-      return sw.ErrorWidget(
-        message: ErrorHandlerService.handle(taskLogs.error!).message,
-        onRetry: () => ref.invalidate(parentTaskLogsProvider(plan.childId)),
-      );
-    }
-    final logs = taskLogs.valueOrNull ?? const [];
-    final tasks = tasksForToday(plan, logs);
+    final completionKnown = !taskLogs.isLoading && !taskLogs.hasError;
+    final logs = completionKnown
+        ? (taskLogs.valueOrNull ?? const <HomeTaskLogEntry>[])
+        : const <HomeTaskLogEntry>[];
+    final planLogs = logs.where((log) => log.planId == plan.id).toList();
     return Container(
       width: double.infinity,
       padding: r.allPadding(16, tablet: 18, desktop: 20),
@@ -122,7 +115,7 @@ class HomePlanSection extends ConsumerWidget {
             r.gapH(18),
 
             Text(
-              "Today's activities",
+              'Plan activities',
               style: TextStyle(
                 fontSize: r.sp(14, tablet: 15, desktop: 16),
                 fontWeight: FontWeight.w700,
@@ -131,13 +124,35 @@ class HomePlanSection extends ConsumerWidget {
 
             r.gapH(10),
 
-            if (tasks.isEmpty) const Text('No tasks scheduled for today'),
-            for (final entry in tasks)
+            if (taskLogs.isLoading)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Loading task completion',
+              ),
+            if (taskLogs.hasError)
+              sw.ErrorWidget(
+                message:
+                    'Completion unavailable. Instructions remain available. ${ErrorHandlerService.handle(taskLogs.error!).message}',
+                onRetry: () =>
+                    ref.invalidate(parentTaskLogsProvider(plan.childId)),
+              ),
+            for (final task in plan.tasks)
               TaskCard(
-                task: entry.task,
+                task: task,
                 planId: plan.id,
-                logged: entry.logged,
-                enabled: plan.isCurrent,
+                logged:
+                    completionKnown &&
+                    taskLoggedForPeriod(task, planLogs, plan.centerNow),
+                completionKnown: completionKnown,
+                reviewStatus: completionKnown
+                    ? taskReviewForPeriod(task, planLogs, plan.centerNow)
+                    : null,
+                enabled:
+                    plan.isCurrent &&
+                    isPlanItemScheduled(
+                      task.frequency,
+                      task.daysOfWeek,
+                      plan.centerNow,
+                    ),
                 onLogged: () =>
                     ref.invalidate(parentTaskLogsProvider(plan.childId)),
                 onUnlogged: () =>

@@ -239,9 +239,13 @@ class SessionModel {
           _ => null,
         };
 
-  /// Attendance can be marked only after the session has ended.
+  /// Match the server check-in window, including sessions with submitted notes.
   bool get canMarkAttendanceNow {
-    return hasPendingAttendance && DateTime.now().isAfter(scheduledAt);
+    final now = DateTime.now();
+    return hasPendingAttendance &&
+        const ['scheduled', 'completed'].contains(status) &&
+        !now.isBefore(scheduledAt.subtract(const Duration(minutes: 30))) &&
+        !now.isAfter(endAt.add(const Duration(hours: 2)));
   }
 
   String get typeLabel => labelForType(type);

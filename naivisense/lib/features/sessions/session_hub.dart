@@ -323,6 +323,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
     final reason = await _text('Follow-up resolution');
     if (reason == null) return;
     await _mutation('/sessions/${row['_id']}/follow-up', {
+      'expected_edit_version': row['updated_at'],
       'owner_id': row['follow_up_owner'],
       'due_at': row['follow_up_due'],
       'status': 'resolved',
@@ -400,6 +401,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                     : () async {
                         Navigator.pop(ctx);
                         await _mutation('/sessions/${row['_id']}/follow-up', {
+                          'expected_edit_version': row['updated_at'],
                           'owner_id': owner,
                           'due_at': due.toUtc().toIso8601String(),
                           'status': 'open',
@@ -701,6 +703,8 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                                                 {
                                                   'status': 'completed',
                                                   'reason': reason,
+                                                  'expected_edit_version':
+                                                      row['updated_at'],
                                                 },
                                                 post: true,
                                               );
@@ -718,6 +722,8 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                                                 {
                                                   'status': 'no_show',
                                                   'reason': reason,
+                                                  'expected_edit_version':
+                                                      row['updated_at'],
                                                 },
                                                 post: true,
                                               );

@@ -44,7 +44,7 @@ class _SessionCardState extends ConsumerState<SessionCard> {
     super.initState();
 
     // Refresh every 30 seconds so attendance button
-    // automatically becomes enabled after session ends.
+    // follows the server check-in window while this card is visible.
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) {
         setState(() {});
@@ -309,9 +309,9 @@ class _SessionCardState extends ConsumerState<SessionCard> {
                           : const Icon(Icons.how_to_reg),
                       label: Text(
                         isLoading
-                            ? "Marking Attendance..."
+                            ? "Checking in..."
                             : session.canMarkAttendanceNow
-                            ? "Mark Attendance"
+                            ? "Check in"
                             : "Attendance Not Available",
                       ),
                     ),
