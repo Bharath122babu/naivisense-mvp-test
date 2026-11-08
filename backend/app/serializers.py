@@ -40,7 +40,7 @@ def user_dict(u:models.User) -> dict:
 
 PARENT_CHILD_FIELDS=frozenset({'_id','center_id','parent_id','name','dob','gender','diagnosis','severity',
     'photo_url','photo_url_signed','avatar_url','avatar_url_signed','age_years','therapy_targets',
-    'primary_concerns','therapists','created_at','updated_at'})
+    'primary_concerns','therapists','home_context','created_at','updated_at'})
 
 
 def child_dict(db:Session,c:models.Child,*,assignments=None,upcoming=None,user=None,names=None,directory=False) -> dict:

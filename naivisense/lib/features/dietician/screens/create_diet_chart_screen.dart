@@ -1,3 +1,4 @@
+import '../../../data/repositories/children_repository.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
 import 'package:naivisense/shared/widgets/app_top_bar.dart';
@@ -127,6 +128,10 @@ class _CreateDietChartScreenState extends ConsumerState<CreateDietChartScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final childAsync = ref.watch(childByIdProvider(widget.childId));
+    final child = childAsync.valueOrNull;
+    final nutrition = child?.nutritionProfile;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final mediaQuery = MediaQuery.of(context);
@@ -185,9 +190,37 @@ class _CreateDietChartScreenState extends ConsumerState<CreateDietChartScreen> {
                       ],
                     ),
                     SizedBox(height: 6),
-                    Text(
-                      'Allergens: Cow Milk Protein (CMPA - Avoid Strictly) • Texture: Avoid gelatinous slime; Favor crunchy toast/lentil crisps. Dairy-free transition correlates with +28% reduction in evening agitation.',
-                      style: TextStyle(fontSize: 11, color: AppColors.textPrimary, height: 1.4),
+                    Builder(
+                      builder: (context) {
+                        final allergensRaw = nutrition?['allergies'] ?? nutrition?['allergens'];
+                        final allergensStr = allergensRaw is List
+                            ? allergensRaw.join(', ')
+                            : allergensRaw?.toString();
+                        final textureRaw = nutrition?['texture_preferences'] ?? nutrition?['texture'];
+                        final textureStr = textureRaw is List
+                            ? textureRaw.join(', ')
+                            : textureRaw?.toString();
+                        final picky = nutrition?['picky_eating'] == true ? 'Picky eating reported' : null;
+                        final restrictions = nutrition?['dietary_restrictions']?.toString();
+
+                        final clinicalNotes = <String>[
+                          if (allergensStr != null && allergensStr.trim().isNotEmpty) 'Allergens: $allergensStr',
+                          if (textureStr != null && textureStr.trim().isNotEmpty) 'Texture: $textureStr',
+                          if (picky != null) picky,
+                          if (restrictions != null && restrictions.trim().isNotEmpty) restrictions,
+                        ];
+
+                        if (clinicalNotes.isNotEmpty) {
+                          return Text(
+                            clinicalNotes.join(' • '),
+                            style: const TextStyle(fontSize: 11, color: AppColors.textPrimary, height: 1.4),
+                          );
+                        }
+                        return Text(
+                          'No clinical allergies or sensory texture restrictions recorded for ${child?.name ?? "this child"}. Please verify with guardian during intake.',
+                          style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: AppColors.textSecondary, height: 1.4),
+                        );
+                      },
                     ),
                   ],
                 ),

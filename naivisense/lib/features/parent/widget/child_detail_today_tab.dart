@@ -1,3 +1,4 @@
+import 'package:naivisense/core/utils/string_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -70,7 +71,7 @@ class ChildDetailTodayTab extends ConsumerWidget {
       upcomingSessions: upcomingSessions,
     );
 
-    final tasks = _TasksSection(alerts: alerts, plan: plan);
+    final tasks = _TasksSection(child: child, alerts: alerts, plan: plan);
 
     if (r.isMobile) {
       return Column(
@@ -179,10 +180,15 @@ class _SessionsSection extends StatelessWidget {
 /// [ConsumerWidget] (unlike [_SessionsSection]) because the task list needs
 /// persisted task logs for each card's "done today" state.
 class _TasksSection extends ConsumerWidget {
+  final ChildModel child;
   final AsyncValue<List<AlertModel>> alerts;
   final AsyncValue<HomePlanModel?> plan;
 
-  const _TasksSection({required this.alerts, required this.plan});
+  const _TasksSection({
+    required this.child,
+    required this.alerts,
+    required this.plan,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -220,6 +226,7 @@ class _TasksSection extends ConsumerWidget {
             final tasks = tasksForToday(homePlan, logs);
 
             return _HomePlanCard(
+              child: child,
               plan: homePlan,
               doneCount: tasks.where((entry) => entry.logged).length,
               total: tasks.length,
@@ -258,19 +265,21 @@ class _TasksSection extends ConsumerWidget {
 /// header, with no visible plan title/description/progress anywhere on
 /// this tab.
 class _HomePlanCard extends StatelessWidget {
+  final ChildModel child;
   final HomePlanModel plan;
   final int doneCount;
   final int total;
   final Responsive r;
-  final Widget child;
+  final Widget childWidget;
 
   const _HomePlanCard({
+    required this.child,
     required this.plan,
     required this.doneCount,
     required this.total,
     required this.r,
-    required this.child,
-  });
+    required Widget child,
+  }) : childWidget = child;
 
   @override
   Widget build(BuildContext context) {
@@ -358,40 +367,55 @@ class _HomePlanCard extends StatelessWidget {
 
           r.gapH(14),
 
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: r.w(10),
-              vertical: r.h(6),
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.warmAmberSubtle,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.warmAmber.withValues(alpha: .2)),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.home_outlined,
-                  size: r.icon(16),
-                  color: AppColors.warmAmber,
+          Builder(
+            builder: (context) {
+              final caregiver = child.homeContext?['primary_caregiver']?.toString();
+              final screenTime = child.homeContext?['screen_time_hours'];
+              final involvement = child.homeContext?['parent_involvement']?.toString();
+              final metrics = <String>[
+                if (caregiver != null && caregiver.trim().isNotEmpty) 'Caregiver: $caregiver',
+                if (screenTime != null) 'Screen Time: ${screenTime}h',
+                if (involvement != null && involvement.trim().isNotEmpty) 'Involvement: ${toTitleCase(involvement)}',
+              ];
+              final label = metrics.isNotEmpty
+                  ? 'Caregiver Home Loop (${metrics.join(" • ")})'
+                  : 'Caregiver Home Loop (Routine metrics recorded via intake/profile)';
+              return Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: r.w(10),
+                  vertical: r.h(6),
                 ),
-                r.gapW(6),
-                Expanded(
-                  child: Text(
-                    'Sangat Layer™ — Caregiver Home Loop (Grandmother 6.5h • Screen Time 2.5h • Pulse 4/5)',
-                    style: TextStyle(
+                decoration: BoxDecoration(
+                  color: AppColors.warmAmberSubtle,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.warmAmber.withValues(alpha: .2)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.home_outlined,
+                      size: r.icon(16),
                       color: AppColors.warmAmber,
-                      fontSize: r.sp(11.5),
-                      fontWeight: FontWeight.w600,
                     ),
-                  ),
+                    r.gapW(6),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: AppColors.warmAmber,
+                          fontSize: r.sp(11.5),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
           r.gapH(10),
 
-          child,
+          childWidget,
         ],
       ),
     );

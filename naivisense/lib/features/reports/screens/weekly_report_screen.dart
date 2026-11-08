@@ -1,3 +1,4 @@
+import '../../therapist/providers/therapist_provider.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,7 +82,7 @@ class _WeeklyReportScreenState extends ConsumerState<WeeklyReportScreen> {
           loading: () => const sw.LoadingWidget(),
           error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message),
           data: (data) {
-            final content = _ReportBody(report: data, r: r);
+            final content = _ReportBody(childId: widget.childId, report: data, r: r);
 
             // Center and constrain content on tablet/desktop.
             if (r.isMobile) return content;
@@ -98,14 +99,19 @@ class _WeeklyReportScreenState extends ConsumerState<WeeklyReportScreen> {
   }
 }
 
-class _ReportBody extends StatelessWidget {
+class _ReportBody extends ConsumerWidget {
+  final String childId;
   final ProgressReport report;
   final Responsive r;
 
-  const _ReportBody({required this.report, required this.r});
+  const _ReportBody({
+    required this.childId,
+    required this.report,
+    required this.r,
+  });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     // Weekly average-of-4-domains trend (same averaging approach the
     // Progress tab's session-level trend chart uses, applied per week),
     // 0-10 scale — same scale session-note scores already use elsewhere.
@@ -154,13 +160,39 @@ class _ReportBody extends StatelessWidget {
                 ],
               ),
               r.gapH(10),
-              Text(
-                '• Initiated 14 spontaneous 2-word PECS picture exchanges in Speech Therapy.\n• Sustained table puzzle attention increased from 2 to 5.2 minutes.\n• Sangat home sensory swing routine adherence achieved 86% compliance.\n• Transitioned to dairy-free nutrition with zero digestive discomfort.',
-                style: TextStyle(
-                  fontSize: r.sp(12),
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
+              Builder(
+                builder: (context) {
+                  final goals = ref.watch(therapistChildGoalsProvider(childId)).valueOrNull ?? const [];
+                  final completedGoals = goals.where((g) => g.status == 'completed' || (g.progressPct != null && g.progressPct! >= 100)).toList();
+                  if (completedGoals.isNotEmpty) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final goal in completedGoals)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              '• ${goal.title}${goal.targetDescription.trim().isNotEmpty ? ": " + goal.targetDescription : ""}',
+                              style: TextStyle(
+                                fontSize: r.sp(12),
+                                color: AppColors.textSecondary,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  }
+                  return Text(
+                    'No completed milestones recorded for this period yet. Goal achievements and milestone progress will appear here as therapy targets are completed.',
+                    style: TextStyle(
+                      fontSize: r.sp(12),
+                      fontStyle: FontStyle.italic,
+                      color: AppColors.textSecondary,
+                      height: 1.5,
+                    ),
+                  );
+                },
               ),
             ],
           ),

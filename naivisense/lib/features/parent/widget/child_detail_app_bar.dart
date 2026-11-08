@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/core/utils/string_utils.dart';
 import 'package:naivisense/data/models/child.dart';
+import 'package:naivisense/features/assessments/providers/assessment_provider.dart';
 
-class ChildDetailAppBar extends StatelessWidget {
+class ChildDetailAppBar extends ConsumerWidget {
   final ChildModel child;
 
   const ChildDetailAppBar({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final r = Responsive(context);
 
     final (severityLabel, severityColor) = switch (child.severity) {
@@ -168,65 +170,93 @@ class ChildDetailAppBar extends StatelessWidget {
                                   ),
                                 ),
 
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: r.w(12),
-                                    vertical: r.h(5),
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.emerald.withValues(alpha: .15),
-                                    borderRadius: BorderRadius.circular(30),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.trending_up,
-                                        size: r.icon(14),
-                                        color: AppColors.emerald,
-                                      ),
-                                      r.gapW(4),
-                                      Text(
-                                        'DQ 74 -> 83 (+9)',
-                                        style: TextStyle(
-                                          color: AppColors.emerald,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: r.sp(12),
+                                ...(() {
+                                  final assessments = ref.watch(childAssessmentsProvider(child.id)).valueOrNull ?? const [];
+                                  final completedWithDq = assessments.where((a) => a.isComplete && a.developmentalQuotient > 0).toList()
+                                    ..sort((a, b) => a.date.compareTo(b.date));
+                                  if (completedWithDq.length >= 2) {
+                                    final baseline = completedWithDq.first;
+                                    final latest = completedWithDq.last;
+                                    final delta = (latest.developmentalQuotient - baseline.developmentalQuotient).round();
+                                    final sign = delta >= 0 ? '+$delta' : '$delta';
+                                    return [
+                                      Container(
+                                        padding: EdgeInsets.symmetric(horizontal: r.w(12), vertical: r.h(5)),
+                                        decoration: BoxDecoration(color: AppColors.emerald.withValues(alpha: .15), borderRadius: BorderRadius.circular(30)),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(delta >= 0 ? Icons.trending_up : Icons.trending_down, size: r.icon(14), color: AppColors.emerald),
+                                            r.gapW(4),
+                                            Text(
+                                              'DQ ${baseline.developmentalQuotient.round()} -> ${latest.developmentalQuotient.round()} ($sign)',
+                                              style: TextStyle(color: AppColors.emerald, fontWeight: FontWeight.bold, fontSize: r.sp(12)),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ),
+                                    ];
+                                  } else if (completedWithDq.length == 1) {
+                                    final single = completedWithDq.first;
+                                    return [
+                                      Container(
+                                        padding: EdgeInsets.symmetric(horizontal: r.w(12), vertical: r.h(5)),
+                                        decoration: BoxDecoration(color: AppColors.emerald.withValues(alpha: .15), borderRadius: BorderRadius.circular(30)),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.verified_outlined, size: r.icon(14), color: AppColors.emerald),
+                                            r.gapW(4),
+                                            Text(
+                                              'DQ ${single.developmentalQuotient.round()}',
+                                              style: TextStyle(color: AppColors.emerald, fontWeight: FontWeight.bold, fontSize: r.sp(12)),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ];
+                                  }
+                                  return <Widget>[];
+                                })(),
 
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: r.w(12),
-                                    vertical: r.h(5),
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.warmAmber.withValues(alpha: .15),
-                                    borderRadius: BorderRadius.circular(30),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.home_outlined,
-                                        size: r.icon(14),
-                                        color: AppColors.warmAmber,
-                                      ),
-                                      r.gapW(4),
-                                      Text(
-                                        'Sangat Pulse: 4/5',
-                                        style: TextStyle(
-                                          color: AppColors.warmAmber,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: r.sp(12),
+                                ...(() {
+                                  final caregiver = child.homeContext?['primary_caregiver']?.toString();
+                                  final involvement = child.homeContext?['parent_involvement']?.toString();
+                                  final badges = <Widget>[];
+                                  if (caregiver != null && caregiver.trim().isNotEmpty) {
+                                    badges.add(
+                                      Container(
+                                        padding: EdgeInsets.symmetric(horizontal: r.w(12), vertical: r.h(5)),
+                                        decoration: BoxDecoration(color: AppColors.warmAmber.withValues(alpha: .15), borderRadius: BorderRadius.circular(30)),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.home_outlined, size: r.icon(14), color: AppColors.warmAmber),
+                                            r.gapW(4),
+                                            Text('Caregiver: $caregiver', style: TextStyle(color: AppColors.warmAmber, fontWeight: FontWeight.bold, fontSize: r.sp(12))),
+                                          ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ),
+                                    );
+                                  }
+                                  if (involvement != null && involvement.trim().isNotEmpty) {
+                                    badges.add(
+                                      Container(
+                                        padding: EdgeInsets.symmetric(horizontal: r.w(12), vertical: r.h(5)),
+                                        decoration: BoxDecoration(color: AppColors.warmAmberSubtle, borderRadius: BorderRadius.circular(30), border: Border.all(color: AppColors.warmAmber.withValues(alpha: .3))),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.family_restroom_outlined, size: r.icon(14), color: AppColors.warmAmber),
+                                            r.gapW(4),
+                                            Text('Involvement: ${toTitleCase(involvement)}', style: TextStyle(color: AppColors.warmAmber, fontWeight: FontWeight.bold, fontSize: r.sp(12))),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return badges;
+                                })(),
 
                                 ...child.diagnosis.map(
                                   (diagnosis) => Container(
