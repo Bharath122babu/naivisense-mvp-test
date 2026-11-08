@@ -23,11 +23,13 @@ final verificationRepositoryProvider = Provider<VerificationRepository>(
 ///    was never read at all.
 class VerificationItem {
   final String id; // the Verification record's own _id — list/key only
-  final String logId; // the SOURCE log's id — this is what POST /verification/:logId expects, NOT `id`
+  final String
+  logId; // the SOURCE log's id — this is what POST /verification/:logId expects, NOT `id`
   final String childId;
   final String logType; // home | diet | attendance
   final String status; // pending | approved | rejected
   final String? remarks;
+  final Map<String, dynamic> submission;
   final DateTime createdAt;
 
   const VerificationItem({
@@ -37,27 +39,30 @@ class VerificationItem {
     required this.logType,
     required this.status,
     this.remarks,
+    this.submission = const {},
     required this.createdAt,
   });
 
   String get typeLabel => switch (logType) {
-        'home' => 'Home Task',
-        'diet' => 'Diet',
-        'attendance' => 'Attendance',
-        _ => 'Unknown',
-      };
+    'home' => 'Home Task',
+    'diet' => 'Diet',
+    'attendance' => 'Attendance',
+    _ => 'Unknown',
+  };
 
   bool get isPending => status == 'pending';
 
   factory VerificationItem.fromJson(Map<String, dynamic> j) => VerificationItem(
-        id: j['_id'] as String? ?? '',
-        logId: j['log_id'] as String? ?? '',
-        childId: j['child_id'] as String? ?? '',
-        logType: j['log_type'] as String? ?? '',
-        status: j['status'] as String? ?? 'pending',
-        remarks: j['remarks'] as String?,
-        createdAt: DateTime.tryParse(j['created_at'] as String? ?? '') ?? DateTime.now(),
-      );
+    id: j['_id'] as String? ?? '',
+    logId: j['log_id'] as String? ?? '',
+    childId: j['child_id'] as String? ?? '',
+    logType: j['log_type'] as String? ?? '',
+    status: j['status'] as String? ?? 'pending',
+    remarks: j['remarks'] as String?,
+    submission: Map<String, dynamic>.from(j['submission'] as Map? ?? {}),
+    createdAt:
+        DateTime.tryParse(j['created_at'] as String? ?? '') ?? DateTime.now(),
+  );
 }
 
 class VerificationRepository {
@@ -68,7 +73,9 @@ class VerificationRepository {
     try {
       final res = await _api.get('/verification/pending');
       final list = res.data as List<dynamic>;
-      return list.map((e) => VerificationItem.fromJson(e as Map<String, dynamic>)).toList();
+      return list
+          .map((e) => VerificationItem.fromJson(e as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       throw ErrorHandlerService.handle(e);
     }
@@ -90,10 +97,14 @@ class VerificationRepository {
     String? remarks,
   }) async {
     try {
-      final res = await _api.post('/verification/$logId', data: {
-        'status': status,
-        if (remarks != null && remarks.trim().isNotEmpty) 'remarks': remarks.trim(),
-      });
+      final res = await _api.post(
+        '/verification/$logId',
+        data: {
+          'status': status,
+          if (remarks != null && remarks.trim().isNotEmpty)
+            'remarks': remarks.trim(),
+        },
+      );
       return VerificationItem.fromJson(res.data as Map<String, dynamic>);
     } catch (e) {
       throw ErrorHandlerService.handle(e);

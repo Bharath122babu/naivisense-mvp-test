@@ -178,7 +178,7 @@ Widget _harness(String childId) {
   return Consumer(
     builder: (context, ref, _) {
       final activePlan = ref.watch(therapistChildPlanProvider(childId));
-      final generatedPlan = ref.watch(homePlanProvider);
+      final generatedPlan = ref.watch(homePlanProvider(_child.id));
 
       return HomePlanSection(
         child: _child,

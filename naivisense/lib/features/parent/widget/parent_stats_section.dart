@@ -15,9 +15,9 @@ import 'parent_stat_card.dart';
 /// plans" is shown instead, which is itself real data and fixes the
 /// original mislabeled tile.
 class ParentStatsSection extends StatelessWidget {
-  final int tasksLeft;
-  final int activePlans;
-  final int openAlerts;
+  final int? tasksLeft;
+  final int? activePlans;
+  final int? openAlerts;
 
   /// Number of children this parent has. Always shown as the 4th tile —
   /// previously gated to desktop-only, which meant mobile/tablet only
@@ -38,26 +38,26 @@ class ParentStatsSection extends StatelessWidget {
 
     final cards = [
       ParentStatCard(
-        title: 'Tasks left this week',
-        value: tasksLeft.toString(),
+        title: 'Tasks left today',
+        value: tasksLeft?.toString() ?? '—',
         icon: Icons.checklist_outlined,
         color: AppColors.primaryBlue,
       ),
       ParentStatCard(
         title: 'Active plans',
-        value: activePlans.toString(),
+        value: activePlans?.toString() ?? '—',
         icon: Icons.assignment_outlined,
         color: AppColors.mintGreen,
       ),
       ParentStatCard(
         title: 'Open alert${openAlerts == 1 ? '' : 's'}',
-        value: openAlerts.toString(),
+        value: openAlerts?.toString() ?? '—',
         icon: Icons.warning_amber_outlined,
         color: AppColors.softCoral,
       ),
       ParentStatCard(
         title: 'Children in your care',
-        value: (childCount ?? 0).toString(),
+        value: childCount?.toString() ?? '—',
         icon: Icons.child_care_outlined,
         color: AppColors.mintGreen,
       ),

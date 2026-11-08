@@ -239,7 +239,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   Widget _summaryStrip(Responsive r, AsyncValue<Map<String, dynamic>> summary) {
     return summary.when(
       loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
+      error: (_, _) => TextButton(
+        onPressed: () => ref.invalidate(paymentsSummaryProvider),
+        child: const Text('Payment summary unavailable — retry'),
+      ),
       data: (s) {
         final total = s['count'] ?? 0;
         final pending = ((s['total_pending_paise'] as int? ?? 0) / 100);

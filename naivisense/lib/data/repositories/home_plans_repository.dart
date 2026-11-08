@@ -61,7 +61,11 @@ class HomePlansRepository {
     try {
       final res = await _api.patch(
         '/home-plans/drafts/$draftId',
-        data: {'structured_content': plan},
+        data: {
+          'structured_content': {...plan}..remove('expected_edit_version'),
+          if (plan['expected_edit_version'] != null)
+            'expected_edit_version': plan['expected_edit_version'],
+        },
       );
 
       return AiHomePlanDraftModel.fromJson(res.data as Map<String, dynamic>);
@@ -246,6 +250,7 @@ List<({HomePlanTask task, bool logged})> tasksForToday(
   HomePlanModel plan,
   Iterable<HomeTaskLogEntry> logs,
 ) {
+  if (!plan.isCurrent) return [];
   final today = plan.centerNow;
   final planLogs = logs.where((log) => log.planId == plan.id).toList();
   final entries = <({HomePlanTask task, bool logged})>[];

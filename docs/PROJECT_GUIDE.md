@@ -170,6 +170,23 @@ Gemini is configured by `GEMINI_API_KEY`, `GEMINI_MODEL` and
 Missing/rejected credentials return explicit errors. Renaming a key file does not
 repair authentication. Changing embedding space requires re-embedding the corpus.
 
+The local launcher also loads optional private `.local/google.env` with
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` and
+`PUBLIC_APP_URL`. This ignored file is server configuration and must never enter
+Git, frontend assets or build defines. For local use register the exact OAuth web
+client callback `http://127.0.0.1:8000/api/v1/google/callback` in Google Cloud and
+use `http://127.0.0.1:8000` as the application origin. Enable the Calendar API,
+configure the consent audience and add permitted test users while the Google app
+is in testing. The centre head then connects through Google Calendar and approves
+the requested event access. Client credentials alone do not connect an account.
+Hosted environments require their own HTTPS callback and backend secret settings;
+GitHub Actions secrets are not automatically runtime configuration.
+The supplied OAuth client ID and secret are stored as repository Actions secrets
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. No workflow currently deploys them
+to an active backend. The user confirmed there is no current hosted app and selected
+local-only Calendar configuration. A future deployment needs its own backend secret
+settings and registered HTTPS callback before account connection.
+
 Clinician chat uses an explicit child ID or authorized full-name selection.
 Mentioning another child in a question keeps the current selection. The Change
 child action resolves current authorization and clears the previous conversation
@@ -177,6 +194,13 @@ after a successful switch. Cancelling preserves the draft. Duplicate names requi
 the correct profile. Parent chat binds to the parent's selected child and reads
 published home/diet plans, parent-visible progress, upcoming appointments and
 caregiver guidance. Private clinician notes/draft plans stay outside parent context.
+Both caregiver and clinician chats now persist actor-owned child conversations.
+The legacy `parent_id` thread column stores the conversation owner for all roles.
+Clinicians cannot open another clinician's conversation; centre heads retain their
+existing caregiver-support access. The UI history picker shows only the current
+actor's conversations. New conversation archives the old thread. Message retries
+use the operation replay contract. Assistant source descriptions, model identity
+and notices are encrypted with the message; older replies explicitly lack provenance.
 Gemini reference embeddings require separate operator approval and child-specific
 provider permission.
 
@@ -340,10 +364,10 @@ specific repaired job. Email is at least once; Calendar inserts use deterministi
 ## Deployment status and remaining acceptance
 
 See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the final local audit,
-current `0013_active_chat_threads` schema, verification evidence and open launch
+historical verification evidence and open launch
 gates. The source includes PostgreSQL/Redis configuration and automated Docker
 recovery. The current local app uses the isolated managed `naivisense_current`
-database on PostgreSQL 18 at schema `0013`, with a restricted runtime role.
+database on PostgreSQL 18 at schema `0014_chat_provenance`, with a restricted runtime role.
 Its synthetic cohort was copied from a frozen SQLite snapshot with row-count and
 content verification. The Vercel team connection is authorized.
 
@@ -365,3 +389,74 @@ Record release acceptance against the exact source and configuration:
 
 Maintain this guide as implementation/deployment changes. Keep current source,
 one distributable release and necessary private state; retrieve history from Git.
+
+
+## Parent and therapist care workspaces
+
+Parent and therapist Home use three persistent destinations: Home, AI Workspace,
+and Feedback (parent) / Reviews (therapist). AI starts with
+an explicit child from that role's authorized directory; opening a tab never sends
+an AI prompt. Existing AI availability, consent and provider eligibility gates
+remain in force. Centre, specialist and lead permissions are unchanged.
+
+Child identity/actions and Today, Progress, Plan, History tabs stay visible while
+the active tab scrolls. Each tab reads its resources on first use, retains its
+scroll position and can refresh. Plan links use `?tab=plan`. Home refresh reloads
+child-care data as well as the directory; overlapping manual refreshes coalesce.
+Missing/error totals display an unknown value, and unavailable task completion
+cannot be treated as an unchecked task. Therapist plan editors keep separate
+in-memory draft state per child and clear it through the existing account reset.
+
+Child actions use a compact menu. Child details open in a centred desktop dialog
+or a bounded phone sheet. Plan shortcuts and Back to top share the tab's scroll
+owner. Parent plans include activity instructions, materials, targets, safety and
+caregiver guidance; actions follow the centre's current date range. Progress exposes
+dated numeric session averages as well as the chart, and partial read failures remain visible.
+Expansion tiles have distinct PageStorage keys: Flutter stores their boolean
+expansion state separately from the tab's numeric scroll offset. Without distinct
+keys a responsive reparent/remount could read the offset as a boolean and replace
+meal or instruction cards with the generic rendering error.
+
+Approved manual and AI-origin home/diet plans retain server edit versions through
+editing and saving. Conflicts preserve the editor's local content. Logged item
+identity/content protections remain authoritative on the server. Verification rows
+expand source instructions, evidence and submission notes before a labelled,
+confirmed decision; queue filters remain above the scrolling list.
+
+Enrollment and assessment Back/Close offer Save draft, Discard and Continue editing.
+Private drafts are encrypted on the server and scoped to actor, centre, role and
+form identity; they never use plain browser storage. A draft older than 30 days is
+removed on access. Selected upload files must be attached again after resuming.
+Draft saves have edit-conflict protection. Final supported create submissions clear
+their draft transactionally; edit-form cleanup also runs when leaving after save.
+This is explicit exit protection, not continuous autosave across a browser crash.
+
+Schema `0014_chat_provenance` adds nullable chat metadata and the `form_drafts`
+table. Upgrade with the existing migration-owner workflow and grant the runtime
+role CRUD on the new table. Existing records remain intact. Application rollback
+can retain this additive schema; export new provenance/private drafts before an
+explicit downgrade, which drops those added data. The local repair migration
+preserved existing record counts. Tests remain deferred at the user's request;
+earlier regression results do not validate these repairs.
+
+Directories search the complete authorized child list and render six natural-height
+cards per page. This is presentation paging, not a registered-child/user cap or
+server-side search. Existing API paging and authorization remain authoritative;
+session previews remain bounded, with complete history available separately.
+Parent Today previews three sessions at a time with explicit expansion.
+
+`GET /api/v1/session-feedback/mine` returns only a parent's own submitted session
+experience reviews for children they can still access, plus staff replies. It is
+paginated and supports an authorized `childId` filter. It excludes private edit
+history. The staff review inbox and clinical progress reviews remain separate.
+
+Practice tasks distinguish the action `Mark done` from saved completion, keep
+Undo available, and show failed-save messages. Completion read failures block
+unchecked-task assumptions on both Today and Plan. Enlarged-text task actions
+wrap below the task description. Session/schedule labels use readable therapy
+names; Parent Home resolves the booked session's therapist by ID.
+
+Therapist Home reads its notes-owed total from the authorized
+`GET /api/v1/sessions/notes-owed-count` aggregate, not the upcoming-session list.
+The count includes past scheduled sessions for the signed-in clinician's current
+accessible children, without downloading or truncating their session history.

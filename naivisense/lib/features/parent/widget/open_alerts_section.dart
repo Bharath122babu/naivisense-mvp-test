@@ -4,24 +4,28 @@ import 'package:naivisense/core/theme/app_colors.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/alert.dart';
 import 'package:naivisense/features/parent/widget/section_header.dart';
-
+import '../../../data/services/error_handler_service.dart';
+import '../../../shared/widgets/state_widgets.dart' as sw;
 
 class OpenAlertsSection extends StatelessWidget {
   final AsyncValue<List<AlertModel>> alerts;
 
-  const OpenAlertsSection({
-    super.key,
-    required this.alerts,
-  });
+  const OpenAlertsSection({super.key, required this.alerts});
 
   @override
   Widget build(BuildContext context) {
     final r = Responsive(context);
+    if (alerts.isLoading) {
+      return const LinearProgressIndicator(semanticsLabel: 'Loading alerts');
+    }
+    if (alerts.hasError) {
+      return sw.ErrorWidget(
+        message: ErrorHandlerService.handle(alerts.error!).message,
+      );
+    }
 
     final openAlerts =
-        alerts.valueOrNull
-            ?.where((alert) => alert.status == 'open')
-            .toList() ??
+        alerts.valueOrNull?.where((alert) => alert.status == 'open').toList() ??
         [];
 
     if (openAlerts.isEmpty) {
@@ -41,9 +45,7 @@ class OpenAlertsSection extends StatelessWidget {
 
         ...openAlerts.map(
           (alert) => Padding(
-            padding: EdgeInsets.only(
-              bottom: r.h(10),
-            ),
+            padding: EdgeInsets.only(bottom: r.h(10)),
             child: Container(
               padding: r.allPadding(14),
               decoration: BoxDecoration(
@@ -67,11 +69,7 @@ class OpenAlertsSection extends StatelessWidget {
                   Icon(
                     Icons.warning_amber_rounded,
                     color: AppColors.softCoral,
-                    size: r.icon(
-                      22,
-                      tablet: 24,
-                      desktop: 26,
-                    ),
+                    size: r.icon(22, tablet: 24, desktop: 26),
                   ),
 
                   r.gapW(14),
@@ -85,11 +83,7 @@ class OpenAlertsSection extends StatelessWidget {
                           style: TextStyle(
                             color: AppColors.softCoral,
                             fontWeight: FontWeight.w600,
-                            fontSize: r.sp(
-                              14,
-                              tablet: 15,
-                              desktop: 16,
-                            ),
+                            fontSize: r.sp(14, tablet: 15, desktop: 16),
                           ),
                         ),
 
@@ -101,11 +95,7 @@ class OpenAlertsSection extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: AppColors.textSecondary,
-                            fontSize: r.sp(
-                              12,
-                              tablet: 13,
-                              desktop: 14,
-                            ),
+                            fontSize: r.sp(12, tablet: 13, desktop: 14),
                           ),
                         ),
                       ],
@@ -128,11 +118,7 @@ class OpenAlertsSection extends StatelessWidget {
                       style: TextStyle(
                         color: AppColors.softCoral,
                         fontWeight: FontWeight.w700,
-                        fontSize: r.sp(
-                          11,
-                          tablet: 12,
-                          desktop: 13,
-                        ),
+                        fontSize: r.sp(11, tablet: 12, desktop: 13),
                       ),
                     ),
                   ),

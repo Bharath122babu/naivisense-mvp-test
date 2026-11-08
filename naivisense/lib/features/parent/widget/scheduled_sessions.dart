@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/scheduled_session_model.dart';
+import '../../../data/models/session.dart';
 import 'package:naivisense/features/parent/widget/section_header.dart';
 import 'package:naivisense/shared/widgets/app_card.dart';
 import 'package:naivisense/shared/widgets/state_widgets.dart' as sw;
@@ -115,7 +116,7 @@ class _ScheduleCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  session.therapyType,
+                  SessionModel.labelForType(session.therapyType),
                   style: TextStyle(
                     fontSize: r.sp(17, tablet: 18, desktop: 18),
                     fontWeight: FontWeight.w600,

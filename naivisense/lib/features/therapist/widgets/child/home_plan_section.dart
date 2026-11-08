@@ -44,18 +44,20 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
   bool _editing = false;
 
   Future<void> _approve(String draftId) async {
-    final notifier = ref.read(homePlanProvider.notifier);
+    final notifier = ref.read(homePlanProvider(widget.child.id).notifier);
     final ok = await notifier.approve(draftId, widget.child.id);
 
     if (!mounted) return;
 
     if (ok) {
       ref.invalidate(therapistChildPlanProvider(widget.child.id));
-      ref.invalidate(therapistChildPendingHomePlanDraftProvider(widget.child.id));
+      ref.invalidate(
+        therapistChildPendingHomePlanDraftProvider(widget.child.id),
+      );
       return;
     }
 
-    final error = ref.read(homePlanProvider).error;
+    final error = ref.read(homePlanProvider(widget.child.id)).error;
 
     // A request can succeed on the backend while its response never
     // reaches the client (timeout/dropped connection on a real network)
@@ -66,13 +68,18 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
     // re-fetched, or the dispatch would keep matching its own stale
     // "pending" snapshot forever regardless of what the backend says —
     // the exact bug this turn fixes.
-    if (error != null && error.toLowerCase().contains('already been approved')) {
+    if (error != null &&
+        error.toLowerCase().contains('already been approved')) {
       notifier.clear();
       ref.invalidate(therapistChildPlanProvider(widget.child.id));
-      ref.invalidate(therapistChildPendingHomePlanDraftProvider(widget.child.id));
+      ref.invalidate(
+        therapistChildPendingHomePlanDraftProvider(widget.child.id),
+      );
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This plan was already approved. Refreshing…')),
+        const SnackBar(
+          content: Text('This plan was already approved. Refreshing…'),
+        ),
       );
       return;
     }
@@ -81,7 +88,9 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
   }
 
   Future<void> _regenerate() async {
-    await ref.read(homePlanProvider.notifier).generate(widget.child.id);
+    await ref
+        .read(homePlanProvider(widget.child.id).notifier)
+        .generate(widget.child.id);
     if (!mounted) return;
     ref.invalidate(therapistChildPendingHomePlanDraftProvider(widget.child.id));
   }
@@ -113,8 +122,9 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
 
     if (pendingDraft.valueOrNull != null) {
       final draft = pendingDraft.value!;
-      final plan = EditableHomePlanModel.fromJson(draft.structuredContent ?? {})
-          .toModel(childId: widget.child.id);
+      final plan = EditableHomePlanModel.fromJson(
+        draft.structuredContent ?? {},
+      ).toModel(childId: widget.child.id);
 
       return HomePlanReadOnlyView(
         plan: plan,
@@ -128,12 +138,14 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
     return widget.activePlan.when(
       loading: () => _loadingCard(),
       error: (error, stackTrace) {
-
         return ProfileCard(
           title: 'Home Plan',
           icon: Icons.home_outlined,
-          child: sw.ErrorWidget(message: ErrorHandlerService.handle(error).message,
-            onRetry: () => ref.invalidate(therapistChildPlanProvider(widget.child.id))),
+          child: sw.ErrorWidget(
+            message: ErrorHandlerService.handle(error).message,
+            onRetry: () =>
+                ref.invalidate(therapistChildPlanProvider(widget.child.id)),
+          ),
         );
       },
       data: (plan) {
@@ -153,7 +165,7 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
                       ? null
                       : () async {
                           await ref
-                              .read(homePlanProvider.notifier)
+                              .read(homePlanProvider(widget.child.id).notifier)
                               .generate(widget.child.id);
                         },
                 ),
@@ -176,7 +188,7 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
           );
         }
 
-        final canEdit = plan.draftId != null && plan.draftId!.isNotEmpty;
+        final canEdit = plan.id.isNotEmpty;
 
         return HomePlanReadOnlyView(
           plan: plan,
@@ -190,6 +202,9 @@ class _HomePlanSectionState extends ConsumerState<HomePlanSection> {
   }
 
   Widget _loadingCard() {
-    return const PlanLoadingSkeleton(title: 'Home Plan', icon: Icons.home_outlined);
+    return const PlanLoadingSkeleton(
+      title: 'Home Plan',
+      icon: Icons.home_outlined,
+    );
   }
 }

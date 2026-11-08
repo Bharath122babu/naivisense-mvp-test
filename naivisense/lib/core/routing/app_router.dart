@@ -166,7 +166,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (ctx, state) => _RouteChild(
               id: state.pathParameters['childId']!,
               extra: state.extra,
-              builder: (child) => ChildDetailScreen(child: child),
+              builder: (child) => ChildDetailScreen(
+                child: child,
+                initialTab: state.uri.queryParameters['tab'] == 'plan' ? 2 : 0,
+              ),
             ),
             routes: [
               GoRoute(

@@ -63,8 +63,6 @@ class GoalRow extends StatelessWidget {
                   responsive.gapH(4),
                   Text(
                     goal.description!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: responsive.sp(12, tablet: 13, desktop: 14),

@@ -216,7 +216,9 @@ class SessionModel {
     return hasPendingAttendance && DateTime.now().isAfter(scheduledAt);
   }
 
-  String get typeLabel => switch (type) {
+  String get typeLabel => labelForType(type);
+
+  static String labelForType(String type) => switch (type) {
     'speech' => 'Speech Therapy',
     'ot' => 'Occupational Therapy',
     'behavior' => 'Behavioral Therapy',

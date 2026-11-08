@@ -1,9 +1,10 @@
 from __future__ import annotations
 import json, time, hashlib, re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from dataclasses import replace
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
@@ -11,7 +12,7 @@ from ..pagination import Page
 from ..db import get_db
 from ..write_contracts import ChatMessageWrite,ChatThreadWrite,KnowledgeWrite
 from .. import models
-from ..security import get_current_user, require_roles
+from ..security import get_current_user, require_roles, encrypt_secret, decrypt_secret
 from ..tenancy import get_child, center_id_for, ensure_same_center_user, child_scope
 from ..serializers import ai_draft_dict, model_dict
 from ..errors import AppError
@@ -28,7 +29,7 @@ from ..services import ai_trace
 
 rag_router=APIRouter(prefix="/rag",tags=["rag"],dependencies=[Depends(ai_budget)])
 ai_router=APIRouter(prefix="/ai",tags=["ai"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
-chat_router=APIRouter(prefix="/chatbot",tags=["chatbot"],dependencies=[Depends(ai_budget)])
+chat_router=APIRouter(prefix="/chatbot",tags=["chatbot"],route_class=OperationRoute,dependencies=[Depends(ai_budget)])
 
 @rag_router.post("",status_code=201)
 def rag_add(data:KnowledgeWrite=Body(...),user=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
@@ -143,22 +144,29 @@ def draft_approve(i:str,user=Depends(require_roles("therapist","center_head","di
 def _thread(db,user,i):
     t=db.get(models.ChatThread,i)
     if not t or t.center_id!=center_id_for(user) or (user.role=="parent" and t.parent_id!=user.id):raise AppError(404,"NOT_FOUND","Thread not found")
+    owner=db.get(models.User,t.parent_id)
+    if not owner or owner.deleted_at is not None:raise AppError(404,'NOT_FOUND','Conversation owner unavailable')
+    if owner.role=='parent' and user.role not in {'parent','center_head'}:raise AppError(404,'NOT_FOUND','Conversation not found')
+    if owner.role!='parent' and owner.id!=user.id:raise AppError(404,'NOT_FOUND','Conversation not found')
     if t.child_id:
         child=get_child(db,user,t.child_id)
-        if child.parent_id!=t.parent_id:raise AppError(404,'NOT_FOUND','Thread no longer belongs to this family')
+        if owner.role=='parent' and child.parent_id!=t.parent_id:raise AppError(404,'NOT_FOUND','Thread no longer belongs to this family')
     return t
 @chat_router.get("")
-def threads(user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+def threads(user=Depends(require_roles('parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.ChatThread).filter_by(center_id=center_id_for(user));
-    if user.role=="parent":q=q.filter_by(parent_id=user.id).filter(child_scope(db,user,models.ChatThread.child_id))
+    if user.role=='center_head':
+        q=q.join(models.User,models.ChatThread.parent_id==models.User.id).filter(or_(models.User.role=='parent',models.ChatThread.parent_id==user.id))
+    else:q=q.filter_by(parent_id=user.id)
+    q=q.filter(child_scope(db,user,models.ChatThread.child_id))
     return [model_dict(x) for x in page.rows(q.order_by(models.ChatThread.created_at.desc()))]
 @chat_router.post("/thread")
-def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function")):
+def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles('parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    parent_id=user.id if user.role=="parent" else data.get("parent_id")
-    if not parent_id:raise AppError(422,"VALIDATION_ERROR","parent_id is required")
-    ensure_same_center_user(db,user,parent_id,{"parent"})
-    child=resolve_chat_child(db,user,child_id=data.get('child_id'),child_name=data.get('child_name'),parent_id=parent_id)
+    parent_id=user.id if user.role!='center_head' or not data.get('parent_id') else data['parent_id']
+    owner=ensure_same_center_user(db,user,parent_id)
+    if parent_id!=user.id and owner.role!='parent':raise AppError(404,'NOT_FOUND','Conversation owner not found')
+    child=resolve_chat_child(db,user,child_id=data.get('child_id'),child_name=data.get('child_name'),parent_id=parent_id if owner.role=='parent' else None)
     scope={'center_id':center_id_for(user),'parent_id':parent_id,'child_id':child.id,'is_active':True}
     active=db.query(models.ChatThread).filter_by(**scope)
     t=active.first()
@@ -172,11 +180,17 @@ def thread_create(data:ChatThreadWrite=Body(...),user=Depends(require_roles("par
             if t is None:raise
             _thread(db,user,t.id)
     return {**model_dict(t),'child_name':child.name}
+def _chat_message_dict(row):
+    metadata=json.loads(decrypt_secret(row.metadata_encrypted)) if row.metadata_encrypted else {}
+    if not metadata and row.role=='assistant':
+        metadata={'notice':'Source details were not recorded for this older answer.'}
+    return {**model_dict(row,omit=('metadata_encrypted',)),**metadata}
+
 @chat_router.get("/thread/{i}/messages")
-def history(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    _thread(db,user,i);return [model_dict(x) for x in page.rows(db.query(models.ChatMessage).filter_by(thread_id=i).order_by(models.ChatMessage.created_at))]
+def history(i:str,user=Depends(require_roles('parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+    _thread(db,user,i);return [_chat_message_dict(x) for x in page.rows(db.query(models.ChatMessage).filter_by(thread_id=i).order_by(models.ChatMessage.created_at,models.ChatMessage.id))]
 @chat_router.post("/thread/{i}/messages")
-def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function")):
+def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles('parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     t=_thread(db,user,i)
     if not t.is_active:raise AppError(409,'THREAD_CLOSED','This chat is closed')
@@ -185,16 +199,18 @@ def message(i:str,data:ChatMessageWrite=Body(...),user=Depends(require_roles("pa
     if not t.child_id:raise AppError(409,'CHILD_REQUIRED','Start a new chat from the child profile')
     c=get_child(db,user,t.child_id)
     # Centre staff viewing a caregiver thread must use the caregiver context too.
-    parent=ensure_same_center_user(db,user,t.parent_id,{'parent'})
+    parent=ensure_same_center_user(db,user,t.parent_id)
     recent=[{'role':m.role,'content':m.content[:1800]} for m in reversed(history[:6])]
     reply,metadata=_chat_answer(db,parent,c,text,recent,audit_actor=user,input_mode=data.get('input_mode','text'))
     user=db.get(models.User,user.id);t=_thread(db,user,i)
     if not t.is_active:raise AppError(409,'THREAD_CLOSED','This chat was closed while AI was responding')
-    u=models.ChatMessage(thread_id=t.id,role='user',content=text);db.add(u)
-    a=models.ChatMessage(thread_id=t.id,role='assistant',content=reply);db.add(a);db.commit()
-    return {**model_dict(a),**metadata}
+    now=datetime.now(timezone.utc)
+    u=models.ChatMessage(thread_id=t.id,role='user',content=text,created_at=now);db.add(u)
+    a=models.ChatMessage(thread_id=t.id,role='assistant',content=reply,created_at=now+timedelta(microseconds=1),metadata_encrypted=encrypt_secret(json.dumps(metadata)));db.add(a)
+    db.flush()
+    return commit_result(db,_chat_message_dict(a))
 @chat_router.patch("/thread/{i}/close")
-def close(i:str,user=Depends(require_roles("parent","center_head")),db:Session=Depends(get_db,scope="function")):
+def close(i:str,user=Depends(require_roles('parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
     t=_thread(db,user,i);t.is_active=False;db.commit();return model_dict(t)
 
 
@@ -276,7 +292,7 @@ def _chat_answer(db,user,child,message,history,*,audit_actor=None,input_mode='te
     if unknown:
         reply=re.sub(r'\[([HDPGASKCRVTU]\d+)\]',lambda m:m.group(0) if m.group(1) in known else '',reply)
         notice='Some AI reference labels could not be verified. Ask the clinical team to review the answer.'
-    return reply,{'child_id':child.id,'child_name':child.name,'model':client.model,'context_sources':sources,'notice':notice}
+    return reply,{'child_id':child.id,'child_name':child.name,'provider':client.provider,'model':client.model,'context_sources':sources,'notice':notice}
 
 
 @ai_router.get('/children/resolve')

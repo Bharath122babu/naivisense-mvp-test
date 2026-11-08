@@ -1,3 +1,4 @@
+import 'package:naivisense/shared/widgets/form_draft_guard.dart';
 import 'package:naivisense/core/utils/calendar_date.dart';
 import 'package:naivisense/shared/widgets/date_form_field.dart';
 import 'parent_enrollment_screen.dart';
@@ -46,6 +47,144 @@ class EnrollmentWizardScreen extends ConsumerStatefulWidget {
 
 class _EnrollmentWizardScreenState
     extends ConsumerState<EnrollmentWizardScreen> {
+  final _draft = FormDraftController();
+  Map<String, dynamic> _captureDraft() => {
+    '_step': _step,
+    '_dob': _dob?.toIso8601String(),
+    '_nameCtr': _nameCtr.text,
+    '_nicknameCtr': _nicknameCtr.text,
+    '_medCtr': _medCtr.text,
+    '_progressCtr': _progressCtr.text,
+    '_caregiverCtr': _caregiverCtr.text,
+    '_consentByCtr': _consentByCtr.text,
+    '_gender': _gender,
+    '_parentId': _parentId,
+    '_severity': _severity,
+    '_birthHistory': _birthHistory,
+    '_commLevel': _commLevel,
+    '_socialLevel': _socialLevel,
+    '_motorLevel': _motorLevel,
+    '_behaviorPat': _behaviorPat,
+    '_playType': _playType,
+    '_parentInv': _parentInv,
+    '_expectedEditVersion': _expectedEditVersion,
+    '_prevMonths': _prevMonths,
+    '_attentionMins': _attentionMins,
+    '_screenTime': _screenTime,
+    '_timeline': _timeline,
+    '_milestonesDelay': _milestonesDelay,
+    '_hearingIssues': _hearingIssues,
+    '_visionIssues': _visionIssues,
+    '_hadPrevTherapy': _hadPrevTherapy,
+    '_consentGiven': _consentGiven,
+    '_allowExternalAi': _allowExternalAi,
+    '_diagnoses': _diagnoses.toList(),
+    '_concerns': _concerns.toList(),
+    '_prevTypes': _prevTypes.toList(),
+    '_therapyTargets': _therapyTargets.toList(),
+    '_goalPriorities': _goalPriorities.toList(),
+    '_medications': _medications.toList(),
+    '_assignments': _therapistAssignments,
+    '_schedules': {
+      for (final e in _therapistSchedules.entries)
+        e.key: e.value == null
+            ? null
+            : {
+                'mode': e.value!.enrollmentMode,
+                'days': e.value!.days,
+                'from': e.value!.fromTime,
+                'to': e.value!.toTime,
+              },
+    },
+  };
+  void _restoreDraft(Map<String, dynamic> data) {
+    setState(() {
+      _step = (data['_step'] as num? ?? 0).toInt();
+      _dob = DateTime.tryParse(data['_dob']?.toString() ?? '');
+      _nameCtr.text = data['_nameCtr']?.toString() ?? '';
+      _nicknameCtr.text = data['_nicknameCtr']?.toString() ?? '';
+      _medCtr.text = data['_medCtr']?.toString() ?? '';
+      _progressCtr.text = data['_progressCtr']?.toString() ?? '';
+      _caregiverCtr.text = data['_caregiverCtr']?.toString() ?? '';
+      _consentByCtr.text = data['_consentByCtr']?.toString() ?? '';
+      _gender = data['_gender'] as String? ?? _gender;
+      _parentId = data['_parentId'] as String? ?? _parentId;
+      _severity = data['_severity'] as String? ?? _severity;
+      _birthHistory = data['_birthHistory'] as String? ?? _birthHistory;
+      _commLevel = data['_commLevel'] as String? ?? _commLevel;
+      _socialLevel = data['_socialLevel'] as String? ?? _socialLevel;
+      _motorLevel = data['_motorLevel'] as String? ?? _motorLevel;
+      _behaviorPat = data['_behaviorPat'] as String? ?? _behaviorPat;
+      _playType = data['_playType'] as String? ?? _playType;
+      _parentInv = data['_parentInv'] as String? ?? _parentInv;
+      _expectedEditVersion =
+          data['_expectedEditVersion'] as String? ?? _expectedEditVersion;
+      _prevMonths = (data['_prevMonths'] as num? ?? _prevMonths).toInt();
+      _attentionMins = (data['_attentionMins'] as num? ?? _attentionMins)
+          .toDouble();
+      _screenTime = (data['_screenTime'] as num? ?? _screenTime).toDouble();
+      _timeline = (data['_timeline'] as num? ?? _timeline).toDouble();
+      _milestonesDelay = data['_milestonesDelay'] as bool? ?? _milestonesDelay;
+      _hearingIssues = data['_hearingIssues'] as bool? ?? _hearingIssues;
+      _visionIssues = data['_visionIssues'] as bool? ?? _visionIssues;
+      _hadPrevTherapy = data['_hadPrevTherapy'] as bool? ?? _hadPrevTherapy;
+      _consentGiven = data['_consentGiven'] as bool? ?? _consentGiven;
+      _allowExternalAi = data['_allowExternalAi'] as bool? ?? _allowExternalAi;
+      _diagnoses
+        ..clear()
+        ..addAll(
+          (data['_diagnoses'] as List? ?? []).map((value) => value.toString()),
+        );
+      _concerns
+        ..clear()
+        ..addAll(
+          (data['_concerns'] as List? ?? []).map((value) => value.toString()),
+        );
+      _prevTypes
+        ..clear()
+        ..addAll(
+          (data['_prevTypes'] as List? ?? []).map((value) => value.toString()),
+        );
+      _therapyTargets
+        ..clear()
+        ..addAll(
+          (data['_therapyTargets'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+      _goalPriorities
+        ..clear()
+        ..addAll(
+          (data['_goalPriorities'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+      _medications
+        ..clear()
+        ..addAll(
+          (data['_medications'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+
+      _therapistAssignments
+        ..clear()
+        ..addAll(Map<String, String?>.from(data['_assignments'] as Map? ?? {}));
+      _therapistSchedules.clear();
+      for (final e in (data['_schedules'] as Map? ?? {}).entries) {
+        final value = e.value;
+        _therapistSchedules[e.key.toString()] = value is Map
+            ? ScheduleEntry(
+                enrollmentMode: value['mode'] as String,
+                days: List<int>.from(value['days'] as List),
+                fromTime: value['from'] as String,
+                toTime: value['to'] as String,
+              )
+            : null;
+      }
+    });
+  }
+
   int _step = 0;
   final _attemptedSteps = <int>{};
   final _formKeys = List.generate(6, (_) => GlobalKey<FormState>());
@@ -328,17 +467,31 @@ class _EnrollmentWizardScreenState
   void _next() {
     if (ref.read(enrollmentProvider).loading) return;
     setState(() => _attemptedSteps.add(_step));
-    if (!(_formKeys[_step].currentState?.validate() ?? true)) return;
+    final invalid = _formKeys[_step].currentState?.validateGranularly();
+    if (invalid != null && invalid.isNotEmpty) {
+      Scrollable.ensureVisible(invalid.first.context, alignment: .1);
+      return;
+    }
+    FocusScope.of(context).unfocus();
     if (_step == 5) {
       _submit();
       return;
     }
     setState(() => _step++);
+    _scrollToStep();
   }
 
   void _back() {
+    FocusScope.of(context).unfocus();
     if (_step > 0) setState(() => _step--);
+    _scrollToStep();
   }
+
+  void _scrollToStep() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    final target = _formKeys[_step].currentContext;
+    if (target != null) Scrollable.ensureVisible(target, alignment: 0);
+  });
 
   Future<void> _submit() async {
     if (!_consentGiven || _consentByCtr.text.trim().isEmpty) {
@@ -493,6 +646,7 @@ class _EnrollmentWizardScreenState
           ),
         );
       }
+      _draft.completed = true;
       Navigator.pop(context);
     }
   }
@@ -547,93 +701,100 @@ class _EnrollmentWizardScreenState
             ? 1.1
             : 1.25;
 
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          appBar: AppBar(
-            title: Text(
-              widget.isEditing ? 'Edit Child' : 'New Child Enrollment',
+        return FormDraftGuard(
+          draftKey: 'child-enrollment:${widget.existingChildId ?? 'new'}',
+          controller: _draft,
+          capture: _captureDraft,
+          restore: _restoreDraft,
+          ready: !_loadingExisting && _loadError == null,
+          child: Scaffold(
+            backgroundColor: AppColors.background,
+            appBar: AppBar(
+              title: Text(
+                widget.isEditing ? 'Edit Child' : 'New Child Enrollment',
+              ),
+              backgroundColor: AppColors.surface,
+              elevation: 0,
+              leading: IconButton(
+                tooltip: 'Close',
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              ),
             ),
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            leading: IconButton(
-              tooltip: 'Close',
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(context),
-            ),
+            body: _loadingExisting
+                ? const Center(child: CircularProgressIndicator())
+                : _loadError != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'Failed to load child: $_loadError',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 820),
+                      child: Column(
+                        children: [
+                          StepIndicator(
+                            currentStep: _step,
+                            stepTitles: const [
+                              'Child Information',
+                              'Family Background',
+                              'Medical History',
+                              'Functional Assessment',
+                              'Home Context',
+                              'Goals & Consent',
+                            ],
+                          ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.all(14 * scale),
+                              child: CompactEnrollmentFieldTheme(
+                                child: Form(
+                                  key: _formKeys[_step],
+                                  autovalidateMode:
+                                      _attemptedSteps.contains(_step)
+                                      ? AutovalidateMode.onUserInteraction
+                                      : AutovalidateMode.disabled,
+                                  child: _buildCurrentStep(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (state.error != null)
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 20 * scale,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                _formatEnrollmentError(
+                                  state.error!,
+                                  state.errorDetails,
+                                ),
+                                style: TextStyle(
+                                  color: AppColors.softCoral,
+                                  fontSize: 13 * scale,
+                                ),
+                              ),
+                            ),
+                          StepNavigationButtons(
+                            currentStep: _step,
+                            loading: state.loading,
+                            onBack: _back,
+                            onNext: _next,
+                            finalLabel: widget.isEditing
+                                ? 'Save Changes'
+                                : 'Submit Enrollment',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
-          body: _loadingExisting
-              ? const Center(child: CircularProgressIndicator())
-              : _loadError != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'Failed to load child: $_loadError',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                )
-              : Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 820),
-                    child: Column(
-                      children: [
-                        StepIndicator(
-                          currentStep: _step,
-                          stepTitles: const [
-                            'Child Information',
-                            'Family Background',
-                            'Medical History',
-                            'Functional Assessment',
-                            'Home Context',
-                            'Goals & Consent',
-                          ],
-                        ),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: EdgeInsets.all(14 * scale),
-                            child: CompactEnrollmentFieldTheme(
-                              child: Form(
-                                key: _formKeys[_step],
-                                autovalidateMode:
-                                    _attemptedSteps.contains(_step)
-                                    ? AutovalidateMode.onUserInteraction
-                                    : AutovalidateMode.disabled,
-                                child: _buildCurrentStep(),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (state.error != null)
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 20 * scale,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              _formatEnrollmentError(
-                                state.error!,
-                                state.errorDetails,
-                              ),
-                              style: TextStyle(
-                                color: AppColors.softCoral,
-                                fontSize: 13 * scale,
-                              ),
-                            ),
-                          ),
-                        StepNavigationButtons(
-                          currentStep: _step,
-                          loading: state.loading,
-                          onBack: _back,
-                          onNext: _next,
-                          finalLabel: widget.isEditing
-                              ? 'Save Changes'
-                              : 'Submit Enrollment',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
         );
       },
     );

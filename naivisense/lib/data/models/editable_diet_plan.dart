@@ -1,6 +1,7 @@
 import 'package:naivisense/data/models/diet_plan.dart';
 
 class EditableDietPlanModel {
+  String? editVersion;
   String id;
   String childId;
   String draftId;
@@ -19,6 +20,7 @@ class EditableDietPlanModel {
   List<EditableGuideline> safety;
 
   EditableDietPlanModel({
+    this.editVersion,
     required this.id,
     required this.childId,
     required this.draftId,
@@ -39,6 +41,7 @@ class EditableDietPlanModel {
 
   factory EditableDietPlanModel.fromModel(DietPlanModel model) {
     return EditableDietPlanModel(
+      editVersion: model.editVersion,
       id: model.id,
       childId: model.childId,
       draftId: model.draftId,
@@ -64,6 +67,7 @@ class EditableDietPlanModel {
 
   DietPlanModel toModel() {
     return DietPlanModel(
+      editVersion: editVersion,
       id: id,
       childId: childId,
       draftId: draftId,
@@ -221,7 +225,6 @@ class EditableMeal {
           return 'daily';
       }
     }
-
 
     return Meal(
       mealId: mealId,

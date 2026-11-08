@@ -7,14 +7,16 @@ import 'package:naivisense/data/models/session.dart';
 import 'package:naivisense/features/therapist/widgets/child/add_session_button.dart';
 import 'package:naivisense/features/therapist/widgets/child/next_session_card.dart';
 import 'package:naivisense/features/therapist/widgets/child/quick_stats_section.dart';
-import 'package:naivisense/features/therapist/widgets/session_card.dart' show isNotesOwed;
+import 'package:naivisense/features/therapist/widgets/session_card.dart'
+    show isNotesOwed;
+import '../../../providers/therapist_provider.dart';
 
 /// Today tab — mirrors Parent's Today tab shape (session overview + a
 /// pending-actions reminder + the primary action for this tab) while
 /// keeping the Therapist-specific content underneath unchanged: both
 /// `NextSessionCard` and `QuickStatsSection` are the exact same widgets
 /// the profile screen already rendered before this turn, just moved here.
-class TherapistTodayTab extends StatelessWidget {
+class TherapistTodayTab extends ConsumerWidget {
   final ChildModel child;
   final AsyncValue<List<SessionModel>> sessions;
   final AsyncValue<SessionModel?> nextSession;
@@ -27,14 +29,18 @@ class TherapistTodayTab extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final r = Responsive(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (r.isMobile) ...[
-          NextSessionCard(nextSession: nextSession),
+          NextSessionCard(
+            nextSession: nextSession,
+            onRetry: () =>
+                ref.invalidate(therapistChildNextSessionProvider(child.id)),
+          ),
           r.gapH(12),
           QuickStatsSection(sessions: sessions),
         ] else
@@ -49,7 +55,15 @@ class TherapistTodayTab extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(flex: 3, child: NextSessionCard(nextSession: nextSession)),
+              Expanded(
+                flex: 3,
+                child: NextSessionCard(
+                  nextSession: nextSession,
+                  onRetry: () => ref.invalidate(
+                    therapistChildNextSessionProvider(child.id),
+                  ),
+                ),
+              ),
               r.gapW(16),
               Expanded(flex: 2, child: QuickStatsSection(sessions: sessions)),
             ],

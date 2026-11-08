@@ -1,5 +1,6 @@
 import 'package:naivisense/shared/widgets/account_menu.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/brand_logo.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_utils.dart';
@@ -31,15 +32,17 @@ class NextUpSummary {
 class ParentHomeHeader extends StatelessWidget {
   final String parentName;
   final NextUpSummary? nextUp;
-  final VoidCallback onAssistantTap;
+  final VoidCallback? onAssistantTap;
   final VoidCallback onLogoutTap;
+  final VoidCallback? onRefresh;
 
   const ParentHomeHeader({
     super.key,
     required this.parentName,
-    required this.onAssistantTap,
+    this.onAssistantTap,
     required this.onLogoutTap,
     this.nextUp,
+    this.onRefresh,
   });
 
   @override
@@ -50,6 +53,10 @@ class ParentHomeHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (r.isDesktop) ...[
+          const BrandLogo(size: 40),
+          const SizedBox(height: 12),
+        ],
         Text(
           AppDateUtils.formatDate(DateTime.now()),
           style: TextStyle(
@@ -121,13 +128,20 @@ class ParentHomeHeader extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (onRefresh != null)
+          IconButton(
+            tooltip: 'Refresh care data',
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh, color: Colors.white),
+          ),
         const AccountMenu(color: Colors.white),
-        _HeaderIconButton(
-          icon: Icons.auto_awesome_outlined,
-          tooltip: 'AI Assistant',
-          onTap: onAssistantTap,
-          r: r,
-        ),
+        if (onAssistantTap != null)
+          _HeaderIconButton(
+            icon: Icons.auto_awesome_outlined,
+            tooltip: 'AI Assistant',
+            onTap: onAssistantTap!,
+            r: r,
+          ),
         r.gapW(8),
         _HeaderIconButton(
           icon: Icons.logout,

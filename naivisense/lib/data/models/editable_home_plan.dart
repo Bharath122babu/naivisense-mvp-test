@@ -1,6 +1,8 @@
 import 'home_plan.dart';
 
 class EditableHomePlanModel {
+  String id;
+  String? editVersion;
   String title;
   String description;
   List<EditableHomeGuideline> generalGuidelines;
@@ -12,6 +14,8 @@ class EditableHomePlanModel {
   String notes;
 
   EditableHomePlanModel({
+    this.id = '',
+    this.editVersion,
     this.title = '',
     this.description = '',
     List<EditableHomeGuideline>? generalGuidelines,
@@ -29,6 +33,8 @@ class EditableHomePlanModel {
 
   factory EditableHomePlanModel.fromJson(Map<String, dynamic> json) {
     return EditableHomePlanModel(
+      id: json['_id']?.toString() ?? '',
+      editVersion: json['updated_at']?.toString(),
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
       generalGuidelines:
@@ -63,6 +69,8 @@ class EditableHomePlanModel {
 
   factory EditableHomePlanModel.fromModel(HomePlanModel model) {
     return EditableHomePlanModel(
+      id: model.id,
+      editVersion: model.editVersion,
       title: model.title,
       description: model.description,
       generalGuidelines: model.generalGuidelines
@@ -109,6 +117,7 @@ class EditableHomePlanModel {
 
   Map<String, dynamic> toJson() {
     return {
+      if (editVersion != null) 'expected_edit_version': editVersion,
       'title': title,
       'description': description,
       'general_guidelines': generalGuidelines
@@ -133,7 +142,8 @@ class EditableHomePlanModel {
     bool isActive = true,
   }) {
     return HomePlanModel(
-      id: id,
+      editVersion: editVersion,
+      id: id.isEmpty ? this.id : id,
       childId: childId,
       therapistId: therapistId,
       title: title,
@@ -187,6 +197,8 @@ class EditableHomePlanModel {
     String? notes,
   }) {
     return EditableHomePlanModel(
+      id: id,
+      editVersion: editVersion,
       title: title ?? this.title,
       description: description ?? this.description,
       generalGuidelines: generalGuidelines ?? this.generalGuidelines,

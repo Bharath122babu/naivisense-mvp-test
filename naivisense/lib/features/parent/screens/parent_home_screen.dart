@@ -1,10 +1,8 @@
-import '../../sessions/session_hub.dart';
-import 'package:naivisense/shared/widgets/account_menu.dart';
+import '../../care/care_workspace.dart';
+import '../../../shared/widgets/child_directory.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
-import 'package:naivisense/shared/widgets/brand_logo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:naivisense/data/repositories/home_plans_repository.dart';
 import 'package:naivisense/features/parent/widget/parent_child_card.dart';
 import 'package:naivisense/features/parent/widget/parent_home_header.dart';
@@ -17,11 +15,23 @@ import '../../../features/auth/providers/auth_provider.dart';
 import '../../../shared/widgets/state_widgets.dart' as sw;
 import '../providers/parent_provider.dart';
 
-class ParentHomeScreen extends ConsumerWidget {
+class ParentHomeScreen extends StatelessWidget {
   const ParentHomeScreen({super.key});
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) =>
+      const CareWorkspace(home: _ParentOverview(), clinical: false);
+}
+
+class _ParentOverview extends ConsumerStatefulWidget {
+  const _ParentOverview();
+  @override
+  ConsumerState<_ParentOverview> createState() => _ParentOverviewState();
+}
+
+class _ParentOverviewState extends ConsumerState<_ParentOverview> {
+  bool _refreshing = false;
+  @override
+  Widget build(BuildContext context) {
     ref.watch(parentTodayClockProvider);
     final responsive = Responsive(context);
 
@@ -29,16 +39,14 @@ class ParentHomeScreen extends ConsumerWidget {
     final children = ref.watch(parentChildrenProvider);
     final childList = children.valueOrNull ?? const <ChildModel>[];
 
-    // No provider aggregates "next session across all children" or "tasks
-    // left this week" — both are fanned out here from the same per-child
-    // providers `ParentChildCard` already watches independently, exactly
-    // the way the old screen's grid already fanned out per card. Riverpod
-    // dedupes identical (provider, childId) watches, so this doesn't cause
-    // extra requests beyond what the cards below already trigger.
     NextUpSummary? nextUp;
     var tasksLeft = 0;
     var activePlans = 0;
     var openAlerts = 0;
+    var plansReady =
+        children.hasValue && !children.hasError && !children.isLoading;
+    var tasksReady = plansReady;
+    var alertsReady = plansReady;
 
     for (final child in childList) {
       final sessions = ref.watch(parentUpcomingSessionsProvider(child.id));
@@ -51,21 +59,31 @@ class ParentHomeScreen extends ConsumerWidget {
         final candidate = upcoming.first;
         if (nextUp == null ||
             candidate.scheduledAt.isBefore(nextUp.scheduledAt)) {
+          String? therapistName;
+          for (final assignment in child.therapists) {
+            if (assignment.therapistId == candidate.therapistId) {
+              therapistName = assignment.therapistName;
+              break;
+            }
+          }
           nextUp = NextUpSummary(
             childName: child.name.split(' ').first,
             sessionLabel:
-                '${candidate.typeLabel} with ${child.therapistName ?? "your therapist"}',
+                '${candidate.typeLabel} with ${therapistName?.trim().isNotEmpty == true ? therapistName : "your therapist"}',
             scheduledAt: candidate.scheduledAt,
           );
         }
       }
 
       final plan = ref.watch(parentActivePlanProvider(child.id));
+      plansReady &= plan.hasValue && !plan.hasError && !plan.isLoading;
       final planValue = plan.valueOrNull;
       if (planValue != null) {
-        activePlans++;
-        final logs =
-            ref.watch(parentTaskLogsProvider(child.id)).valueOrNull ?? const [];
+        if (planValue.isCurrent) activePlans++;
+        final taskLogs = ref.watch(parentTaskLogsProvider(child.id));
+        tasksReady &=
+            taskLogs.hasValue && !taskLogs.hasError && !taskLogs.isLoading;
+        final logs = taskLogs.valueOrNull ?? const [];
         tasksLeft += tasksForToday(
           planValue,
           logs,
@@ -73,36 +91,57 @@ class ParentHomeScreen extends ConsumerWidget {
       }
 
       final alerts = ref.watch(parentAlertsProvider(child.id));
+      alertsReady &= alerts.hasValue && !alerts.hasError && !alerts.isLoading;
       openAlerts +=
           alerts.valueOrNull?.where((a) => a.status == 'open').length ?? 0;
     }
 
-    void doRefresh() => ref.invalidate(parentChildrenProvider);
+    Future<void> doRefresh() async {
+      if (_refreshing) return;
+      _refreshing = true;
+      try {
+        ref.invalidate(parentUpcomingSessionsProvider);
+        ref.invalidate(parentSessionsProvider);
+        ref.invalidate(parentActivePlanProvider);
+        ref.invalidate(parentTaskLogsProvider);
+        ref.invalidate(parentAlertsProvider);
+        ref.invalidate(parentChildrenProvider);
+        await Future.wait<void>(
+          [
+            ref.read(parentChildrenProvider.future).then<void>((_) {}),
+            for (final child in childList) ...[
+              ref
+                  .read(parentUpcomingSessionsProvider(child.id).future)
+                  .then<void>((_) {}),
+              ref
+                  .read(parentActivePlanProvider(child.id).future)
+                  .then<void>((_) {}),
+              ref
+                  .read(parentTaskLogsProvider(child.id).future)
+                  .then<void>((_) {}),
+              ref
+                  .read(parentAlertsProvider(child.id).future)
+                  .then<void>((_) {}),
+            ],
+          ].map((future) => future.catchError((Object _) {})),
+        );
+      } finally {
+        _refreshing = false;
+      }
+    }
 
-    // `Responsive.maxWidth` (900 on desktop) is meant for content centered
-    // on a bare background — the mobile/tablet case here. On desktop this
-    // content pane already sits next to the sidebar (already width-bounded
-    // by the Row/Expanded split), so capping it again at 900 left large
-    // empty margins inside that pane instead of using the space. No cap
-    // there — just the existing responsive horizontal padding — lets the
-    // header/stats/child-grid actually use the available desktop width.
     final contentMaxWidth = responsive.isDesktop
         ? double.infinity
         : responsive.maxWidth;
 
     final scrollBody = RefreshIndicator(
-      onRefresh: () async => doRefresh(),
+      onRefresh: doRefresh,
 
       child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
 
         slivers: [
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: SessionHubButton(),
-            ),
-          ),
           SliverSafeArea(
             bottom: false,
             // Sidebar (desktop only) already provides left-edge safe area
@@ -118,7 +157,8 @@ class ParentHomeScreen extends ConsumerWidget {
                     child: ParentHomeHeader(
                       parentName: user?.name.split(' ').first ?? 'Parent',
                       nextUp: nextUp,
-                      onAssistantTap: () => context.go('/parent/chatbot'),
+                      onRefresh: doRefresh,
+
                       onLogoutTap: () =>
                           ref.read(authProvider.notifier).logout(),
                     ),
@@ -139,15 +179,6 @@ class ParentHomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ParentStatsSection(
-                        tasksLeft: tasksLeft,
-                        activePlans: activePlans,
-                        openAlerts: openAlerts,
-                        childCount: childList.length,
-                      ),
-
-                      responsive.gapH(28),
-
                       Text(
                         "Your Children",
                         style: Theme.of(context).textTheme.headlineSmall
@@ -168,6 +199,7 @@ class ParentHomeScreen extends ConsumerWidget {
 
                         error: (e, _) => sw.ErrorWidget(
                           message: ErrorHandlerService.handle(e).message,
+                          onRetry: doRefresh,
                         ),
 
                         data: (list) {
@@ -178,40 +210,25 @@ class ParentHomeScreen extends ConsumerWidget {
                             );
                           }
 
-                          final crossAxisCount = responsive.isMobile
-                              ? 1
-                              : responsive.isTablet
-                              ? 2
-                              : 3;
-
-                          return GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-
-                            itemCount: list.length,
-
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: crossAxisCount,
-                                  crossAxisSpacing: responsive.w(16),
-                                  mainAxisSpacing: responsive.h(16),
-
-                                  childAspectRatio: responsive.isMobile
-                                      ? 0.95
-                                      : responsive.isTablet
-                                      ? 0.85
-                                      : 0.80,
-                                ),
-
-                            itemBuilder: (context, index) {
-                              final ChildModel child = list[index];
-                              return ParentChildCard(child: child);
-                            },
+                          return ChildDirectory(
+                            children: list,
+                            cardBuilder: (child) =>
+                                ParentChildCard(child: child),
                           );
                         },
                       ),
 
-                      responsive.gapH(32),
+                      responsive.gapH(20),
+                      ParentStatsSection(
+                        tasksLeft: plansReady && tasksReady ? tasksLeft : null,
+                        activePlans: plansReady ? activePlans : null,
+                        openAlerts: alertsReady ? openAlerts : null,
+                        childCount: children.hasValue && !children.hasError
+                            ? childList.length
+                            : null,
+                      ),
+
+                      responsive.gapH(24),
                     ],
                   ),
                 ),
@@ -224,137 +241,7 @@ class ParentHomeScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: responsive.isDesktop
-          ? Row(
-              children: [
-                _DesktopSidebar(
-                  onAssistantTap: () => context.go('/parent/chatbot'),
-                  onRefreshTap: doRefresh,
-                  onLogoutTap: () => ref.read(authProvider.notifier).logout(),
-                ),
-                Expanded(child: SafeArea(left: false, child: scrollBody)),
-              ],
-            )
-          : scrollBody,
-    );
-  }
-}
-
-/// Desktop-only persistent icon sidebar — establishes the same navigation
-/// concept the approved design reuses for Child Detail's desktop rail
-/// (`_DesktopChildRail` in `child_detail_screen.dart`). Scoped to what
-/// actually has a route today: this screen (home, already active), the
-/// assistant, and logout — the design's alerts/settings icons aren't added
-/// since there's no alerts-list or settings route to send them to.
-class _DesktopSidebar extends StatelessWidget {
-  final VoidCallback onAssistantTap;
-  final VoidCallback onRefreshTap;
-  final VoidCallback onLogoutTap;
-
-  const _DesktopSidebar({
-    required this.onAssistantTap,
-    required this.onRefreshTap,
-    required this.onLogoutTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 84,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(right: BorderSide(color: AppColors.divider)),
-      ),
-      child: SafeArea(
-        right: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Column(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  gradient: AppColors.parentGradient,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: const BrandLogo(size: 40),
-              ),
-
-              const SizedBox(height: 34),
-
-              _SidebarIcon(
-                icon: Icons.home_outlined,
-                tooltip: 'Home',
-                active: true,
-              ),
-              const SizedBox(height: 10),
-              _SidebarIcon(
-                icon: Icons.refresh,
-                tooltip: 'Refresh',
-                onTap: onRefreshTap,
-              ),
-              const SizedBox(height: 10),
-              _SidebarIcon(
-                icon: Icons.auto_awesome_outlined,
-                tooltip: 'AI Assistant',
-                onTap: onAssistantTap,
-              ),
-
-              const Spacer(),
-              const AccountMenu(),
-
-              _SidebarIcon(
-                icon: Icons.logout,
-                tooltip: 'Logout',
-                onTap: onLogoutTap,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SidebarIcon extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final bool active;
-
-  const _SidebarIcon({
-    required this.icon,
-    required this.tooltip,
-    this.onTap,
-    this.active = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: active
-                ? AppColors.mintGreen.withValues(alpha: .14)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(13),
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            icon,
-            size: 20,
-            color: active ? const Color(0xFF14664A) : AppColors.textSecondary,
-          ),
-        ),
-      ),
+      body: SafeArea(child: scrollBody),
     );
   }
 }

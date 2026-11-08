@@ -6,8 +6,6 @@ import 'package:naivisense/data/models/child.dart';
 import 'package:naivisense/data/models/session.dart';
 import 'package:naivisense/data/repositories/verification_repository.dart';
 import 'package:naivisense/features/parent/widget/parent_stat_card.dart';
-import 'package:naivisense/features/therapist/widgets/session_card.dart'
-    show isNotesOwed;
 
 /// Therapist Home stat row — matches `ParentStatsSection`'s exact shape
 /// (mobile 2×2, tablet/desktop a single row) and reuses `ParentStatCard`
@@ -26,6 +24,7 @@ import 'package:naivisense/features/therapist/widgets/session_card.dart'
 class TherapistStatsSection extends StatelessWidget {
   final AsyncValue<List<ChildModel>> children;
   final AsyncValue<List<SessionModel>> sessions;
+  final AsyncValue<int> notesOwed;
   final AsyncValue<List<VerificationItem>> pending;
   final DateTime? now;
 
@@ -33,6 +32,7 @@ class TherapistStatsSection extends StatelessWidget {
     super.key,
     required this.children,
     required this.sessions,
+    required this.notesOwed,
     required this.pending,
     this.now,
   });
@@ -50,32 +50,38 @@ class TherapistStatsSection extends StatelessWidget {
       final d = s.scheduledAt;
       return d.year == now.year && d.month == now.month && d.day == now.day;
     }).length;
-    final notesOwedCount = allSessions
-        .where((s) => isNotesOwed(s, now: now))
-        .length;
+    final notesOwedCount = notesOwed.valueOrNull;
 
     final cards = [
       ParentStatCard(
-        title: 'Sessions today',
-        value: todayCount.toString(),
+        title: 'Sessions remaining today',
+        value: sessions.hasValue && !sessions.hasError && !sessions.isLoading
+            ? todayCount.toString()
+            : '—',
         icon: Icons.event_note_outlined,
         color: AppColors.primaryBlue,
       ),
       ParentStatCard(
         title: 'Children assigned',
-        value: childCount.toString(),
+        value: children.hasValue && !children.hasError && !children.isLoading
+            ? childCount.toString()
+            : '—',
         icon: Icons.child_care_outlined,
         color: AppColors.mintGreen,
       ),
       ParentStatCard(
         title: 'Note${notesOwedCount == 1 ? '' : 's'} owed',
-        value: notesOwedCount.toString(),
+        value: notesOwed.hasValue && !notesOwed.hasError && !notesOwed.isLoading
+            ? notesOwedCount.toString()
+            : '—',
         icon: Icons.edit_note_outlined,
         color: AppColors.warning,
       ),
       ParentStatCard(
         title: 'Log${pendingCount == 1 ? '' : 's'} to verify',
-        value: pendingCount.toString(),
+        value: pending.hasValue && !pending.hasError && !pending.isLoading
+            ? pendingCount.toString()
+            : '—',
         icon: Icons.fact_check_outlined,
         color: AppColors.softCoral,
       ),

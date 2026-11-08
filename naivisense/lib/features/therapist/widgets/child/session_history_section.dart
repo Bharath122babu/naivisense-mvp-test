@@ -170,7 +170,7 @@ class _SessionHistorySectionState extends ConsumerState<SessionHistorySection> {
                 ),
               ),
               ?showMoreButton,
-                SessionHistoryButton(childId: widget.child.id),
+              SessionHistoryButton(childId: widget.child.id),
             ],
           );
         },
@@ -322,26 +322,31 @@ class _HistoryDetailPane extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             header(),
-            TextButton.icon(
-              onPressed: () async {
-                final updated = await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SessionNotesScreen(
-                      session: session,
-                      childName: child.name,
+            if (session.scheduledAt.isAfter(DateTime.now()))
+              const Text(
+                'Session notes become available when the session starts.',
+              )
+            else
+              TextButton.icon(
+                onPressed: () async {
+                  final updated = await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SessionNotesScreen(
+                        session: session,
+                        childName: child.name,
+                      ),
                     ),
-                  ),
-                );
+                  );
 
-                if (updated == true) {
-                  ref.invalidate(therapistSessionNotesProvider(session.id));
-                  ref.invalidate(therapistChildSessionsProvider(child.id));
-                }
-              },
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Add Notes'),
-            ),
+                  if (updated == true) {
+                    ref.invalidate(therapistSessionNotesProvider(session.id));
+                    ref.invalidate(therapistChildSessionsProvider(child.id));
+                  }
+                },
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Add Notes'),
+              ),
           ],
         ),
       );

@@ -1,3 +1,5 @@
+import 'package:naivisense/shared/widgets/form_draft_guard.dart';
+import 'package:naivisense/data/services/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
@@ -33,6 +35,29 @@ class AssessmentWizardScreen extends ConsumerStatefulWidget {
 class _AssessmentWizardScreenState
     extends ConsumerState<AssessmentWizardScreen> {
   final PageController _pageController = PageController();
+
+  final _draft = FormDraftController();
+  String get _draftKey =>
+      'assessment:${widget.child.id}:${widget.assessmentType}';
+  Map<String, dynamic> _captureDraft() => {
+    'domains': _domainData,
+    'page': _currentPage,
+  };
+  void _restoreDraft(Map<String, dynamic> data) {
+    setState(() {
+      final domains = data['domains'] as Map? ?? {};
+      for (final key in _domainData.keys) {
+        _domainData[key]!
+          ..clear()
+          ..addAll(Map<String, dynamic>.from(domains[key] as Map? ?? {}));
+      }
+      _currentPage = (data['page'] as num? ?? 0).toInt().clamp(
+        0,
+        kAssessmentDomains.length,
+      );
+    });
+    _pageController.jumpToPage(_currentPage);
+  }
 
   int _currentPage = 0;
 
@@ -106,18 +131,24 @@ class _AssessmentWizardScreenState
   }
 
   void _goNext() {
+    FocusScope.of(context).unfocus();
     if (_currentPage < kAssessmentDomains.length) {
       _pageController.nextPage(
-        duration: const Duration(milliseconds: 300),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
     }
   }
 
   void _goPrev() {
+    FocusScope.of(context).unfocus();
     if (_currentPage > 0) {
       _pageController.previousPage(
-        duration: const Duration(milliseconds: 300),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
     }
@@ -140,6 +171,11 @@ class _AssessmentWizardScreenState
 
     if (!mounted || result == null) return;
 
+    _draft.completed = true;
+    try {
+      await ref.read(apiServiceProvider).delete('/form-drafts/$_draftKey');
+    } catch (_) {}
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -154,66 +190,72 @@ class _AssessmentWizardScreenState
     final r = Responsive(context);
     final state = ref.watch(assessmentSubmitProvider);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      resizeToAvoidBottomInset: true,
+    return FormDraftGuard(
+      draftKey: _draftKey,
+      controller: _draft,
+      capture: _captureDraft,
+      restore: _restoreDraft,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        resizeToAvoidBottomInset: true,
 
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textPrimary,
-        elevation: 0,
-        title: Text(
-          widget.child.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontSize: r.sp(16, tablet: 18, desktop: 20),
-            fontWeight: FontWeight.w600,
+        appBar: AppBar(
+          backgroundColor: AppColors.surface,
+          foregroundColor: AppColors.textPrimary,
+          elevation: 0,
+          title: Text(
+            widget.child.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontSize: r.sp(16, tablet: 18, desktop: 20),
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
-      ),
 
-      body: Column(
-        children: [
-          AssessmentStepHeader(
-            domain: _currentPage < kAssessmentDomains.length
-                ? kAssessmentDomains[_currentPage]
-                : null,
-            currentPage: _currentPage,
-            totalDomainPages: kAssessmentDomains.length,
-          ),
-
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              physics: const NeverScrollableScrollPhysics(),
-              onPageChanged: (index) {
-                setState(() => _currentPage = index);
-              },
-              children: [
-                ..._domainPages,
-                ReviewPage(
-                  domainData: _domainData,
-                  loading: state.loading,
-                  error: state.error,
-                  onSubmit: _submit,
-                ),
-              ],
-            ),
-          ),
-
-          SafeArea(
-            top: false,
-            child: AssessmentNavigation(
-              loading: state.loading,
+        body: Column(
+          children: [
+            AssessmentStepHeader(
+              domain: _currentPage < kAssessmentDomains.length
+                  ? kAssessmentDomains[_currentPage]
+                  : null,
               currentPage: _currentPage,
-              totalPages: kAssessmentDomains.length + 1,
-              onPrevious: _goPrev,
-              onNext: _goNext,
-              onSubmit: _submit,
+              totalDomainPages: kAssessmentDomains.length,
             ),
-          ),
-        ],
+
+            Expanded(
+              child: PageView(
+                controller: _pageController,
+                physics: const NeverScrollableScrollPhysics(),
+                onPageChanged: (index) {
+                  setState(() => _currentPage = index);
+                },
+                children: [
+                  ..._domainPages,
+                  ReviewPage(
+                    domainData: _domainData,
+                    loading: state.loading,
+                    error: state.error,
+                    onSubmit: _submit,
+                  ),
+                ],
+              ),
+            ),
+
+            SafeArea(
+              top: false,
+              child: AssessmentNavigation(
+                loading: state.loading,
+                currentPage: _currentPage,
+                totalPages: kAssessmentDomains.length + 1,
+                onPrevious: _goPrev,
+                onNext: _goNext,
+                onSubmit: _submit,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -45,7 +45,7 @@ class _SessionCardState extends ConsumerState<SessionCard> {
 
     // Refresh every 30 seconds so attendance button
     // automatically becomes enabled after session ends.
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) {
         setState(() {});
       }

@@ -50,7 +50,7 @@ class SessionNotesHeader extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            '${session.typeLabel} · ${AppDateUtils.formatTime(session.scheduledAt)} · ${session.durationMin} min',
+            '${session.typeLabel} · ${AppDateUtils.formatDate(session.scheduledAt)} · ${AppDateUtils.formatTime(session.scheduledAt)} · ${session.durationMin} min',
             style: const TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 8),

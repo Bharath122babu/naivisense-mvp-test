@@ -40,7 +40,7 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
   bool _editing = false;
 
   Future<void> _approve(String draftId, {DietPlanModel? seedPlan}) async {
-    final notifier = ref.read(dietPlanProvider.notifier);
+    final notifier = ref.read(dietPlanProvider(widget.child.id).notifier);
 
     if (seedPlan != null) {
       notifier.seedForEditing(seedPlan, draftId);
@@ -52,23 +52,30 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
 
     if (ok) {
       ref.invalidate(therapistChildDietPlanProvider(widget.child.id));
-      ref.invalidate(therapistChildPendingDietPlanDraftProvider(widget.child.id));
+      ref.invalidate(
+        therapistChildPendingDietPlanDraftProvider(widget.child.id),
+      );
       return;
     }
 
-    final error = ref.read(dietPlanProvider).error;
+    final error = ref.read(dietPlanProvider(widget.child.id)).error;
 
     // Same reconciliation as Home Plan's identical fix: a retry after a
     // lost-response success means the plan WAS already approved — clear
     // the stale in-memory pending state and re-fetch the real backend
     // state instead of leaving the UI stuck showing Pending forever.
-    if (error != null && error.toLowerCase().contains('already been approved')) {
+    if (error != null &&
+        error.toLowerCase().contains('already been approved')) {
       notifier.clear();
       ref.invalidate(therapistChildDietPlanProvider(widget.child.id));
-      ref.invalidate(therapistChildPendingDietPlanDraftProvider(widget.child.id));
+      ref.invalidate(
+        therapistChildPendingDietPlanDraftProvider(widget.child.id),
+      );
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This plan was already approved. Refreshing…')),
+        const SnackBar(
+          content: Text('This plan was already approved. Refreshing…'),
+        ),
       );
       return;
     }
@@ -77,7 +84,9 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
   }
 
   Future<void> _regenerate() async {
-    await ref.read(dietPlanProvider.notifier).generate(widget.child.id);
+    await ref
+        .read(dietPlanProvider(widget.child.id).notifier)
+        .generate(widget.child.id);
     if (!mounted) return;
     ref.invalidate(therapistChildPendingDietPlanDraftProvider(widget.child.id));
   }
@@ -129,12 +138,14 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
     return widget.approvedPlan.when(
       loading: () => _loadingCard(r),
       error: (e, st) {
-
         return ProfileCard(
           title: 'Diet Chart',
           icon: Icons.restaurant_outlined,
-          child: sw.ErrorWidget(message: ErrorHandlerService.handle(e).message,
-            onRetry: () => ref.invalidate(therapistChildDietPlanProvider(widget.child.id))),
+          child: sw.ErrorWidget(
+            message: ErrorHandlerService.handle(e).message,
+            onRetry: () =>
+                ref.invalidate(therapistChildDietPlanProvider(widget.child.id)),
+          ),
         );
       },
       data: (plan) {
@@ -154,7 +165,7 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
                       ? null
                       : () async {
                           await ref
-                              .read(dietPlanProvider.notifier)
+                              .read(dietPlanProvider(widget.child.id).notifier)
                               .generate(widget.child.id);
                         },
                 ),
@@ -177,7 +188,7 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
           );
         }
 
-        final canEdit = plan.draftId.isNotEmpty;
+        final canEdit = plan.id.isNotEmpty;
 
         return ApprovedDietPlan(
           child: widget.child,
@@ -188,7 +199,7 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
           onEdit: canEdit
               ? () {
                   ref
-                      .read(dietPlanProvider.notifier)
+                      .read(dietPlanProvider(widget.child.id).notifier)
                       .seedForEditing(plan, plan.draftId);
                   setState(() => _editing = true);
                 }
@@ -199,6 +210,9 @@ class _DietPlanSectionState extends ConsumerState<DietPlanSection> {
   }
 
   Widget _loadingCard(Responsive r) {
-    return const PlanLoadingSkeleton(title: 'Diet Chart', icon: Icons.restaurant_outlined);
+    return const PlanLoadingSkeleton(
+      title: 'Diet Chart',
+      icon: Icons.restaurant_outlined,
+    );
   }
 }

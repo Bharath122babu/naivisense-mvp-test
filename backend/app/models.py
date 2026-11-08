@@ -487,11 +487,21 @@ class SystemSetting(Base, IdTsMixin):
     __tablename__="system_settings"
     center_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="CASCADE"), index=True); key: Mapped[str]=mapped_column(String(120)); value: Mapped[dict]=mapped_column(JSONType); updated_by: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="RESTRICT")); __table_args__=(UniqueConstraint("center_id","key",name="uq_setting_center_key"),)
 
+class FormDraft(Base, IdTsMixin):
+    __tablename__='form_drafts'
+    __table_args__=(UniqueConstraint('actor_id','draft_key',name='uq_form_draft_actor_key'),)
+    actor_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='CASCADE'),index=True)
+    center_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='CASCADE'),index=True)
+    actor_role: Mapped[str]=mapped_column(String(40))
+    draft_key: Mapped[str]=mapped_column(String(120))
+    content_encrypted: Mapped[str]=mapped_column(Text)
+
 class ChatThread(Base, IdTsMixin):
     __tablename__="chat_threads"
     center_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="CASCADE"), index=True); parent_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="CASCADE"), index=True); child_id: Mapped[str|None]=mapped_column(String(24), ForeignKey("children.id", ondelete="SET NULL"), nullable=True); title: Mapped[str|None]=mapped_column(String(200), nullable=True); is_active: Mapped[bool]=mapped_column(Boolean, default=True)
 
 class ChatMessage(Base, IdTsMixin):
+    metadata_encrypted: Mapped[str|None]=mapped_column(Text, nullable=True)
     __tablename__="chat_messages"
     thread_id: Mapped[str]=mapped_column(String(24), ForeignKey("chat_threads.id", ondelete="CASCADE"), index=True); role: Mapped[str]=mapped_column(String(16)); content: Mapped[str]=mapped_column(Text); input_tokens: Mapped[int]=mapped_column(Integer, default=0); output_tokens: Mapped[int]=mapped_column(Integer, default=0)
 

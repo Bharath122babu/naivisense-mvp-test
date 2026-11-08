@@ -112,6 +112,7 @@ class TrendChart extends StatelessWidget {
         Material(
           type: MaterialType.transparency,
           child: ExpansionTile(
+            key: PageStorageKey('trend-measurements/$title'),
             tilePadding: EdgeInsets.zero,
             title: Text('View $title data'),
             children: [

@@ -1,6 +1,6 @@
+import 'package:naivisense/shared/widgets/plan_sections.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/diet_plan.dart';
 import 'package:naivisense/data/models/goal.dart';
 import 'package:naivisense/data/models/home_plan.dart';
@@ -34,40 +34,13 @@ class ChildDetailPlanTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = Responsive(context);
-
-    if (r.isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          HomePlanSection(plan: plan),
-          r.gapH(20),
-          DietPlanSection(dietPlan: dietPlan),
-          r.gapH(20),
-          AcceptedGoalsSection(goals: goals),
-          r.gapH(20),
-          ScheduledSessions(scheduledSession: scheduledSession),
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              HomePlanSection(plan: plan),
-              r.gapH(20),
-              ScheduledSessions(scheduledSession: scheduledSession),
-              r.gapH(20),
-              AcceptedGoalsSection(goals: goals),
-            ],
-          ),
-        ),
-        r.gapW(24, tablet: 28, desktop: 32),
-        Expanded(child: DietPlanSection(dietPlan: dietPlan)),
+    return PlanSections(
+      labels: const ['Home plan', 'Diet plan', 'Goals', 'Schedule'],
+      sections: [
+        HomePlanSection(plan: plan),
+        DietPlanSection(dietPlan: dietPlan),
+        AcceptedGoalsSection(goals: goals),
+        ScheduledSessions(scheduledSession: scheduledSession),
       ],
     );
   }

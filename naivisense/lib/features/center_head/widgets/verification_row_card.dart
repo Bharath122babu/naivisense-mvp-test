@@ -1,386 +1,169 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:naivisense/core/utils/date_utils.dart';
-import 'package:naivisense/data/repositories/verification_repository.dart';
-
-import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/responsive.dart';
+import '../../../data/repositories/verification_repository.dart';
+import '../../../data/services/media_service.dart';
+import '../../../data/services/error_handler_service.dart';
 import '../providers/verification_provider.dart';
 
-/// One submission row for the Grouped Review Board (Direction A, picked
-/// by the user from 2 mockup directions). Replaces the old always-open
-/// `VerificationQueueCard` — collapsed by default (avatar, child name,
-/// submitted date, two small icon buttons that resolve immediately with
-/// no remarks) so many rows fit in a column for fast batch review; a
-/// pencil icon expands the row in place to add a remark before
-/// approving/rejecting, for the times that's actually wanted. Only real
-/// fields (`VerificationItem`'s 6) are shown — no photo, task/meal name,
-/// or parent name exists anywhere reachable from this data.
-///
-/// Manages its own local resolving/error state rather than watching
-/// `verificationResolveProvider` reactively — same reasoning
-/// `VerificationQueueCard` documented: a shared notifier would make
-/// every row show the same spinner the instant any one of them
-/// resolved. The notifier still owns the API call and the
-/// `verificationListProvider` invalidation.
 class VerificationRowCard extends ConsumerStatefulWidget {
   final VerificationItem item;
   final String childName;
-
   const VerificationRowCard({
     super.key,
     required this.item,
     required this.childName,
   });
-
   @override
-  ConsumerState<VerificationRowCard> createState() =>
-      _VerificationRowCardState();
+  ConsumerState<VerificationRowCard> createState() => _VerificationRowState();
 }
 
-class _VerificationRowCardState extends ConsumerState<VerificationRowCard> {
-  final _remarksCtrl = TextEditingController();
-  bool _expanded = false;
-  bool _resolving = false;
+class _VerificationRowState extends ConsumerState<VerificationRowCard> {
+  final _remarks = TextEditingController();
+  bool _saving = false;
+  bool _showEvidence = false;
   String? _error;
-
   @override
   void dispose() {
-    _remarksCtrl.dispose();
+    _remarks.dispose();
     super.dispose();
   }
 
-  Future<void> _resolve(String status, {String? remarks}) async {
+  Future<void> _resolve(String status) async {
+    if (_saving) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          status == 'approved'
+              ? 'Approve this submission?'
+              : 'Reject this submission?',
+        ),
+        content: Text(
+          '${widget.childName}\n${widget.item.submission['title'] ?? widget.item.typeLabel}\n${widget.item.submission['occurrence_date'] ?? ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirm decision'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() {
-      _resolving = true;
+      _saving = true;
       _error = null;
     });
-
-    final ok = await ref
-        .read(verificationResolveProvider.notifier)
-        .resolve(logId: widget.item.logId, status: status, remarks: remarks);
-
-    if (!mounted) return;
-    setState(() {
-      _resolving = false;
-      if (!ok) _error = 'Could not update this submission. Try again.';
-    });
+    try {
+      await ref
+          .read(verificationRepositoryProvider)
+          .verify(
+            logId: widget.item.logId,
+            status: status,
+            remarks: _remarks.text,
+          );
+      ref.invalidate(verificationListProvider);
+    } catch (error) {
+      if (mounted)
+        setState(() => _error = ErrorHandlerService.handle(error).message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final r = Responsive(context);
     final item = widget.item;
-
-    final (statusBg, statusFg, statusLabel) = switch (item.status) {
-      'approved' => (
-        AppColors.mintGreen.withValues(alpha: .14),
-        AppColors.mintGreen,
-        'Approved',
-      ),
-      'rejected' => (
-        AppColors.softCoral.withValues(alpha: .14),
-        AppColors.softCoral,
-        'Rejected',
-      ),
-      _ => (
-        AppColors.warmYellow.withValues(alpha: .14),
-        AppColors.warmYellow,
-        'Pending',
-      ),
-    };
-
-    final avatar = CircleAvatar(
-      radius: r.avatar(14, tablet: 15, desktop: 15),
-      backgroundColor: AppColors.primaryBlue.withValues(alpha: .15),
-      child: Text(
-        widget.childName.isNotEmpty ? widget.childName[0].toUpperCase() : '?',
-        style: TextStyle(
-          color: AppColors.primaryBlue,
-          fontWeight: FontWeight.bold,
-          fontSize: r.sp(11.5),
+    final detail = item.submission;
+    final instructions = detail['instructions'];
+    final evidence = detail['evidence_url'] as String?;
+    return Card(
+      child: ExpansionTile(
+        key: PageStorageKey(item.id),
+        title: Text(widget.childName),
+        subtitle: Text(
+          '${item.typeLabel} · ${detail['title'] ?? 'Submission details unavailable'}\n${detail['occurrence_date'] ?? item.createdAt.toIso8601String().split('T').first}',
         ),
-      ),
-    );
-
-    final nameAndDate = Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        childrenPadding: const EdgeInsets.all(16),
         children: [
-          Text(
-            widget.childName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: r.sp(12.5, tablet: 13, desktop: 13),
+          if (detail.isEmpty)
+            const Text(
+              'Refresh this queue to load the record before reviewing it.',
             ),
-          ),
-          Text(
-            AppDateUtils.formatDate(item.createdAt),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: r.sp(10.5, tablet: 11, desktop: 11),
-              color: AppColors.textSecondary,
+          if (detail['status'] != null)
+            Text('Reported status: ${detail['status']}'),
+          if (detail['session_at'] != null)
+            Text('Session: ${detail['session_at']}'),
+          if (detail['notes'] != null &&
+              detail['notes'].toString().trim().isNotEmpty)
+            Text('Caregiver note: ${detail['notes']}'),
+          if (instructions is List)
+            ...instructions.map((text) => Text('• $text'))
+          else if (instructions is String && instructions.isNotEmpty)
+            Text(instructions),
+          if (evidence != null) ...[
+            TextButton.icon(
+              onPressed: () => setState(() => _showEvidence = !_showEvidence),
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('View submitted evidence'),
             ),
-          ),
-        ],
-      ),
-    );
-
-    Widget content;
-
-    if (!item.isPending) {
-      // Resolved: status + remarks, no actions — same as before.
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              avatar,
-              r.gapW(8),
-              nameAndDate,
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: r.w(8, tablet: 9, desktop: 9),
-                  vertical: r.h(3, tablet: 4, desktop: 4),
-                ),
-                decoration: BoxDecoration(
-                  color: statusBg,
-                  borderRadius: r.borderRadius(7),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    color: statusFg,
-                    fontWeight: FontWeight.w600,
-                    fontSize: r.sp(10.5),
-                  ),
+            if (_showEvidence)
+              Image.network(
+                absoluteMediaUrl(evidence),
+                height: 240,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Text(
+                  'Evidence could not load. Refresh the queue to renew its access link.',
                 ),
               ),
-            ],
-          ),
-          if (item.remarks != null && item.remarks!.isNotEmpty) ...[
-            r.gapH(8),
-            Text(
-              item.remarks!,
-              style: TextStyle(
-                fontSize: r.sp(11.5, tablet: 12, desktop: 12),
-                color: AppColors.textSecondary,
-                height: 1.4,
-              ),
-            ),
           ],
-        ],
-      );
-    } else if (!_expanded) {
-      // Collapsed pending row: quick icon-only approve/reject, no remarks.
-      content = Row(
-        children: [
-          avatar,
-          r.gapW(8),
-          nameAndDate,
-          Tooltip(
-            message: 'Add a remark',
-            child: InkWell(
-              onTap: _resolving ? null : () => setState(() => _expanded = true),
-              borderRadius: r.borderRadius(7),
-              child: Padding(
-                padding: EdgeInsets.all(r.w(4)),
-                child: Icon(
-                  Icons.edit_note,
-                  size: r.icon(17),
-                  color: AppColors.textSecondary,
-                ),
-              ),
+          if (item.isPending) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _remarks,
+              enabled: !_saving,
+              maxLength: 5000,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Review remarks'),
             ),
-          ),
-          r.gapW(4),
-          Tooltip(
-            message: 'Approve',
-            child: InkWell(
-              onTap: _resolving ? null : () => _resolve('approved'),
-              borderRadius: r.borderRadius(7),
-              child: Container(
-                width: r.w(26, tablet: 27, desktop: 27),
-                height: r.w(26, tablet: 27, desktop: 27),
-                decoration: BoxDecoration(
-                  color: AppColors.mintGreen,
-                  borderRadius: r.borderRadius(7),
-                ),
-                child: _resolving
-                    ? Padding(
-                        padding: const EdgeInsets.all(5),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Icon(Icons.check, size: r.icon(14), color: Colors.white),
-              ),
-            ),
-          ),
-          r.gapW(6),
-          Tooltip(
-            message: 'Reject',
-            child: InkWell(
-              onTap: _resolving ? null : () => _resolve('rejected'),
-              borderRadius: r.borderRadius(7),
-              child: Container(
-                width: r.w(26, tablet: 27, desktop: 27),
-                height: r.w(26, tablet: 27, desktop: 27),
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.softCoral),
-                  borderRadius: r.borderRadius(7),
-                ),
-                child: Icon(
-                  Icons.close,
-                  size: r.icon(14),
-                  color: AppColors.softCoral,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    } else {
-      // Expanded: remarks entry + full labeled Approve/Reject.
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              avatar,
-              r.gapW(8),
-              nameAndDate,
-              IconButton(
-                onPressed: _resolving
-                    ? null
-                    : () => setState(() => _expanded = false),
-                icon: Icon(
-                  Icons.close,
-                  size: r.icon(16),
-                  color: AppColors.textSecondary,
-                ),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                tooltip: 'Collapse',
-              ),
-            ],
-          ),
-          r.gapH(9),
-          TextField(
-            controller: _remarksCtrl,
-            maxLines: 2,
-            enabled: !_resolving,
-            style: TextStyle(fontSize: r.sp(12, tablet: 12.5, desktop: 12.5)),
-            decoration: InputDecoration(
-              hintText: 'Add a remark (optional)',
-              isDense: true,
-              contentPadding: r.symmetricPadding(horizontal: 10, vertical: 9),
-              filled: true,
-              fillColor: AppColors.card,
-              border: OutlineInputBorder(
-                borderRadius: r.borderRadius(9),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          if (_error != null) ...[
-            r.gapH(6),
-            Text(
-              _error!,
-              style: TextStyle(color: AppColors.softCoral, fontSize: r.sp(11)),
-            ),
-          ],
-          r.gapH(9),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _resolving
+            if (_error != null)
+              Semantics(liveRegion: true, child: Text(_error!)),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: _saving || detail.isEmpty
                       ? null
-                      : () => _resolve('rejected', remarks: _remarksCtrl.text),
+                      : () => _resolve('rejected'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.softCoral,
-                    side: BorderSide(
-                      color: AppColors.softCoral.withValues(alpha: .4),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: r.borderRadius(9),
-                    ),
-                    minimumSize: Size(
-                      double.infinity,
-                      r.h(34, tablet: 36, desktop: 36),
-                    ),
+                    minimumSize: const Size(120, 48),
                   ),
-                  child: Text(
-                    'Reject',
-                    style: TextStyle(
-                      fontSize: r.sp(12, tablet: 12.5, desktop: 12.5),
-                    ),
-                  ),
+                  child: const Text('Reject'),
                 ),
-              ),
-              r.gapW(8),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _resolving
+                FilledButton(
+                  onPressed: _saving || detail.isEmpty
                       ? null
-                      : () => _resolve('approved', remarks: _remarksCtrl.text),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.mintGreen,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: r.borderRadius(9),
-                    ),
-                    minimumSize: Size(
-                      double.infinity,
-                      r.h(34, tablet: 36, desktop: 36),
-                    ),
+                      : () => _resolve('approved'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(120, 48),
                   ),
-                  child: _resolving
-                      ? SizedBox(
-                          width: r.icon(15),
-                          height: r.icon(15),
-                          child: const CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(
-                          'Approve',
-                          style: TextStyle(
-                            fontSize: r.sp(12, tablet: 12.5, desktop: 12.5),
-                          ),
-                        ),
+                  child: Text(_saving ? 'Saving…' : 'Approve'),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ] else ...[
+            Text('Decision: ${item.status}'),
+            if (item.remarks != null) Text(item.remarks!),
+          ],
         ],
-      );
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: r.allPadding(11, tablet: 12, desktop: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: r.borderRadius(12, tablet: 12, desktop: 12),
-        border: Border.all(
-          color: item.isPending && _expanded
-              ? AppColors.primaryBlue
-              : AppColors.divider,
-          width: item.isPending && _expanded ? 1.5 : 1,
-        ),
       ),
-      child: content,
     );
   }
 }

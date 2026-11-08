@@ -1,3 +1,5 @@
+import 'package:naivisense/features/therapist/widgets/session_card.dart'
+    show isNotesOwed;
 // Coverage for the Therapist Home stats section — matches
 // ParentStatsSection's shape (mobile 2x2 grid, tablet/desktop a single
 // row) and reuses ParentStatCard directly. All 4 values are derived from
@@ -71,6 +73,9 @@ Future<void> _pumpAt(
             child: TherapistStatsSection(
               children: children,
               sessions: sessions,
+              notesOwed: sessions.whenData(
+                (rows) => rows.where((s) => isNotesOwed(s, now: _now)).length,
+              ),
               pending: pending,
               now: _now,
             ),
@@ -129,7 +134,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    expect(find.text('Sessions today'), findsOneWidget);
+    expect(find.text('Sessions remaining today'), findsOneWidget);
     expect(find.text('Children assigned'), findsOneWidget);
     // Singular: exactly 1 notes-owed session in this fixture.
     expect(find.text('Note owed'), findsOneWidget);
@@ -192,7 +197,7 @@ void main() {
     }
   });
 
-  testWidgets('Loading/error states fall back to 0 rather than crashing', (
+  testWidgets('Loading/error totals stay unknown rather than claiming zero', (
     tester,
   ) async {
     await _pumpAt(
@@ -203,6 +208,7 @@ void main() {
       pending: const AsyncValue.loading(),
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('0'), findsNWidgets(4));
+    expect(find.text('—'), findsNWidgets(4));
+    expect(find.text('0'), findsNothing);
   });
 }

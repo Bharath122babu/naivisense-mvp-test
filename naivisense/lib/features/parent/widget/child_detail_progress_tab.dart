@@ -83,6 +83,14 @@ class ChildDetailProgressTab extends StatelessWidget {
     }
 
     final stillLoading = sessions.isLoading || assessment.isLoading;
+    if ((sessions.hasError || assessment.hasError) &&
+        latest == null &&
+        snapshot == null) {
+      return const EmptyHint(
+        message: 'Unable to load progress. Use Refresh child records to retry.',
+        icon: Icons.error_outline,
+      );
+    }
     if (!stillLoading && latest == null && snapshot == null) {
       return const EmptyHint(message: 'No progress data yet');
     }
@@ -106,6 +114,13 @@ class ChildDetailProgressTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (sessions.hasError || assessment.hasError) ...[
+          Text(
+            '${sessions.hasError ? 'Session progress' : 'Assessment data'} could not load. Showing available records; use Refresh child records to retry.',
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+          r.gapH(16),
+        ],
         if (r.isMobile) ...[
           trendSection,
           if (assessmentSection != null) ...[r.gapH(24), assessmentSection],
@@ -231,6 +246,23 @@ class _TrendAndScores extends StatelessWidget {
             const EmptyHint(message: 'Not enough sessions yet to chart a trend')
           else
             _TrendChart(trend: trend, r: r),
+          Material(
+            color: Colors.transparent,
+            child: ExpansionTile(
+              key: const PageStorageKey('parent-session-measurements'),
+              title: const Text('Session measurements (0–10)'),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final session in trend)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      '${AppDateUtils.formatDate(session.scheduledAt)}: ${session.notes!.averageScore!.toStringAsFixed(1)} / 10 · average of assessed domains',
+                    ),
+                  ),
+              ],
+            ),
+          ),
 
           r.gapH(24),
 
@@ -613,7 +645,7 @@ class _AssessmentOverviewCard extends StatelessWidget {
               ),
               Expanded(
                 child: _StatBlock(
-                  label: 'Overall score',
+                  label: 'Developmental quotient',
                   value: snapshot.developmentalQuotient.round().toString(),
                   r: r,
                 ),

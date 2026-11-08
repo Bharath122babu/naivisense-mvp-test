@@ -8,7 +8,7 @@ from ..db import get_db
 from ..write_contracts import TimingWrite
 from .. import models
 from ..security import get_current_user, require_roles
-from ..tenancy import get_child, center_id_for, ensure_same_center_user
+from ..tenancy import get_child, center_id_for, ensure_same_center_user, child_scope
 from ..serializers import iso, session_dict, session_notes, sessions_dict
 from ..validation import parse_dt, bounded_num, ensure_time, THERAPY_TYPES
 from ..errors import AppError
@@ -182,6 +182,18 @@ def upcoming(user=Depends(get_current_user),db:Session=Depends(get_db,scope="fun
     for s,d in zip(rows,sessions_dict(db,rows,user)):
         d["hasPendingAttendance"]=s.id not in attended; out.append(d)
     return out
+
+@router.get('/notes-owed-count')
+def notes_owed_count(user=Depends(require_roles('therapist', 'lead_therapist')),
+                     db: Session = Depends(get_db, scope="function")):
+    count = _visible_query(db, user).filter(
+        models.Session.therapist_id == user.id,
+        models.Session.status == 'scheduled',
+        models.Session.end_at < datetime.now(timezone.utc),
+        child_scope(db, user, models.Session.child_id),
+    ).count()
+    return {'count': count}
+
 
 @router.get("/today")
 def today(user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):

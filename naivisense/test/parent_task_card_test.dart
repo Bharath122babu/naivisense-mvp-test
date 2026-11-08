@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:naivisense/data/models/home_plan.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
+import 'package:naivisense/features/parent/providers/parent_provider.dart';
 
 final _task = HomePlanTask(
   taskId: 't1',
@@ -35,7 +36,27 @@ final _task = HomePlanTask(
   notes: '',
 );
 
-Future<void> _pumpAt(WidgetTester tester, double width, {required bool logged}) async {
+class FailedTaskLog extends TaskLogNotifier {
+  @override
+  Future<bool> logTask({
+    required String planId,
+    required String taskId,
+    String note = 'Completed',
+  }) async {
+    state = const TaskLogState(
+      error: 'Connection lost. Completion was not saved.',
+    );
+    return false;
+  }
+}
+
+Future<void> _pumpAt(
+  WidgetTester tester,
+  double width, {
+  required bool logged,
+  bool fail = false,
+  double scale = 1,
+}) async {
   tester.view.physicalSize = Size(width, 400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -43,14 +64,23 @@ Future<void> _pumpAt(WidgetTester tester, double width, {required bool logged}) 
 
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [if (fail) taskLogProvider.overrideWith(FailedTaskLog.new)],
       child: MaterialApp(
+        builder: (context, body) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: body!,
+        ),
         home: Scaffold(
-          body: TaskCard(
-            task: _task,
-            planId: 'p1',
-            logged: logged,
-            onLogged: () {},
-            onUnlogged: () {},
+          body: SingleChildScrollView(
+            child: TaskCard(
+              task: _task,
+              planId: 'p1',
+              logged: logged,
+              onLogged: () {},
+              onUnlogged: () {},
+            ),
           ),
         ),
       ),
@@ -61,24 +91,59 @@ Future<void> _pumpAt(WidgetTester tester, double width, {required bool logged}) 
 
 void main() {
   for (final width in [390.0, 768.0, 1280.0]) {
-    testWidgets('TaskCard (incomplete) renders without error at ${width.toInt()}px', (tester) async {
-      await _pumpAt(tester, width, logged: false);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'TaskCard (incomplete) renders without error at ${width.toInt()}px',
+      (tester) async {
+        await _pumpAt(tester, width, logged: false);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('TaskCard (completed) renders without error at ${width.toInt()}px', (tester) async {
-      await _pumpAt(tester, width, logged: true);
-      expect(tester.takeException(), isNull);
+    testWidgets(
+      'TaskCard (completed) renders without error at ${width.toInt()}px',
+      (tester) async {
+        await _pumpAt(tester, width, logged: true);
+        expect(tester.takeException(), isNull);
 
-      // Completed task shows the Undo affordance, not just a static check.
-      expect(find.text('Undo'), findsOneWidget);
-      expect(find.text('Done'), findsNothing);
-    });
+        // Completed task shows the Undo affordance, not just a static check.
+        expect(find.text('Undo'), findsOneWidget);
+        expect(find.text('Mark done'), findsNothing);
+      },
+    );
   }
 
-  testWidgets('TaskCard (incomplete) shows Done, not Undo', (tester) async {
+  testWidgets('TaskCard (incomplete) shows Mark done, not Undo', (
+    tester,
+  ) async {
     await _pumpAt(tester, 390, logged: false);
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Mark done'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
   });
+  for (final logged in [false, true]) {
+    testWidgets(
+      'Task actions stay usable at 320px and 2x text, completed=$logged',
+      (tester) async {
+        await _pumpAt(tester, 320, logged: logged, scale: 2);
+        expect(tester.takeException(), isNull);
+        expect(find.text(logged ? 'Undo' : 'Mark done'), findsOneWidget);
+      },
+    );
+  }
+  testWidgets(
+    'A failed completion shows the server error and remains incomplete',
+    (tester) async {
+      await _pumpAt(tester, 390, logged: false, fail: true);
+      await tester.tap(find.text('Mark done'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        find.text('Connection lost. Completion was not saved.'),
+        findsOneWidget,
+      );
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Mark done'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+    },
+  );
 }

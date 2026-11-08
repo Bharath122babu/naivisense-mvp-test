@@ -6,6 +6,8 @@ import '../../../../core/utils/responsive.dart';
 import '../../../../data/models/session.dart';
 import 'stat_chip.dart';
 import 'stat_data.dart';
+import '../../../../data/services/error_handler_service.dart';
+import '../../../../shared/widgets/state_widgets.dart' as sw;
 
 class QuickStatsSection extends StatelessWidget {
   final AsyncValue<List<SessionModel>> sessions;
@@ -15,6 +17,16 @@ class QuickStatsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final responsive = Responsive(context);
+    if (sessions.isLoading) {
+      return const LinearProgressIndicator(
+        semanticsLabel: 'Loading session totals',
+      );
+    }
+    if (sessions.hasError) {
+      return sw.ErrorWidget(
+        message: ErrorHandlerService.handle(sessions.error!).message,
+      );
+    }
 
     final all = sessions.valueOrNull ?? [];
 
@@ -29,7 +41,7 @@ class QuickStatsSection extends StatelessWidget {
 
     final stats = [
       StatData(
-        label: 'Total Sessions',
+        label: 'Recent sessions',
         value: all.length.toString(),
         color: AppColors.primaryBlue,
         icon: Icons.event_note_outlined,

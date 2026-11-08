@@ -97,6 +97,27 @@ final therapistSessionsProvider =
       ),
     );
 
+/// Counts past sessions on the server, independently of the upcoming preview.
+final therapistNotesOwedProvider = FutureProvider.autoDispose<int>(
+  (ref) => resourceRead(
+    ref,
+    resource: 'sessions',
+    load: () async {
+      final response = await ref
+          .read(apiServiceProvider)
+          .get('/sessions/notes-owed-count');
+      final data = response.data;
+      if (data is! Map || data['count'] is! int || (data['count'] as int) < 0) {
+        throw const AppException(
+          'Could not read the notes count.',
+          code: 'INVALID_RESPONSE',
+        );
+      }
+      return data['count'] as int;
+    },
+  ),
+);
+
 final therapistChildNextSessionProvider = FutureProvider.autoDispose
     .family<SessionModel?, String>(
       (ref, childId) => resourceRead(
@@ -263,9 +284,9 @@ class AiGenerateNotifier extends Notifier<AiGenerateState> {
   }
 }
 
-class DietPlanNotifier extends Notifier<DietPlanState> {
+class DietPlanNotifier extends FamilyNotifier<DietPlanState, String> {
   @override
-  DietPlanState build() {
+  DietPlanState build(String childId) {
     return const DietPlanState();
   }
 
@@ -335,12 +356,13 @@ class DietPlanNotifier extends Notifier<DietPlanState> {
     try {
       final body = currentPlan.toJson();
 
-      await ref
+      final updated = await ref
           .read(dietPlansRepositoryProvider)
           .updateDraft(draftId: draftId, plan: body, childId: childId);
 
       state = state.copyWith(
         loading: false,
+        plan: GeneratedDietPlan(draftId: draftId, plan: updated),
         approved: false,
         showApproveButton: true,
         clearError: true,
@@ -404,9 +426,10 @@ final aiGenerateProvider =
       AiGenerateNotifier.new,
     );
 
-final dietPlanProvider = NotifierProvider<DietPlanNotifier, DietPlanState>(
-  DietPlanNotifier.new,
-);
+final dietPlanProvider =
+    NotifierProvider.family<DietPlanNotifier, DietPlanState, String>(
+      DietPlanNotifier.new,
+    );
 
 class SessionNotesState {
   final String? recurrenceWarning;
@@ -544,16 +567,20 @@ class HomePlanState {
   }
 }
 
-final homePlanProvider = StateNotifierProvider<HomePlanNotifier, HomePlanState>(
-  (ref) {
-    return HomePlanNotifier(ref.read(homePlansRepositoryProvider));
-  },
-);
+final homePlanProvider =
+    StateNotifierProvider.family<HomePlanNotifier, HomePlanState, String>((
+      ref,
+      childId,
+    ) {
+      return HomePlanNotifier(ref.read(homePlansRepositoryProvider), childId);
+    });
 
 class HomePlanNotifier extends StateNotifier<HomePlanState> {
   final HomePlansRepository _repository;
 
-  HomePlanNotifier(this._repository) : super(const HomePlanState());
+  final String _childId;
+  HomePlanNotifier(this._repository, this._childId)
+    : super(const HomePlanState());
 
   Future<bool> generate(String childId) async {
     state = state.copyWith(loading: true, clearError: true);
@@ -573,7 +600,7 @@ class HomePlanNotifier extends StateNotifier<HomePlanState> {
 
       state = HomePlanState(
         loading: false,
-        plan: editablePlan.toModel(),
+        plan: editablePlan.toModel(childId: _childId),
         draftId: draft.id,
         approved: false,
         error: null,
@@ -606,7 +633,7 @@ class HomePlanNotifier extends StateNotifier<HomePlanState> {
 
         state = HomePlanState(
           loading: false,
-          plan: updatedPlan.toModel(),
+          plan: updatedPlan.toModel(childId: _childId),
           draftId: draftId,
           approved: false,
           error: null,
@@ -672,9 +699,10 @@ class HomePlanNotifier extends StateNotifier<HomePlanState> {
       final updated = await _repository.updateApprovedPlan(
         draftId,
         plan.toJson(),
+        planId: plan.id,
       );
 
-      state = state.copyWith(loading: false, clearError: true);
+      state = state.copyWith(loading: false, plan: updated, clearError: true);
 
       return updated;
     } catch (e) {
@@ -776,13 +804,17 @@ class HomePlansRepository {
   /// this app's UI, but still real) pending-draft-edit case.
   Future<HomePlanModel> updateApprovedPlan(
     String draftId,
-    Map<String, dynamic> plan,
-  ) async {
+    Map<String, dynamic> plan, {
+    String? planId,
+  }) async {
     try {
       // Same request shape as `updateDraft` above — `UpdateHomePlanDraftSchema`
       // (backend) validates the plan's fields directly at the top level of
       // the request body, not wrapped in a `structured_content` envelope.
-      final res = await _api.patch('/home-plans/drafts/$draftId', data: plan);
+      final res = await _api.patch(
+        draftId.isEmpty ? '/home-plans/$planId' : '/home-plans/drafts/$draftId',
+        data: plan,
+      );
 
       return HomePlanModel.fromJson(res.data as Map<String, dynamic>);
     } catch (e) {

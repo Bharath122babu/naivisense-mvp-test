@@ -11,6 +11,16 @@ class ChatbotRepository {
   final ApiService _api;
   ChatbotRepository(this._api);
 
+  Future<List<ChatThreadModel>> getThreads() async {
+    final response = await _api.get('/chatbot');
+    return (response.data as List)
+        .map(
+          (row) =>
+              ChatThreadModel.fromJson(Map<String, dynamic>.from(row as Map)),
+        )
+        .toList();
+  }
+
   Future<ChatThreadModel> getOrCreateThread({
     String? childId,
     String? childName,
@@ -24,6 +34,10 @@ class ChatbotRepository {
     } catch (e) {
       throw ErrorHandlerService.handle(e);
     }
+  }
+
+  Future<void> closeThread(String id) async {
+    await _api.patch('/chatbot/thread/$id/close', data: {});
   }
 
   Future<Map<String, dynamic>> status() async {

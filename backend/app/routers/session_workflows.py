@@ -127,6 +127,21 @@ def feedback_inbox(user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db
     return [_feedback_dict(r,user) for r in page.rows(q.order_by(models.SessionFeedback.created_at.desc(),models.SessionFeedback.id))]
 
 
+@router.get('/session-feedback/mine')
+def own_feedback(childId: str | None = Query(None, min_length=1, max_length=128), user=Depends(require_roles('parent')),
+                 db: Session = Depends(get_db, scope="function"), page: Page = Depends()):
+    # Ownership must still hold today; historical feedback alone grants no access.
+    q = db.query(models.SessionFeedback).filter_by(
+        center_id=center_id_for(user), parent_id=user.id,
+    ).filter(child_scope(db, user, models.SessionFeedback.child_id))
+    if childId is not None:
+        get_child(db, user, childId)
+        q = q.filter(models.SessionFeedback.child_id == childId)
+    return [_feedback_dict(row, user) for row in page.rows(q.order_by(
+        models.SessionFeedback.created_at.desc(), models.SessionFeedback.id,
+    ))]
+
+
 @router.get('/session-feedback/summary')
 def feedback_summary(days:int=Query(30,ge=1,le=365),user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     since=datetime.now(timezone.utc)-timedelta(days=days)

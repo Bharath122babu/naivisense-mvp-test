@@ -9,6 +9,8 @@ import 'package:naivisense/features/parent/widget/simple_section.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
 import '../../../data/models/home_plan.dart';
 import '../../../data/repositories/home_plans_repository.dart';
+import '../../../data/services/error_handler_service.dart';
+import '../../../shared/widgets/state_widgets.dart' as sw;
 
 class HomePlanSection extends ConsumerWidget {
   const HomePlanSection({super.key, required this.plan});
@@ -42,8 +44,19 @@ class HomePlanSection extends ConsumerWidget {
     HomePlanModel plan,
   ) {
     ref.watch(parentTodayClockProvider);
-    final logs =
-        ref.watch(parentTaskLogsProvider(plan.childId)).valueOrNull ?? const [];
+    final taskLogs = ref.watch(parentTaskLogsProvider(plan.childId));
+    if (taskLogs.isLoading) {
+      return const LinearProgressIndicator(
+        semanticsLabel: 'Loading task completion',
+      );
+    }
+    if (taskLogs.hasError) {
+      return sw.ErrorWidget(
+        message: ErrorHandlerService.handle(taskLogs.error!).message,
+        onRetry: () => ref.invalidate(parentTaskLogsProvider(plan.childId)),
+      );
+    }
+    final logs = taskLogs.valueOrNull ?? const [];
     final tasks = tasksForToday(plan, logs);
     return Container(
       width: double.infinity,
@@ -85,7 +98,10 @@ class HomePlanSection extends ConsumerWidget {
                 ),
               ),
 
-              ActiveBadge(r: r),
+              if (plan.isCurrent)
+                ActiveBadge(r: r)
+              else
+                const Text('Outside plan dates'),
             ],
           ),
 
@@ -121,6 +137,7 @@ class HomePlanSection extends ConsumerWidget {
                 task: entry.task,
                 planId: plan.id,
                 logged: entry.logged,
+                enabled: plan.isCurrent,
                 onLogged: () =>
                     ref.invalidate(parentTaskLogsProvider(plan.childId)),
                 onUnlogged: () =>
@@ -128,6 +145,42 @@ class HomePlanSection extends ConsumerWidget {
               ),
           ],
 
+          if (!plan.isCurrent)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'This plan is outside its active dates. Contact your care team for the current plan.',
+              ),
+            ),
+          if (plan.safety.isNotEmpty) ...[
+            r.gapH(18),
+            SimpleSection(
+              title: 'Safety',
+              icon: Icons.health_and_safety_outlined,
+              children: plan.safety
+                  .map((text) => BulletItem(text: text))
+                  .toList(),
+            ),
+          ],
+          if (plan.caregiverInstructions != null) ...[
+            for (final entry in <String, List<String>>{
+              'Communication': plan.caregiverInstructions!.communication,
+              'Reward system': plan.caregiverInstructions!.rewardSystem,
+              'Routine support': plan.caregiverInstructions!.routineSupport,
+              'What to watch for':
+                  plan.caregiverInstructions!.observationPoints,
+            }.entries)
+              if (entry.value.isNotEmpty) ...[
+                r.gapH(18),
+                SimpleSection(
+                  title: entry.key,
+                  icon: Icons.family_restroom,
+                  children: entry.value
+                      .map((text) => BulletItem(text: text))
+                      .toList(),
+                ),
+              ],
+          ],
           if (plan.generalGuidelines.isNotEmpty) ...[
             r.gapH(18),
 

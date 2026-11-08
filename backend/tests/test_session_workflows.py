@@ -50,6 +50,58 @@ def test_feedback_requires_completion(client,family):
     sid=session(family,'cancelled')
     assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=family['P'],json={'rating':3}).status_code==409
 
+
+def test_notes_owed_count_includes_past_owned_sessions_only(client, family):
+    session(family, 'scheduled')
+    session(family, 'scheduled')
+    session(family, 'scheduled', True)
+    session(family, 'completed')
+    session(family, 'cancelled')
+    other = bootstrap(client, 'Notes count isolation')
+    session(other, 'scheduled')
+    path = '/api/v1/sessions/notes-owed-count'
+    result = client.get(path, headers=family['T'])
+    assert result.status_code == 200, result.text
+    assert result.json() == {'count': 2}
+    assert client.get(path, headers=other['T']).json() == {'count': 1}
+    assert client.get(path, headers=family['P']).status_code == 403
+    assert client.get(path, headers=family['H']).status_code == 403
+    with SessionLocal() as db:
+        db.query(models.ChildTherapist).filter_by(child_id=family['child']['_id'],
+                                                 therapist_id=family['therapist']['_id']).delete()
+        db.commit()
+    assert client.get(path, headers=family['T']).json() == {'count': 0}
+
+
+def test_parent_submitted_feedback_is_scoped_paginated_and_private(client, family):
+    ids = [session(family), session(family)]
+    for sid in ids:
+        result = client.post(f'/api/v1/sessions/{sid}/feedback', headers=family['P'],
+                             json={'rating': 4, 'comment': 'Helpful practice'})
+        assert result.status_code == 200
+        reply = client.patch(f"/api/v1/session-feedback/{result.json()['_id']}/reply",
+                             headers=family['T'], json={'reply': 'Thank you for the review'})
+        assert reply.status_code == 200
+    other = bootstrap(client, 'Own feedback isolation')
+    sid = session(other)
+    assert client.post(f'/api/v1/sessions/{sid}/feedback', headers=other['P'],
+                       json={'rating': 1, 'comment': 'OTHER FAMILY'}).status_code == 200
+    path = '/api/v1/session-feedback/mine'
+    first = client.get(path, headers=family['P'], params={'limit': 1})
+    assert first.status_code == 200, first.text
+    assert len(first.json()) == 1 and first.headers.get('x-next-offset') == '1'
+    second = client.get(path, headers=family['P'], params={'limit': 1, 'offset': 1})
+    rows = first.json() + second.json()
+    assert {row['session_id'] for row in rows} == set(ids)
+    assert all(row['reply'] == 'Thank you for the review' and 'history' not in row for row in rows)
+    assert 'OTHER FAMILY' not in first.text + second.text
+    assert client.get(path, headers=family['T']).status_code == 403
+    assert client.get(path, headers=family['P'], params={'childId': other['child']['_id']}).status_code in {403, 404}
+    with SessionLocal() as db:
+        db.get(models.Child, family['child']['_id']).parent_id = other['parent']['_id']
+        db.commit()
+    assert client.get(path, headers=family['P']).json() == []
+
 def test_therapist_overview_ratings_are_live_and_centre_scoped(client,family):
     first=session(family);second=session(family)
     for sid,rating in [(first,5),(second,2)]:

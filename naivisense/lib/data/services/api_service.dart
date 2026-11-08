@@ -193,6 +193,7 @@ class ApiService {
       RegExp(
         r'^/sessions/[a-f0-9]{24}/(feedback|change-requests)$',
       ).hasMatch(path) ||
+      RegExp(r'^/chatbot/thread/[a-f0-9]{24}/messages$').hasMatch(path) ||
       path.endsWith('/ai-draft') ||
       path.startsWith('/chatbot/') ||
       path == '/rag';
@@ -222,6 +223,7 @@ class ApiService {
       RegExp(
         r'^/sessions/[a-f0-9]{24}/(feedback|change-requests)$',
       ).hasMatch(path) ||
+      RegExp(r'^/chatbot/thread/[a-f0-9]{24}/messages$').hasMatch(path) ||
       path.endsWith('/ai-draft') ||
       {
         '/ai/plan',

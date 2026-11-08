@@ -341,9 +341,42 @@ def payment_status(i:str,data:dict=Body(...),user=Depends(require_roles("center_
 
 # Verification
 @verification_router.get("/pending")
-def verify_pending(user=Depends(require_roles("center_head","therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+def verify_pending(user=Depends(require_roles("center_head","therapist","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.Verification).filter_by(center_id=center_id_for(user),status="pending").filter(child_scope(db,user,models.Verification.child_id))
-    return [model_dict(x) for x in page.rows(q.order_by(models.Verification.created_at.asc()))]
+    rows=page.rows(q.order_by(models.Verification.created_at.asc(),models.Verification.id))
+    center=center_id_for(user)
+    log_models={'home':models.HomeTaskLog,'diet':models.MealLog,'attendance':models.Attendance}
+    logs={kind:{log.id:log for log in db.query(model).filter(model.center_id==center,
+        model.id.in_([row.log_id for row in rows if row.log_type==kind])).all()}
+        for kind,model in log_models.items()}
+    homes={plan.id:plan for plan in db.query(models.HomePlan).filter(models.HomePlan.center_id==center,
+        models.HomePlan.id.in_([log.home_plan_id for log in logs['home'].values()])).all()}
+    diets={plan.id:plan for plan in db.query(models.DietPlan).filter(models.DietPlan.center_id==center,
+        models.DietPlan.id.in_([log.diet_plan_id for log in logs['diet'].values()])).all()}
+    sessions={session.id:session for session in db.query(models.Session).filter(models.Session.center_id==center,
+        models.Session.id.in_([log.session_id for log in logs['attendance'].values() if log.session_id])).all()}
+    result=[]
+    from ..services.media_links import signed_url
+    for row in rows:
+        log=logs.get(row.log_type,{}).get(row.log_id)
+        detail={}
+        if log and log.child_id==row.child_id:
+            detail={'notes':log.notes,'status':log.status,'occurrence_date':str(getattr(log,'log_date',None) or getattr(log,'date',None) or log.created_at)}
+            if row.log_type in {'home','diet'}:
+                home=row.log_type=='home'
+                plan=homes.get(log.home_plan_id) if home else diets.get(log.diet_plan_id)
+                key='task_id' if home else 'meal_id'
+                entries=(plan.tasks if home else plan.meals) if plan and plan.child_id==row.child_id else []
+                item=next((item for item in entries or [] if str(item.get(key))==str(getattr(log,key))),{})
+                detail['title']=item.get('title') or item.get('name') or 'Historical care item'
+                detail['instructions']=item.get('instructions') or []
+                detail['evidence_url']=signed_url(log.evidence_url,db=db) if home and log.evidence_url else None
+            else:
+                session=sessions.get(log.session_id)
+                detail['title']='Session attendance'
+                detail['session_at']=str(session.scheduled_at) if session and session.child_id==row.child_id else None
+        result.append({**model_dict(row),'submission':detail})
+    return result
 @verification_router.post("/{log_id}")
 def verify(log_id:str,data:dict=Body(...),user=Depends(require_roles("center_head","therapist","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     v=db.query(models.Verification).filter_by(center_id=center_id_for(user),log_id=log_id).first()
@@ -363,6 +396,8 @@ def verify(log_id:str,data:dict=Body(...),user=Depends(require_roles("center_hea
     remarks=opt_str(data,'remarks',5000)
     if v.status==st and v.remarks==remarks:return model_dict(v)
     if v.status!='pending':
+        if not data.get('correction_reason'):
+            raise AppError(409,'ALREADY_REVIEWED','This submission has already been reviewed. Refresh before making a correction.')
         reason=req_str(data,'correction_reason',5,1000)
         db.info['clinical_correction_reason']=reason
     v.status=st;v.remarks=opt_str(data,"remarks",5000);v.verified_by=user.id;v.verified_at=datetime.now(timezone.utc)

@@ -80,6 +80,12 @@ class ChildDetailHistoryTab extends StatelessWidget {
 
         if (sessions.isLoading)
           const Center(child: CircularProgressIndicator())
+        else if (sessions.hasError)
+          const EmptyHint(
+            message:
+                'Unable to load session history. Use Refresh child records to retry.',
+            icon: Icons.error_outline,
+          )
         else if (pastSessions == null || pastSessions.isEmpty)
           const EmptyHint(message: 'No past sessions yet')
         else
@@ -115,6 +121,12 @@ class ChildDetailHistoryTab extends StatelessWidget {
 
         if (alerts.isLoading)
           const Center(child: CircularProgressIndicator())
+        else if (alerts.hasError)
+          const EmptyHint(
+            message:
+                'Unable to load alerts. Use Refresh child records to retry.',
+            icon: Icons.error_outline,
+          )
         else if (allAlerts.isEmpty)
           const EmptyHint(message: 'No alerts raised yet')
         else

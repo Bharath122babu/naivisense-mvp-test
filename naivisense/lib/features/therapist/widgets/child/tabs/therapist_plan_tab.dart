@@ -1,5 +1,5 @@
+import 'package:naivisense/shared/widgets/plan_sections.dart';
 import 'package:flutter/material.dart';
-import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/ai_draft.dart';
 import 'package:naivisense/data/models/child.dart';
 import 'package:naivisense/data/models/diet_plan.dart';
@@ -42,54 +42,21 @@ class TherapistPlanTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = Responsive(context);
-
-    final left = [
-      HomePlanSection(
-        child: child,
-        activePlan: activeHomePlan,
-        generatedPlan: homePlanDraftState,
-      ),
-      GoalsSection(goals: goals),
-    ];
-    final right = [
-      DietPlanSection(
-        child: child,
-        approvedPlan: approvedDietPlan,
-        generatedPlan: dietPlanDraftState,
-      ),
-      AiDraftsSection(child: child, aiDrafts: aiDrafts),
-    ];
-
-    if (r.isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final w in [...left, ...right]) ...[w, r.gapH(16)],
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final w in left) ...[w, r.gapH(16)],
-            ],
-          ),
+    return PlanSections(
+      labels: const ['Home plan', 'Diet plan', 'Goals', 'AI drafts'],
+      sections: [
+        HomePlanSection(
+          child: child,
+          activePlan: activeHomePlan,
+          generatedPlan: homePlanDraftState,
         ),
-        r.gapW(16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final w in right) ...[w, r.gapH(16)],
-            ],
-          ),
+        DietPlanSection(
+          child: child,
+          approvedPlan: approvedDietPlan,
+          generatedPlan: dietPlanDraftState,
         ),
+        GoalsSection(goals: goals),
+        AiDraftsSection(child: child, aiDrafts: aiDrafts),
       ],
     );
   }

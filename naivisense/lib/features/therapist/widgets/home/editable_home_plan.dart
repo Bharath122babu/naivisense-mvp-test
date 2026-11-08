@@ -67,7 +67,7 @@ class _EditableHomePlanState extends ConsumerState<EditableHomePlan> {
   @override
   Widget build(BuildContext context) {
     final r = Responsive(context);
-    final state = ref.watch(homePlanProvider);
+    final state = ref.watch(homePlanProvider(widget.child.id));
 
     // Caregiver instructions editor always needs something to bind to —
     // an approved plan with none yet (never filled in) starts empty here
@@ -300,7 +300,7 @@ class _EditableHomePlanState extends ConsumerState<EditableHomePlan> {
           ],
         ),
         r.gapH(10),
-        if (widget.plan.tasks.length < 3)
+        if (widget.plan.tasks.isEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
@@ -351,7 +351,7 @@ class _EditableHomePlanState extends ConsumerState<EditableHomePlan> {
 
   Future<void> _save() async {
     if (widget.plan.tasks.length < 3) {
-      AppToast.showError(context, 'A home plan must contain at least 3 tasks.');
+      AppToast.showError(context, 'A home plan must contain at least 1 task.');
       return;
     }
 
@@ -364,7 +364,7 @@ class _EditableHomePlanState extends ConsumerState<EditableHomePlan> {
     }
 
     final updated = await ref
-        .read(homePlanProvider.notifier)
+        .read(homePlanProvider(widget.child.id).notifier)
         .saveApprovedPlanEdits(widget.draftId, widget.plan);
 
     if (!mounted) return;
@@ -376,7 +376,7 @@ class _EditableHomePlanState extends ConsumerState<EditableHomePlan> {
         const SnackBar(content: Text('Home plan updated successfully')),
       );
     } else {
-      final error = ref.read(homePlanProvider).error;
+      final error = ref.read(homePlanProvider(widget.child.id)).error;
 
       AppToast.showError(context, error ?? 'Failed to update home plan');
     }
