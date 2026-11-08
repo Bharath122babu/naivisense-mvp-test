@@ -141,7 +141,8 @@ def _secure_response(response, request: Request):
         from urllib.parse import urlsplit
         origin=urlsplit(settings.public_app_url or str(request.base_url))
         websocket_origin=("wss://" if origin.scheme=="https" else "ws://")+origin.netloc
-        response.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' "+websocket_origin+" https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        dev_ws = " ws: wss:" if not settings.production_like else ""
+        response.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' "+websocket_origin+dev_ws+" https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     response.headers["Cache-Control"]="no-store" if request.url.path.startswith("/api/") or response.status_code>=400 else "no-cache"
     if request.url.path.startswith(('/assets/','/canvaskit/')) and response.status_code==200:response.headers['Cache-Control']='public, max-age=300'
     return response

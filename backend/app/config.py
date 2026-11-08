@@ -10,7 +10,8 @@ def _bool(name: str, default: bool=False) -> bool:
 
 
 def _database_url() -> str:
-    value = os.getenv('DATABASE_URL', 'sqlite:///./naivisense.db').strip()
+    default_db = 'sqlite:///./.local/naivisense.db' if os.path.exists('./.local/naivisense.db') else 'sqlite:///./naivisense.db'
+    value = os.getenv('DATABASE_URL', default_db).strip()
     # Managed providers supply the standard scheme. The locked runtime uses
     # psycopg 3; SQLAlchemy's bare postgresql scheme otherwise loads psycopg2.
     for prefix in ('postgresql://', 'postgres://'):

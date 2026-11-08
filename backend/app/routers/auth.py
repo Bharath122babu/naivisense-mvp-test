@@ -51,19 +51,29 @@ def _limit(request,db,action,account=None):
 
 @router.post("/login")
 def login(request:Request,response:Response,data:dict=Body(...),db:Session=Depends(get_db,scope="function")):
-    raw_phone=str(data.get('phone') or '')
-    try:phone=ensure_phone(raw_phone)
-    except AppError:phone=None
+    raw_ident=str(data.get('identifier') or data.get('email') or data.get('phone') or '').strip()
+    email=None; phone=None
+    if '@' in raw_ident:
+        try:email=ensure_email(raw_ident)
+        except AppError:email=raw_ident.lower()
+    else:
+        try:phone=ensure_phone(raw_ident)
+        except AppError:phone=None
     password=str(data.get("password") or "")
     _limit(request,db,"login")
     ip=getattr(request.state,'client_ip',None) or (request.client.host if request.client else 'unknown')
-    pair=f'auth:login:account-ip:{phone or raw_phone[:40]}:{ip}'
-    global_key=f'auth:login:account:{phone or raw_phone[:40]}'
+    account_key=email or phone or raw_ident[:40]
+    pair=f'auth:login:account-ip:{account_key}:{ip}'
+    global_key=f'auth:login:account:{account_key}'
     check(db,pair,10);check(db,global_key,50)
-    if not phone or not 8<=len(password)<=128:
+    if (not phone and not email) or not 8<=len(password)<=128:
         consume(db,pair,10);consume(db,global_key,50)
         raise AppError(401,"UNAUTHORIZED","Invalid phone or password")
-    u=db.query(models.User).filter(models.User.phone==phone,models.User.deleted_at.is_(None)).first()
+    query=db.query(models.User).filter(models.User.deleted_at.is_(None))
+    if email:
+        u=query.filter(models.User.email==email).first()
+    else:
+        u=query.filter(models.User.phone==phone).first()
     if not u or not verify_password(password,u.password_hash):
         consume(db,pair,10);consume(db,global_key,50)
         raise AppError(401,"UNAUTHORIZED","Invalid phone or password")

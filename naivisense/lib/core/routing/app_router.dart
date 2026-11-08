@@ -52,12 +52,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           state.matchedLocation == '/verify-email';
 
       if (status == AuthStatus.unavailable ||
-          status == AuthStatus.signOutPending ||
-          status == AuthStatus.unknown ||
-          status == null) {
+          status == AuthStatus.signOutPending) {
         // The application shell shows the recovery gate while retaining the
         // original deep link (including one-time invitation/reset tokens).
         return null;
+      }
+      if ((status == AuthStatus.unknown || status == null) && !onAuthPage) {
+        return '/login';
       }
       if (status == AuthStatus.unauthenticated && !onAuthPage) return '/login';
       if (status == AuthStatus.authenticated) {

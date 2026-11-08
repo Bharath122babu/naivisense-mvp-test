@@ -397,8 +397,15 @@ class _AuthInterceptor extends Interceptor {
         );
       }
       if (!_public(options)) {
+        final userId = await StorageService.instance.getUserId();
+        if (userId == null) {
+          throw const AppException(
+            'Authentication required',
+            code: 'UNAUTHORIZED',
+          );
+        }
         if (options.extra[_retried] != true) {
-          options.extra[_user] = await StorageService.instance.getUserId();
+          options.extra[_user] = userId;
           options.extra[_version] = _generation;
           // FormData is finalized on send. Retain a fresh clone for one
           // replay after an explicit 401, never after an uncertain timeout.

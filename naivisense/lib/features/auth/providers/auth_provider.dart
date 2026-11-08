@@ -112,8 +112,9 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       if (await StorageService.instance.isLogoutPending()) {
         return const AuthState(status: AuthStatus.signOutPending);
       }
+      final userId = await StorageService.instance.getUserId();
       final storedToken = await StorageService.instance.getAccessToken();
-      if (!kIsWeb && (storedToken == null || storedToken.isEmpty)) {
+      if (userId == null || (!kIsWeb && (storedToken == null || storedToken.isEmpty))) {
         return const AuthState(status: AuthStatus.unauthenticated);
       }
       // getMe runs through the auth interceptor. If the stored access token
