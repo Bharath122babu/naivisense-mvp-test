@@ -58,7 +58,6 @@ node_modules/
 
 # Distributables and machine-specific assistant configuration
 releases/
-.agents/
 .claude/
 skills-lock.json
 CLAUDE.md
@@ -84,7 +83,7 @@ tools/build_route_access_inventory.py
 # Captures, exported documents and generated reports (app assets stay tracked)
 screenshots/
 captures/
-reports/
+/reports/
 artifacts/
 *.zip
 *.apk
