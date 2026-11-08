@@ -15,10 +15,7 @@ class GoogleCalendarRepository {
 
   Future<String> getGoogleAuthUrl() async {
     final platform = kIsWeb ? 'web' : 'android';
-    final res = await _api.get(
-      '/google/auth',
-      params: {'platform': platform},
-    );
+    final res = await _api.get('/google/auth', params: {'platform': platform});
 
     return res.data['url'] as String;
   }
@@ -28,6 +25,21 @@ class GoogleCalendarRepository {
 
   Future<int> syncUpcoming() async =>
       ((await _api.post('/google/sync-upcoming')).data['queued'] as num)
+          .toInt();
+
+  Future<void> setOfflineExport(bool value) async {
+    await _api.put('/google/preferences', data: {'sync_offline': value});
+  }
+
+  Future<void> retainOldEvents() async {
+    await _api.post(
+      '/google/retain-old-events',
+      data: {'confirm_retained_events': true},
+    );
+  }
+
+  Future<int> checkUpcoming() async =>
+      ((await _api.post('/google/check-upcoming')).data['queued'] as num)
           .toInt();
 
   Future<bool> disconnect() async =>

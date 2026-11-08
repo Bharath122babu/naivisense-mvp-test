@@ -1,3 +1,4 @@
+import '../../core/utils/appointment_time.dart';
 import 'recurrence_outcome.dart';
 import 'dart:convert';
 
@@ -119,6 +120,11 @@ class SessionNotes {
 }
 
 class SessionModel {
+  final String? centerTimezone;
+  final DateTime? centerScheduledAt;
+  final DateTime? centerEndAt;
+  final String? offlineLocation;
+
   /// Opaque server concurrency token. Never parse/reformat before sending.
   final String? editVersion;
   final RecurrenceOutcome? recurrence;
@@ -143,6 +149,10 @@ class SessionModel {
   final bool notesPublished;
 
   const SessionModel({
+    this.centerTimezone,
+    this.centerScheduledAt,
+    this.centerEndAt,
+    this.offlineLocation,
     this.editVersion,
     this.recurrence,
     required this.id,
@@ -181,6 +191,14 @@ class SessionModel {
         : scheduledAt.add(Duration(minutes: duration));
 
     return SessionModel(
+      centerTimezone: j['center_timezone'] as String?,
+      centerScheduledAt: j['center_scheduled_at'] == null
+          ? null
+          : appointmentWallTime(j['center_scheduled_at'] as String),
+      centerEndAt: j['center_end_at'] == null
+          ? null
+          : appointmentWallTime(j['center_end_at'] as String),
+      offlineLocation: j['offline_location'] as String?,
       editVersion: j['updated_at'] as String?,
       recurrence: RecurrenceOutcome.fromJson(j['recurrence']),
       id: j['_id']?.toString() ?? '',
@@ -207,7 +225,17 @@ class SessionModel {
       : switch (calendarSyncStatus) {
           'pending' => 'Meeting link is being prepared. Refresh shortly.',
           'failed' =>
-            'Meeting setup failed. Ask your center to reconnect Google Calendar and retry.',
+            'Appointment saved. Meeting setup needs attention from your centre.',
+          'not_connected' =>
+            'Appointment saved. Your centre must connect Google Calendar to prepare Meet.',
+          'action_required' =>
+            'Appointment saved. Ask your centre to review Calendar setup.',
+          'connection_changed' =>
+            'Appointment saved. The centre must review its Google account connection.',
+          'drifted' =>
+            'Appointment saved. The centre is reviewing a change in Google Calendar.',
+          'cleanup_required' =>
+            'Google Calendar cleanup needs attention from your centre.',
           _ => null,
         };
 

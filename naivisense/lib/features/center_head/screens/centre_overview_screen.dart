@@ -8,7 +8,7 @@ import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/child.dart';
 import 'package:naivisense/data/models/therapist_overview.dart';
 import 'package:naivisense/data/models/user.dart';
-import '../widgets/google_calendar_card.dart';
+import '../../sessions/appointment_calendar.dart';
 import 'package:naivisense/data/repositories/verification_repository.dart';
 import 'package:naivisense/features/center_head/widgets/center_head_management_tabs.dart';
 import 'package:naivisense/features/center_head/widgets/center_head_sidebar_rail.dart';
@@ -38,7 +38,7 @@ class CentreOverviewScreen extends ConsumerWidget {
 
     Future<void> onCalendar() async {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const GoogleCalendarScreen()),
+        MaterialPageRoute<void>(builder: (_) => const AppointmentCalendar()),
       );
     }
 
@@ -383,7 +383,7 @@ class _CenterHeadDrawer extends StatelessWidget {
               ),
               _DrawerItem(
                 icon: Icons.calendar_month_outlined,
-                label: 'Google Calendar',
+                label: 'Appointments',
                 r: r,
                 onTap: () => _select(context, onCalendar),
               ),

@@ -1,3 +1,7 @@
+import '../../../shared/widgets/confirm_appointment_save.dart';
+import '../../../core/utils/appointment_time.dart';
+import '../../../data/services/api_service.dart';
+import '../../../data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
@@ -24,6 +28,69 @@ class EditSessionScreen extends ConsumerStatefulWidget {
 
 class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _location = TextEditingController();
+  bool _contextReady = false;
+  bool _confirming = false;
+  String? _calendarError;
+  String _timezone = '';
+  DateTime _centreToday = DateTime.now();
+
+  @override
+  void dispose() {
+    _location.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCalendarContext() async {
+    try {
+      final response = await ref
+          .read(apiServiceProvider)
+          .get('/sessions/calendar-context');
+      if (!mounted) return;
+      final now = appointmentWallTime(response.data['center_now'] as String);
+      setState(() {
+        _timezone = response.data['timezone'] as String;
+        _centreToday = DateTime(now.year, now.month, now.day);
+        _contextReady = true;
+        _calendarError = null;
+      });
+    } catch (error) {
+      if (mounted)
+        setState(
+          () => _calendarError = ErrorHandlerService.handle(error).message,
+        );
+    }
+  }
+
+  Widget _appointmentContext() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (!_contextReady) ...[
+        Text(_calendarError ?? 'Loading centre timezone…'),
+        TextButton(
+          onPressed: _loadCalendarContext,
+          child: const Text('Retry timezone'),
+        ),
+      ] else
+        Text('Appointment time zone: $_timezone'),
+      const SizedBox(height: 8),
+      if (_mode == 'offline')
+        TextFormField(
+          controller: _location,
+          maxLength: 2000,
+          decoration: const InputDecoration(
+            labelText: 'Centre / room / meeting location',
+            helperText:
+                'Offline appointments do not need Google Calendar or a Meet link.',
+          ),
+        )
+      else
+        const Text(
+          'Online appointment. Meet setup runs after saving; your booking remains saved if Google needs attention.',
+        ),
+      const SizedBox(height: 12),
+    ],
+  );
 
   String? _childId;
   String _type = 'speech';
@@ -42,7 +109,12 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
     _mode = widget.session.mode;
     _durationMin = widget.session.durationMin;
 
-    final localDateTime = widget.session.scheduledAt.toLocal();
+    final localDateTime =
+        widget.session.centerScheduledAt ??
+        widget.session.scheduledAt.toLocal();
+    _location.text = widget.session.offlineLocation ?? "";
+    _timezone = widget.session.centerTimezone ?? "";
+    Future.microtask(_loadCalendarContext);
 
     _date = localDateTime;
     _time = TimeOfDay.fromDateTime(localDateTime);
@@ -90,7 +162,7 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
   static const _durations = [15, 30, 45, 60, 90];
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    final now = _centreToday;
 
     final picked = await showDatePicker(
       context: context,
@@ -143,18 +215,10 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
     setState(() => _time = picked);
   }
 
-  DateTime get _scheduledAt {
-    return DateTime(
-      _date.year,
-      _date.month,
-      _date.day,
-      _time.hour,
-      _time.minute,
-    );
-  }
-
   bool get _dateTimeChanged {
-    final original = widget.session.scheduledAt.toLocal();
+    final original =
+        widget.session.centerScheduledAt ??
+        widget.session.scheduledAt.toLocal();
 
     return _date.year != original.year ||
         _date.month != original.month ||
@@ -167,10 +231,16 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
     return _type != widget.session.type ||
         _mode != widget.session.mode ||
         _durationMin != widget.session.durationMin ||
-        _dateTimeChanged;
+        _dateTimeChanged ||
+        _location.text.trim() != (widget.session.offlineLocation ?? "");
   }
 
   Future<void> _submit() async {
+    if (_confirming || ref.read(editSessionProvider).loading) return;
+    if (!_contextReady) {
+      AppToast.showError(context, 'Load the centre timezone before saving.');
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     if (!_hasChanges) {
@@ -180,20 +250,6 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
       return;
     }
 
-    // Validate only if date/time was changed
-    if (_dateTimeChanged && _scheduledAt.isBefore(DateTime.now())) {
-      AppToast.showError(context, 'Please select a future date and time.');
-      return;
-    }
-
-    final localDateTime = DateTime(
-      _date.year,
-      _date.month,
-      _date.day,
-      _time.hour,
-      _time.minute,
-    );
-
     final payload = {
       if (widget.session.editVersion != null)
         'expected_edit_version': widget.session.editVersion,
@@ -201,8 +257,49 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
       'type': _type,
       'mode': _mode,
       'duration_min': _durationMin,
-      'scheduled_at': localDateTime.toUtc().toIso8601String(),
+      'scheduled_local': appointmentWallPayload(
+        _date,
+        _time.hour,
+        _time.minute,
+      ),
+      'offline_location': _mode == 'offline' ? _location.text.trim() : '',
     };
+
+    setState(() => _confirming = true);
+    try {
+      if (!await confirmAppointmentSave(
+        context,
+        ref.read(apiServiceProvider),
+        childId: _childId!,
+        mode: _mode,
+        therapistId: widget.session.therapistId,
+        location: _location.text.trim(),
+        changesMode: _mode != widget.session.mode,
+      ))
+        return;
+      if (!mounted) return;
+    } catch (error) {
+      if (mounted)
+        AppToast.showError(context, ErrorHandlerService.handle(error).message);
+      return;
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+    if (payload['mode'] != _mode ||
+        payload['scheduled_local'] !=
+            appointmentWallPayload(_date, _time.hour, _time.minute) ||
+        payload['type'] != _type ||
+        payload['duration_min'] != _durationMin ||
+        payload['child_id'] != _childId ||
+        payload['offline_location'] !=
+            (_mode == 'offline' ? _location.text.trim() : '')) {
+      if (mounted)
+        AppToast.showError(
+          context,
+          'The form changed while preparing confirmation. Review it and save again.',
+        );
+      return;
+    }
 
     final ok = await ref
         .read(editSessionProvider.notifier)
@@ -239,6 +336,7 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          _appointmentContext(),
                           SectionTitle(
                             title: 'Select Child',
                             icon: Icons.child_care_outlined,

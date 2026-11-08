@@ -1,12 +1,11 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
+import 'package:naivisense/shared/widgets/open_session_meeting.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import 'package:naivisense/core/theme/app_colors.dart';
-import 'package:naivisense/core/utils/date_utils.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/session.dart';
-import 'package:naivisense/shared/widgets/app_toast.dart';
 
 /// Which of a session card's real states it's in right now — drives the
 /// border/badge and which single primary action set is shown. This is a
@@ -123,23 +122,8 @@ class SessionCard extends StatelessWidget {
     }
   }
 
-  Future<void> _openMeeting(BuildContext context) async {
-    if (!_hasMeeting) return;
-
-    try {
-      final uri = Uri.parse(session.meetingLink!);
-
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        if (!context.mounted) return;
-        AppToast.showError(context, 'Unable to open Google Meet link');
-      }
-    } catch (_) {
-      if (!context.mounted) return;
-      AppToast.showError(context, 'Invalid Google Meet link');
-    }
-  }
+  Future<void> _openMeeting(BuildContext context) =>
+      openSessionMeeting(context, session.id);
 
   @override
   Widget build(BuildContext context) {
@@ -303,8 +287,12 @@ class SessionCard extends StatelessWidget {
 
             _InfoChip(
               icon: Icons.schedule,
-              text: AppDateUtils.formatTime(session.scheduledAt),
+              text: appointmentTime(
+                session.centerScheduledAt ?? session.scheduledAt,
+              ),
             ),
+            if (session.centerTimezone != null)
+              _InfoChip(icon: Icons.public, text: session.centerTimezone!),
 
             _InfoChip(
               icon: Icons.timelapse,

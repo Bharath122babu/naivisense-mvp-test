@@ -1,3 +1,5 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
+import 'package:naivisense/features/sessions/appointment_calendar.dart';
 import 'package:flutter/material.dart';
 import '../../../center_head/screens/verification_queue_screen.dart';
 import '../../../../shared/widgets/brand_logo.dart';
@@ -24,11 +26,15 @@ class NextSessionSummary {
   final String childName;
   final String sessionLabel;
   final DateTime scheduledAt;
+  final DateTime? displayAt;
+  final String? timezone;
 
   const NextSessionSummary({
     required this.childName,
     required this.sessionLabel,
     required this.scheduledAt,
+    this.displayAt,
+    this.timezone,
   });
 }
 
@@ -89,6 +95,8 @@ class TherapistHomeHeader extends ConsumerWidget {
       childName: childName,
       sessionLabel: soonest.typeLabel,
       scheduledAt: soonest.scheduledAt,
+      displayAt: soonest.centerScheduledAt,
+      timezone: soonest.centerTimezone,
     );
   }
 
@@ -163,8 +171,8 @@ class TherapistHomeHeader extends ConsumerWidget {
                 ),
                 r.gapH(3),
                 Text(
-                  '${AppDateUtils.formatDate(nextSession.scheduledAt)} · '
-                  '${AppDateUtils.formatTime(nextSession.scheduledAt)}',
+                  '${appointmentDate(nextSession.displayAt ?? nextSession.scheduledAt)} · '
+                  '${appointmentTime(nextSession.displayAt ?? nextSession.scheduledAt)} · ${nextSession.timezone ?? 'local time'}',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: .9),
                     fontSize: r.sp(13),
@@ -177,6 +185,16 @@ class TherapistHomeHeader extends ConsumerWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        IconButton(
+          tooltip: 'Appointments',
+          icon: const Icon(Icons.calendar_month_outlined, color: Colors.white),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const AppointmentCalendar(),
+            ),
+          ),
+        ),
         if (onRefresh != null)
           IconButton(
             tooltip: 'Refresh care data',

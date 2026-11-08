@@ -1,8 +1,8 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/date_utils.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../data/models/session.dart';
 import '../../../../data/services/error_handler_service.dart';
@@ -128,12 +128,16 @@ class NextSessionCard extends StatelessWidget {
                       children: [
                         _InfoChip(
                           icon: Icons.calendar_today_outlined,
-                          text: AppDateUtils.formatDate(session.scheduledAt),
+                          text: appointmentDate(
+                            session.centerScheduledAt ?? session.scheduledAt,
+                          ),
                         ),
 
                         _InfoChip(
                           icon: Icons.access_time_outlined,
-                          text: AppDateUtils.formatTime(session.scheduledAt),
+                          text: appointmentTime(
+                            session.centerScheduledAt ?? session.scheduledAt,
+                          ),
                         ),
 
                         _InfoChip(

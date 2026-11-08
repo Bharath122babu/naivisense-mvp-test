@@ -1,10 +1,10 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/features/therapist/providers/therapist_provider.dart';
 import 'package:naivisense/features/therapist/widgets/child/notes_preview.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/date_utils.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../data/models/child.dart';
 import '../../../../data/models/session.dart';
@@ -204,8 +204,8 @@ class _SessionInfo extends StatelessWidget {
         responsive.gapH(4),
 
         Text(
-          '${AppDateUtils.formatDate(session.scheduledAt)} • '
-          '${AppDateUtils.formatTime(session.scheduledAt)} • '
+          '${appointmentDate(session.centerScheduledAt ?? session.scheduledAt)} • '
+          '${appointmentTime(session.centerScheduledAt ?? session.scheduledAt)} • '
           '${session.durationMin} min',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: AppColors.textSecondary,

@@ -74,7 +74,8 @@ class SessionCreate(WriteContract):
     override_availability: StrictBool = False
     child_id: Identifier
     therapist_id: Identifier | None = None
-    scheduled_at: Annotated[str, Field(max_length=80)]
+    scheduled_at: Annotated[str, Field(max_length=80)] | None = None
+    scheduled_local: Annotated[str, Field(max_length=80)] | None = None
     duration_min: Annotated[StrictInt, Field(ge=15, le=240)] = 45
     type: Therapy
     mode: Literal['online','offline'] = 'offline'
@@ -83,6 +84,7 @@ class SessionCreate(WriteContract):
 class SessionUpdate(WriteContract):
     override_availability: StrictBool = False
     scheduled_at: Annotated[str, Field(max_length=80)] | None = None
+    scheduled_local: Annotated[str, Field(max_length=80)] | None = None
     duration_min: Annotated[StrictInt, Field(ge=15, le=240)] | None = None
     type: Therapy | None = None
     mode: Literal['online','offline'] | None = None

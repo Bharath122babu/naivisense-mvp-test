@@ -74,17 +74,22 @@ def finish(job,error=None):
             row.status='pending';row.attempts=0;row.available_at=now;row.error_code=None
         elif error:
             row.error_code=error.code if isinstance(error,AppError) else type(error).__name__
-            row.status='failed' if row.attempts>=5 or isinstance(error,AppError) and not error.retryable else 'pending'
-            backoff=min(3600,30*2**(row.attempts-1))
+            row.status='failed' if row.attempts>=(12 if isinstance(error,AppError) and error.code=='MEETING_LINK_PENDING' else 5) or isinstance(error,AppError) and not error.retryable else 'pending'
+            backoff=min(60 if isinstance(error,AppError) and error.code=='MEETING_LINK_PENDING' else 3600,30*2**(row.attempts-1))
             provider_wait=(error.details or {}).get('retry_after') if isinstance(error,AppError) and isinstance(error.details,dict) else None
             if isinstance(provider_wait,int):backoff=max(backoff,min(3600,max(0,provider_wait)))
             row.available_at=now+timedelta(seconds=min(3600,backoff+secrets.randbelow(max(1,backoff//5))))
             log_event('JOB_DELIVERY_RETRY' if row.status=='pending' else 'JOB_DELIVERY_EXHAUSTED',error=error,component='jobs',job_kind=row.kind,attempt=row.attempts)
             if row.status=='failed':
                 log_event('JOB_FAILED',error=error,component='jobs',job_kind=row.kind,attempt=row.attempts)
-            if row.kind=='calendar' and row.status=='failed':
+            if row.kind in {'calendar','calendar_check'} and row.status=='failed':
                 payload=json.loads(decrypt_secret(row.payload_encrypted))
-                db.execute(update(models.Session).where(models.Session.id==payload['session_id'],models.Session.calendar_version==payload['version']).values(calendar_sync_status='failed'))
+                binding=db.query(models.CalendarBinding).filter_by(session_id=payload['session_id'],connection_id=payload.get('connection_id')).first()
+                if binding:
+                    binding.error_code=row.error_code
+                    if binding.state!='drifted':binding.state='action_required'
+                if not isinstance(error,AppError) or error.code not in {'GOOGLE_EVENT_REMOVED','GOOGLE_EVENT_DRIFT'}:
+                    db.execute(update(models.Session).where(models.Session.id==payload['session_id'],models.Session.calendar_version==payload['version']).values(calendar_sync_status='action_required' if isinstance(error,AppError) and not error.retryable else 'failed'))
         else:row.status='done';row.error_code=None
         db.commit()
 
@@ -105,64 +110,9 @@ def _calendar_audience(db, session):
 
 
 def _calendar(payload, *, guard=None):
-    from .google_calendar import create_event,update_event,delete_event
-    from ..serializers import iso
-    with SessionLocal() as db:
-        session=db.get(models.Session,payload['session_id'])
-        if not session or session.calendar_version!=payload['version']:return
-        # A direct user deletion disables synchronization until a new intent.
-        if session.calendar_sync_status=='disabled' and not session.calendar_event_id:return
-        profile=db.get(models.CenterProfile,session.center_id)
-        connection=profile.google_refresh_token_encrypted if profile else None
-        version=session.calendar_version
-        event_id=session.calendar_event_id or 'ns'+session.id
-        audience=_calendar_audience(db,session)
-        attendees=list(audience[2])
-        from .provider_boundary import release_read
-        release_read(db)
-        if session.mode!='online' or session.status=='cancelled':
-            if session.calendar_event_id:delete_event(db,session.center_id,event_id)
-            values={'calendar_event_id':None,'meeting_link':None,'calendar_provider':None,'calendar_sync_status':'disabled'}
-        else:
-            event=create_event(db,session.center_id,event_id=event_id,summary=f'{session.type.replace("_"," ").title()} therapy',start=session.scheduled_at,end=session.end_at,description=f'NaiviSense session {session.id}',attendees=attendees,with_meet=True)
-            # Deterministic insert can recover an existing event after a crash.
-            # Patch always reconciles it to the current desired time/type.
-            event=update_event(db,session.center_id,event_id,{'start':{'dateTime':iso(session.scheduled_at)},'end':{'dateTime':iso(session.end_at)},'summary':f'{session.type.replace("_"," ").title()} therapy','attendees':[{'email':email} for email in attendees]})
-            link=event.get('hangoutLink') or next((x.get('uri') for x in event.get('conferenceData',{}).get('entryPoints',[]) if x.get('entryPointType')=='video'),None)
-            if not link:raise AppError(502,'MEETING_LINK_PENDING','The meeting provider has not created the link yet',retryable=True)
-            values={'calendar_event_id':event_id,'meeting_link':link,'calendar_provider':'google','calendar_sync_status':'synced'}
-            values['calendar_synced_at']=datetime.now(timezone.utc)
-        db.expire_all()
-        if guard:guard.revalidate(db)
-        current=db.get(models.CenterProfile,session.center_id)
-        if session.mode=='online' and (not current or current.google_refresh_token_encrypted!=connection):
-            raise AppError(409,'GOOGLE_CONNECTION_CHANGED','Calendar connection changed during synchronization',retryable=True)
-        latest=db.get(models.Session,session.id,populate_existing=True)
-        if latest and _calendar_audience(db,latest)!=audience:
-            # Access may change during remote I/O even without a session edit.
-            # Reconcile attendees again; never stamp that stale audience synced.
-            latest=db.query(models.Session).filter_by(id=session.id).populate_existing().with_for_update().one_or_none()
-            if not latest or latest.calendar_sync_status=='disabled' and not latest.calendar_event_id:return
-            if latest.calendar_version==version:latest.calendar_version+=1
-            latest.calendar_sync_status='pending'
-            enqueue(db,'calendar',{'session_id':latest.id,'version':latest.calendar_version},'calendar:'+latest.id)
-            db.commit()
-            return
-        changed=db.execute(update(models.Session).where(models.Session.id==session.id,models.Session.calendar_version==version).values(**values)).rowcount
-        if not changed:
-            # Reconcile again if an edit committed during the provider call,
-            # including when another worker already finished the newer intent.
-            latest=db.get(models.Session,session.id)
-            if not latest:return
-            if latest.calendar_sync_status=='disabled' and not latest.calendar_event_id:return
-            enqueue(db,'calendar',{'session_id':latest.id,'version':latest.calendar_version},'calendar:'+latest.id)
-            latest.calendar_sync_status='pending'
-            db.commit()
-            return
-        child=db.get(models.Child,session.child_id)
-        for uid in {session.therapist_id,child.parent_id if child else None} - {None}:
-            enqueue(db,'realtime',{'user_id':uid,'event':'sessionUpdated','data':{'sessionId':session.id,'childId':session.child_id,'calendar_sync_status':values['calendar_sync_status']}},f'calendar-notify:{session.id}:{version}:{uid}')
-        db.commit()
+    from .calendar_delivery import deliver
+    return deliver(payload,guard=guard)
+
 
 def _sync_dispatch(kind,payload):
     if kind=='knowledge':
@@ -172,7 +122,7 @@ def _sync_dispatch(kind,payload):
         from .session_reminders import deliver
         with SessionLocal() as db:deliver(db,payload)
         return
-    if kind=='calendar':return _calendar(payload)
+    if kind in {'calendar','calendar_check'}:return _calendar(payload)
     if kind=='account_email':
         from .mail import send_account_email
         with SessionLocal() as db:
@@ -286,9 +236,16 @@ async def run_once(job_id=None,lane=None):
 async def worker(stop,lane="integrations"):
     cleaned_at=None
     reminded_at=None
+    calendar_checked_at=None
     while not stop.is_set():
         try:
             now=datetime.now(timezone.utc)
+            if lane=='integrations' and (calendar_checked_at is None or now-calendar_checked_at>timedelta(minutes=10)):
+                def calendar_checks():
+                    from .calendar_delivery import enqueue_checks
+                    with SessionLocal() as db:enqueue_checks(db);db.commit()
+                await run_in_threadpool(calendar_checks)
+                calendar_checked_at=now
             if lane=="integrations" and (reminded_at is None or now-reminded_at>timedelta(minutes=1)):
                 def reminders():
                     from .session_reminders import sweep

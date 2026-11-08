@@ -42,6 +42,7 @@ class ChangeWrite(WriteContract):
     kind: Literal['cancel','reschedule']
     reason: Annotated[str,Field(min_length=1,max_length=2000)]
     requested_at: Annotated[str,Field(max_length=80)]|None=None
+    requested_local: Annotated[str,Field(max_length=80)]|None=None
 
 class DecisionWrite(WriteContract):
     status: Literal['accepted','declined']
@@ -251,7 +252,8 @@ def change_create(sid:str,data:ChangeWrite,user=Depends(require_roles('parent'))
     s=_ensure_session(db,user,sid,True);_scheduled(s)
     if datetime.now(timezone.utc)>=aware(s.scheduled_at):raise AppError(409,'SESSION_STARTED','Contact your centre for a session that has already started')
     if not data.reason.strip():raise AppError(422,'VALIDATION_ERROR','Enter a reason')
-    requested=parse_dt(data.requested_at,'requested_at') if data.requested_at else None
+    from ..services.center_time import booking_start
+    requested=booking_start(db,user,{'scheduled_local':data.requested_local,'scheduled_at':data.requested_at}) if data.requested_at or data.requested_local else None
     if data.kind=='reschedule' and (not requested or requested<=datetime.now(timezone.utc)):raise AppError(422,'VALIDATION_ERROR','Choose a future date and time')
     if db.query(models.SessionChangeRequest).filter_by(session_id=sid,parent_id=user.id,status='pending').first():raise AppError(409,'REQUEST_PENDING','A change request is already pending')
     row=models.SessionChangeRequest(center_id=s.center_id,child_id=s.child_id,session_id=sid,parent_id=user.id,kind=data.kind,reason=data.reason.strip(),requested_at=requested)

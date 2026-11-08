@@ -181,6 +181,68 @@ is in testing. The centre head then connects through Google Calendar and approve
 the requested event access. Client credentials alone do not connect an account.
 Hosted environments require their own HTTPS callback and backend secret settings;
 GitHub Actions secrets are not automatically runtime configuration.
+
+## Appointment calendar and Google delivery
+
+The shared Appointments agenda shows actual dated bookings in centre time, with
+day/7-day ranges, mode/status filters, stable paging and role-scoped details.
+Parent and therapist Home have an Appointments action; the centre's Calendar
+entry opens the same agenda. Weekly assignment routines remain separate templates.
+The centre's Google settings are at `/#/center-head/calendar`; OAuth returns there
+with an explicit connection outcome. Opening the callback directly is not a login.
+
+Both offline and online appointments can be saved without Google. Offline bookings
+carry an optional centre/room/location. Online bookings explicitly show that Meet
+needs setup until delivery succeeds. Centre-local booking and parent reschedule
+requests are interpreted with the centre's IANA timezone; ambiguous/nonexistent
+DST times are rejected. UTC API instants remain supported for existing clients.
+
+Google event export of offline bookings is optional and defaults off. Enabling it
+requires confirmation because current family/clinician email addresses receive
+generic appointment invitations and offline location. No diagnosis or clinical notes
+are exported; guest modification/invitation and guest-list visibility are disabled.
+Disabling offline export removes managed Google copies while preserving app bookings.
+Google event/Meet status never determines attendance, clinical outcome or payments.
+
+`0015_calendar_bindings` adds encrypted connection identity and session-event binding
+tables. The local additive migration preserved existing record counts. Every queued
+intent pins a connection; every provider mutation revalidates that identity. Same-account
+reconnect can resume ownership. Another account is blocked while unresolved old events
+remain. After disconnect, the centre can explicitly acknowledge retaining old Google
+events, retire those mappings and connect another account. The app discloses that
+subsequent export can create extra copies/invitations. Retained events stay recorded
+for recovery; disconnect does not cancel care or revoke previously shared Meet URLs.
+
+Workers use deterministic event IDs, current booking versions and ETags. They compare
+before patching and preserve guest RSVP fields. Meet pending is polled with its own
+bounded retry budget instead of treating an event as a ready meeting. A queue success
+is not proof of email delivery, acceptance or participant admission. Join rechecks
+current app authorization and only opens an HTTPS `meet.google.com` URL for a current
+scheduled online appointment whose link is synchronized.
+
+Read-only Google reconciliation checks up to 100 upcoming managed events per sweep;
+the local worker runs sweeps every ten minutes. The centre can request a check too.
+External edits/deletions produce visible drift, not silent booking changes. Applying
+the saved booking or restoring a deleted event requires an explicit staff action;
+restoration is centre-head-only and uses a new event ID. Unlinked legacy Google CRUD
+routes return `USE_SESSION_WORKFLOW` so appointment changes retain validation/history.
+Details expose sanitized failure codes and automatic retry times to help distinguish
+reconnect, provider retry, drift review and cancellation cleanup.
+
+Upgrade schema before starting this source and grant the existing runtime role CRUD
+on `calendar_connections` and `calendar_bindings`. Application rollback can retain
+the additive schema. Export ownership/recovery records before a deliberate downgrade;
+dropping the tables removes those records but does not remove events from Google.
+Tokens remain encrypted in private server storage. Tests and real Google account/
+invitation acceptance are deferred; compilation alone does not certify live provider
+behavior. A local callback also requires the exact URL registered in Google Cloud,
+Calendar API enabled, an allowed OAuth user and explicit account consent. Testing-mode
+OAuth tokens may require periodic reconnection. There is no hosted deployment yet.
+
+Deferred product extensions: free/busy from clinicians' personal calendars, automatic
+two-way appointment edits, Google recurring series, room-capacity/holiday management,
+additional selected calendars and hosted webhook channels. App booking conflicts still
+use NaiviSense availability and appointments, not arbitrary external commitments.
 The supplied OAuth client ID and secret are stored as repository Actions secrets
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. No workflow currently deploys them
 to an active backend. The user confirmed there is no current hosted app and selected
@@ -367,7 +429,7 @@ See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the final local audit
 historical verification evidence and open launch
 gates. The source includes PostgreSQL/Redis configuration and automated Docker
 recovery. The current local app uses the isolated managed `naivisense_current`
-database on PostgreSQL 18 at schema `0014_chat_provenance`, with a restricted runtime role.
+database on PostgreSQL 18 at schema `0015_calendar_bindings`, with a restricted runtime role.
 Its synthetic cohort was copied from a frozen SQLite snapshot with row-count and
 content verification. The Vercel team connection is authorized.
 

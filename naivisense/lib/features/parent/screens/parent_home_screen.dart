@@ -71,6 +71,8 @@ class _ParentOverviewState extends ConsumerState<_ParentOverview> {
             sessionLabel:
                 '${candidate.typeLabel} with ${therapistName?.trim().isNotEmpty == true ? therapistName : "your therapist"}',
             scheduledAt: candidate.scheduledAt,
+            displayAt: candidate.centerScheduledAt,
+            timezone: candidate.centerTimezone,
           );
         }
       }

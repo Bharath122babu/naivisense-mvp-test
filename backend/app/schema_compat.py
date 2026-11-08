@@ -25,7 +25,9 @@ def upgrade_local(engine):
             active_threads = foundation and any(index['name']=='uq_chat_thread_one_active'
                 for index in inspector.get_indexes('chat_threads'))
             provenance = active_threads and inspector.has_table('form_drafts') and 'metadata_encrypted' in {c['name'] for c in inspector.get_columns('chat_messages')}
-            revision = ('0014_chat_provenance' if provenance else
+            calendar = provenance and inspector.has_table('calendar_connections') and inspector.has_table('calendar_bindings')
+            revision = ('0015_calendar_bindings' if calendar else
+                        '0014_chat_provenance' if provenance else
                         '0013_active_chat_threads' if active_threads else
                         '0012_data_foundation' if foundation else
                         '0011_plan_retirement' if retired and inspector.has_table('clinical_revisions') else

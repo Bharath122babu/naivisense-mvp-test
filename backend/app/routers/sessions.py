@@ -1,5 +1,5 @@
 from __future__ import annotations
-from datetime import datetime, timezone, timedelta, time
+from datetime import datetime, timezone, timedelta, time, date
 from fastapi import APIRouter, Body, Depends, Query,Header
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
@@ -15,7 +15,7 @@ from ..errors import AppError
 from ..contracts import SessionCreate, SessionUpdate, SessionNotes
 from ..operations import OperationRoute, commit_result
 from ..services.jobs import enqueue
-from ..services.center_time import aware,center_zone
+from ..services.center_time import aware,center_zone,booking_start
 from ..services.edit_versions import require_edit_version
 
 router=APIRouter(prefix="/sessions",tags=["sessions"],route_class=OperationRoute)
@@ -23,10 +23,10 @@ notes_router=APIRouter(prefix="/session-notes",tags=["session-notes"])
 timing_router=APIRouter(prefix="/session-timings",tags=["session-timings"])
 
 def _visible_query(db,user):
-    q=db.query(models.Session).filter(models.Session.center_id==center_id_for(user))
+    q=db.query(models.Session).filter(models.Session.center_id==center_id_for(user)).filter(child_scope(db,user,models.Session.child_id))
     if user.role=="parent":
         child_ids=[x.id for x in db.query(models.Child).filter_by(parent_id=user.id,deleted_at=None).all()]; q=q.filter(models.Session.child_id.in_(child_ids or ["-"]))
-    elif user.role=="therapist": q=q.filter(models.Session.therapist_id==user.id)
+    elif user.role in {"therapist","lead_therapist","dietician","clinical_psychologist"}: q=q.filter(models.Session.therapist_id==user.id)
     return q
 
 def _session_end(start,duration):
@@ -59,18 +59,9 @@ def _queue_session_event(db: Session, session: models.Session) -> None:
     for uid in _session_recipients(db,session): enqueue(db,"realtime",{"user_id":uid,"event":"sessionUpdated","data":payload},f"session:{session.id}:{session.updated_at.isoformat()}:{uid}")
 
 def _queue_calendar(db,session,renew=False,*,require_connection=True):
-    if session.mode=='online' and session.status!='cancelled':
-        profile=db.get(models.CenterProfile,session.center_id)
-        if require_connection and (not profile or not profile.google_refresh_token_encrypted):
-            raise AppError(409,"GOOGLE_NOT_CONNECTED","Google Calendar is not connected for this center")
-        session.calendar_provider='google'
-        if renew:session.calendar_event_id='ns'+session.id+'v'+str(session.calendar_version+1)
-        else:session.calendar_event_id=session.calendar_event_id or 'ns'+session.id+('v'+str(session.calendar_version+1) if session.calendar_version else '')
-    elif not session.calendar_event_id:return
-    session.calendar_version+=1
-    session.calendar_sync_status='pending'
-    if session.status=='cancelled' or session.mode!='online':session.meeting_link=None
-    enqueue(db,'calendar',{'session_id':session.id,'version':session.calendar_version},'calendar:'+session.id)
+    from ..services.calendar_delivery import queue
+    queue(db,session)
+
 
 def _validate_conflict(db,therapist_id,child_id,start,end,exclude=None):
     q=db.query(models.Session).filter(models.Session.status=="scheduled",models.Session.id!=exclude if exclude else models.Session.id!="",models.Session.scheduled_at<end,models.Session.end_at>start,or_(models.Session.therapist_id==therapist_id,models.Session.child_id==child_id))
@@ -143,6 +134,96 @@ def _assigned_therapy(db,child_id,therapist_id,therapy_type):
     if not db.query(models.ChildTherapist.id).filter_by(child_id=child_id,therapist_id=therapist_id,therapy_type=therapy_type).first():
         raise AppError(422,'THERAPY_NOT_ASSIGNED','This clinician is not assigned to this therapy for the child')
 
+@router.get('/calendar')
+def calendar(from_date:date,to_date:date,child_id:str|None=None,therapist_id:str|None=None,
+        mode:str|None=None,status:str|None=None,user=Depends(get_current_user),
+        db:Session=Depends(get_db,scope='function'),page:Page=Depends()):
+    if to_date<from_date or (to_date-from_date).days>42:
+        raise AppError(422,'VALIDATION_ERROR','Choose a Calendar range of at most 43 days.')
+    zone=center_zone(db,center_id_for(user))
+    start=datetime.combine(from_date,time.min,tzinfo=zone).astimezone(timezone.utc)
+    if to_date==date.max:raise AppError(422,'VALIDATION_ERROR','Calendar date is out of range')
+    end=datetime.combine(to_date+timedelta(days=1),time.min,tzinfo=zone).astimezone(timezone.utc)
+    q=_visible_query(db,user).filter(models.Session.scheduled_at<end,models.Session.end_at>start)
+    if child_id:get_child(db,user,child_id);q=q.filter_by(child_id=child_id)
+    if therapist_id:q=q.filter_by(therapist_id=therapist_id)
+    if mode:
+        if mode not in {'online','offline'}:raise AppError(422,'VALIDATION_ERROR','Invalid session mode')
+        q=q.filter_by(mode=mode)
+    if status:
+        if status not in {'scheduled','completed','cancelled','no_show'}:raise AppError(422,'VALIDATION_ERROR','Invalid appointment status')
+        q=q.filter_by(status=status)
+    return sessions_dict(db,page.rows(q.order_by(models.Session.scheduled_at,models.Session.id)),user)
+
+@router.get('/calendar-context')
+def calendar_context(user=Depends(get_current_user),db:Session=Depends(get_db,scope='function')):
+    zone=center_zone(db,center_id_for(user))
+    now=datetime.now(timezone.utc).astimezone(zone)
+    return {'timezone':str(zone),'center_now':now.replace(tzinfo=None).isoformat(),
+        'online_booking_requires_google':False,'calendar_authority':'naivisense'}
+
+@router.get('/calendar-booking-preview')
+def calendar_booking_preview(child_id:str,mode:str,therapist_id:str|None=None,
+        user=Depends(require_roles('center_head','therapist')),db:Session=Depends(get_db,scope='function')):
+    child=get_child(db,user,child_id)
+    therapist_id=user.id if user.role=='therapist' else therapist_id
+    if not therapist_id:raise AppError(422,'VALIDATION_ERROR','Choose the assigned clinician first.')
+    ensure_same_center_user(db,user,therapist_id,{'therapist','lead_therapist'})
+    if not db.query(models.ChildTherapist.id).filter_by(child_id=child.id,therapist_id=therapist_id).first():
+        raise AppError(422,'THERAPY_NOT_ASSIGNED','Choose a clinician assigned to this child.')
+    if mode not in {'online','offline'}:raise AppError(422,'VALIDATION_ERROR','Invalid appointment mode')
+    from ..services.calendar_state import current_connection
+    from ..services.jobs import _calendar_audience
+    profile=db.get(models.CenterProfile,child.center_id)
+    connection=current_connection(db,child.center_id)
+    connected=bool(profile and profile.google_refresh_token_encrypted and (connection is None or connection.state=='active'))
+    requested=mode=='online' or bool(connection and connection.sync_offline)
+    preview=models.Session(center_id=child.center_id,child_id=child.id,therapist_id=therapist_id)
+    return {'will_export':connected and requested,'google_connected':connected,'organizer':connection.email if connection else profile.google_email if profile else None,
+        'recipients':list(_calendar_audience(db,preview)[2]) if requested else [],'mode':mode}
+
+@router.get('/{sid}/calendar-detail')
+def calendar_detail(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope='function')):
+    session=_visible_query(db,user).filter_by(id=sid).first()
+    if not session:raise AppError(404,'NOT_FOUND','Appointment not found')
+    get_child(db,user,session.child_id)
+    result=session_dict(session,user)
+    binding=db.query(models.CalendarBinding).filter_by(session_id=sid).order_by(models.CalendarBinding.updated_at.desc()).first()
+    result['calendar_detail']={'error_code':binding.error_code if binding else None,
+        'meet_state':binding.meet_state if binding else 'not_needed' if session.mode=='offline' else 'preparing',
+        'last_success_at':iso(binding.last_success_at) if binding and binding.last_success_at else None}
+    job=db.query(models.Job).filter_by(dedupe_key='calendar:'+sid).first()
+    if job:
+        result['calendar_detail'].update(delivery_state=job.status,next_retry_at=iso(job.available_at) if job.status=='pending' else None)
+    if user.role=='center_head':
+        from ..services.jobs import _calendar_audience
+        result['calendar_detail']['invitation_recipients']=list(_calendar_audience(db,session)[2])
+    return result
+
+@router.post('/{sid}/calendar-retry')
+def calendar_retry(sid:str,user=Depends(require_roles('center_head','therapist')),
+        db:Session=Depends(get_db,scope='function')):
+    session=_ensure_session(db,user,sid,True)
+    if session.status not in {'scheduled','cancelled'}:raise AppError(409,'INVALID_SESSION_STATE','Historical appointments are not resynchronized through Retry.')
+    binding=db.query(models.CalendarBinding).filter_by(session_id=sid,state='drifted').first()
+    if binding and binding.error_code=='GOOGLE_EVENT_REMOVED':raise AppError(409,'GOOGLE_EVENT_REMOVED','Review and explicitly restore the externally deleted event.')
+    from ..services.calendar_delivery import queue
+    queue(db,session,recheck=True);db.commit()
+    return session_dict(session,user)
+
+@router.post('/{sid}/calendar-restore')
+def calendar_restore(sid:str,user=Depends(require_roles('center_head')),
+        db:Session=Depends(get_db,scope='function')):
+    session=_ensure_session(db,user,sid,True)
+    if session.status!='scheduled':raise AppError(409,'INVALID_SESSION_STATE','Only scheduled appointments can be restored.')
+    binding=db.query(models.CalendarBinding).filter_by(session_id=sid,state='drifted').first()
+    if not binding:raise AppError(409,'INVALID_CALENDAR_STATE','Refresh the appointment before restoring it.')
+    binding.state='removed';session.calendar_event_id=None
+    from ..services.calendar_delivery import queue
+    queue(db,session,recheck=True)
+    db.add(models.AuditEvent(actor_id=user.id,center_id=user.id,action='calendar.event_restored',target_id=sid,details={}))
+    db.commit();return session_dict(session,user)
+
 @router.get("")
 def list_(childId:str|None=None,recent:bool=False,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=_visible_query(db,user)
@@ -160,7 +241,7 @@ def create(data:SessionCreate=Body(...),user=Depends(require_roles("therapist","
     ensure_same_center_user(db,user,therapist_id,{"therapist","lead_therapist"})
     db.query(models.Child).filter_by(id=c.id).with_for_update().first(); db.query(models.User).filter_by(id=therapist_id).with_for_update().first()
     if not db.query(models.ChildTherapist).filter_by(child_id=c.id,therapist_id=therapist_id).first(): raise AppError(422,"VALIDATION_ERROR","Therapist is not assigned to this child")
-    start=parse_dt(data.get("scheduled_at"),"scheduled_at"); duration=int(bounded_num(data.get("duration_min",45),"duration_min",15,240,True)); end=_session_end(start,duration)
+    start=booking_start(db,user,data); duration=int(bounded_num(data.get("duration_min",45),"duration_min",15,240,True)); end=_session_end(start,duration)
     if start<datetime.now(timezone.utc)-timedelta(minutes=15):raise AppError(422,'SESSION_IN_PAST','A session cannot be scheduled in the past')
     typ=data.get("type")
     if typ not in THERAPY_TYPES: raise AppError(422,"VALIDATION_ERROR","Invalid therapy type")
@@ -228,8 +309,8 @@ def _update_session(db,user,sid,data):
     require_edit_version(s,data.pop('expected_edit_version',None))
     db.query(models.Child).filter_by(id=s.child_id).with_for_update().first(); db.query(models.User).filter_by(id=s.therapist_id).with_for_update().first()
     _assigned_therapy(db,s.child_id,s.therapist_id,data.get('type',s.type))
-    start=parse_dt(data["scheduled_at"],"scheduled_at") if "scheduled_at" in data else s.scheduled_at; duration=int(bounded_num(data.get("duration_min",s.duration_min),"duration_min",15,240,True)); end=_session_end(start,duration)
-    if 'scheduled_at' in data and aware(start)<datetime.now(timezone.utc)-timedelta(minutes=15):raise AppError(422,'SESSION_IN_PAST','A session cannot be rescheduled into the past')
+    start=booking_start(db,user,data) if "scheduled_at" in data or "scheduled_local" in data else s.scheduled_at; duration=int(bounded_num(data.get("duration_min",s.duration_min),"duration_min",15,240,True)); end=_session_end(start,duration)
+    if ('scheduled_at' in data or 'scheduled_local' in data) and aware(start)<datetime.now(timezone.utc)-timedelta(minutes=15):raise AppError(422,'SESSION_IN_PAST','A session cannot be rescheduled into the past')
     _availability(db,user,s.therapist_id,start,end,data.get('override_availability',False),mode=data.get('mode',s.mode))
     _validate_conflict(db,s.therapist_id,s.child_id,start,end,exclude=s.id); s.scheduled_at=start; s.duration_min=duration; s.end_at=end
     if "mode" in data:

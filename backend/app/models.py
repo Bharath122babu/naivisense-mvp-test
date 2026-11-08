@@ -496,6 +496,32 @@ class FormDraft(Base, IdTsMixin):
     draft_key: Mapped[str]=mapped_column(String(120))
     content_encrypted: Mapped[str]=mapped_column(Text)
 
+class CalendarConnection(Base, IdTsMixin):
+    __tablename__='calendar_connections'
+    center_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'),index=True)
+    subject: Mapped[str]=mapped_column(String(255))
+    email: Mapped[str|None]=mapped_column(String(254),nullable=True)
+    calendar_id: Mapped[str]=mapped_column(String(255),default='primary')
+    token_encrypted: Mapped[str|None]=mapped_column(Text,nullable=True)
+    state: Mapped[str]=mapped_column(String(32),default='active')
+    sync_offline: Mapped[bool]=mapped_column(Boolean,default=False)
+    last_success_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    error_code: Mapped[str|None]=mapped_column(String(80),nullable=True)
+
+class CalendarBinding(Base, IdTsMixin):
+    __tablename__='calendar_bindings'
+    __table_args__=(UniqueConstraint('session_id','connection_id',name='uq_calendar_session_connection'),)
+    center_id: Mapped[str]=mapped_column(String(24),ForeignKey('users.id',ondelete='RESTRICT'),index=True)
+    session_id: Mapped[str]=mapped_column(String(24),ForeignKey('sessions.id',ondelete='RESTRICT'),index=True)
+    connection_id: Mapped[str]=mapped_column(String(24),ForeignKey('calendar_connections.id',ondelete='RESTRICT'),index=True)
+    event_id: Mapped[str]=mapped_column(String(255))
+    state: Mapped[str]=mapped_column(String(32),default='pending')
+    meet_state: Mapped[str]=mapped_column(String(32),default='not_needed')
+    applied_version: Mapped[int]=mapped_column(Integer,default=-1)
+    etag: Mapped[str|None]=mapped_column(String(255),nullable=True)
+    last_success_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    error_code: Mapped[str|None]=mapped_column(String(80),nullable=True)
+
 class ChatThread(Base, IdTsMixin):
     __tablename__="chat_threads"
     center_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="CASCADE"), index=True); parent_id: Mapped[str]=mapped_column(String(24), ForeignKey("users.id", ondelete="CASCADE"), index=True); child_id: Mapped[str|None]=mapped_column(String(24), ForeignKey("children.id", ondelete="SET NULL"), nullable=True); title: Mapped[str|None]=mapped_column(String(200), nullable=True); is_active: Mapped[bool]=mapped_column(Boolean, default=True)
