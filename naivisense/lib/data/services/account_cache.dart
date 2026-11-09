@@ -72,6 +72,7 @@ void invalidateAccountReads(Ref ref) {
   ref.invalidate(therapistChildPendingHomePlanDraftProvider);
   ref.invalidate(therapistChildPendingDietPlanDraftProvider);
   ref.invalidate(therapistSessionsProvider);
+  ref.invalidate(therapistNotesOwedProvider);
   ref.invalidate(therapistChildNextSessionProvider);
   ref.invalidate(therapistSessionNotesProvider);
   ref.invalidate(parentSessionNotesProvider);

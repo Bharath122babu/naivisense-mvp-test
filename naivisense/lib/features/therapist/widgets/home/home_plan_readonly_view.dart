@@ -112,7 +112,7 @@ class HomePlanReadOnlyView extends StatelessWidget {
             r.gapH(8),
             ...plan.donts.map((item) => BulletItem(text: item, icon: Icons.close)),
           ],
-          if (plan.caregiverInstructions != null) ...[
+          if (plan.caregiverInstructions != null && [plan.caregiverInstructions!.communication, plan.caregiverInstructions!.rewardSystem, plan.caregiverInstructions!.routineSupport, plan.caregiverInstructions!.observationPoints].any((items) => items.isNotEmpty)) ...[
             r.gapH(16),
             SectionHeader(icon: Icons.family_restroom, title: 'Caregiver Instructions'),
             r.gapH(8),

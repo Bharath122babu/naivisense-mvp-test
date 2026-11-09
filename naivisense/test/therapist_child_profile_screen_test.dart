@@ -46,9 +46,7 @@ Future<void> _pumpAt(WidgetTester tester, double width) async {
         therapistChildNextSessionProvider(
           _child.id,
         ).overrideWith((ref) async => null),
-        therapistChildPlanProvider(
-          _child.id,
-        ).overrideWith((ref) async => null),
+        therapistChildPlanProvider(_child.id).overrideWith((ref) async => null),
         therapistChildDietPlanProvider(
           _child.id,
         ).overrideWith((ref) async => null),
@@ -68,9 +66,7 @@ Future<void> _pumpAt(WidgetTester tester, double width) async {
           _child.id,
         ).overrideWith((ref) async => <AiDraftModel>[]),
       ],
-      child: MaterialApp(
-        home: TherapistChildProfileScreen(child: _child),
-      ),
+      child: MaterialApp(home: TherapistChildProfileScreen(child: _child)),
     ),
   );
   await tester.pumpAndSettle();
@@ -78,9 +74,7 @@ Future<void> _pumpAt(WidgetTester tester, double width) async {
 
 void main() {
   for (final width in [390.0, 768.0, 1280.0]) {
-    testWidgets('Renders without error at ${width.toInt()}px', (
-      tester,
-    ) async {
+    testWidgets('Renders without error at ${width.toInt()}px', (tester) async {
       await _pumpAt(tester, width);
       expect(tester.takeException(), isNull);
       expect(find.text('Today'), findsWidgets);
@@ -90,38 +84,41 @@ void main() {
     });
   }
 
-  testWidgets('Desktop shows the persistent info+tab rail; mobile/tablet do not', (
+  testWidgets('Child identity and refresh remain visible at every breakpoint', (
     tester,
   ) async {
-    await _pumpAt(tester, 1280);
-    expect(tester.takeException(), isNull);
-    expect(find.text('Aarav Sharma'), findsOneWidget); // rail-only name text
-    expect(find.byTooltip('Refresh'), findsOneWidget);
-
-    await _pumpAt(tester, 768);
-    expect(tester.takeException(), isNull);
-    expect(find.byTooltip('Refresh'), findsNothing);
-
-    await _pumpAt(tester, 390);
-    expect(tester.takeException(), isNull);
-    expect(find.byTooltip('Refresh'), findsNothing);
+    for (final width in [1280.0, 768.0, 390.0]) {
+      await _pumpAt(tester, width);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Aarav Sharma'), findsOneWidget);
+      expect(find.byTooltip('Refresh child records'), findsOneWidget);
+      expect(find.byType(NestedScrollView), findsNothing);
+      final before = tester.getTopLeft(find.text('Aarav Sharma'));
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Aarav Sharma')), before);
+    }
   });
 
-  testWidgets('Tapping the Progress tab switches the visible content (mobile)', (
-    tester,
-  ) async {
-    await _pumpAt(tester, 390);
-    expect(find.text("My Children"), findsNothing); // sanity: not stale tree
+  testWidgets(
+    'Tapping the Progress tab switches the visible content (mobile)',
+    (tester) async {
+      await _pumpAt(tester, 390);
+      expect(find.text("My Children"), findsNothing); // sanity: not stale tree
 
-    await tester.tap(find.text('Progress'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    // Progress tab content: AssessmentSection renders an assessment-type
-    // action; Today tab's AddSessionButton should no longer be visible.
-    expect(find.text('Schedule New Session'), findsNothing);
-  });
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // Progress tab content: AssessmentSection renders an assessment-type
+      // action; Today tab's AddSessionButton should no longer be visible.
+      expect(find.text('Schedule New Session'), findsNothing);
+    },
+  );
 
-  testWidgets('Tapping the Plan tab switches to Plan content (desktop rail)', (
+  testWidgets('Tapping the Plan tab switches to Plan content (desktop)', (
     tester,
   ) async {
     await _pumpAt(tester, 1280);

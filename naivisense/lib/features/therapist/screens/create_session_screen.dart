@@ -1,3 +1,8 @@
+import '../../../shared/widgets/confirm_appointment_save.dart';
+import '../../../core/utils/appointment_time.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../../data/services/api_service.dart';
+import '../../../data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
@@ -24,8 +29,118 @@ class CreateSessionScreen extends ConsumerStatefulWidget {
 
 class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _location = TextEditingController();
+  bool _contextReady = false;
+  bool _confirming = false;
+  String? _calendarError;
+  String _timezone = '';
+  DateTime _centreToday = DateTime.now();
+
+  @override
+  void dispose() {
+    _location.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCalendarContext() async {
+    try {
+      final response = await ref
+          .read(apiServiceProvider)
+          .get('/sessions/calendar-context');
+      if (!mounted) return;
+      if (_centre) {
+        final staff = await ref
+            .read(apiServiceProvider)
+            .get('/users/therapists-overview');
+        if (!mounted) return;
+        _staff = (staff.data as List)
+            .map((row) => Map<String, dynamic>.from(row as Map))
+            .toList();
+      }
+      final now = appointmentWallTime(response.data['center_now'] as String);
+      setState(() {
+        _timezone = response.data['timezone'] as String;
+        _centreToday = DateTime(now.year, now.month, now.day);
+        if (!_contextReady) {
+          final suggested = now.add(const Duration(hours: 1));
+          _date = suggested;
+          _time = TimeOfDay.fromDateTime(suggested);
+        }
+        _contextReady = true;
+        _calendarError = null;
+      });
+    } catch (error) {
+      if (mounted)
+        setState(
+          () => _calendarError = ErrorHandlerService.handle(error).message,
+        );
+    }
+  }
+
+  List<Map<String, dynamic>> get _assignedStaff => _staff
+      .where(
+        (row) => (row['children'] as List? ?? []).whereType<Map>().any(
+          (child) => child['_id'] == _childId && child['therapy_type'] == _type,
+        ),
+      )
+      .toList();
+
+  Widget _appointmentContext() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (!_contextReady) ...[
+        Text(_calendarError ?? 'Loading centre timezone…'),
+        TextButton(
+          onPressed: _loadCalendarContext,
+          child: const Text('Retry timezone'),
+        ),
+      ] else
+        Text('Appointment time zone: $_timezone'),
+      const SizedBox(height: 8),
+      if (_centre)
+        DropdownButtonFormField<String>(
+          key: ValueKey('$_childId/$_type'),
+          initialValue: _assignedStaff.any((row) => row['_id'] == _therapistId)
+              ? _therapistId
+              : null,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Assigned therapist'),
+          items: _assignedStaff
+              .map(
+                (row) => DropdownMenuItem<String>(
+                  value: row['_id'] as String,
+                  child: Text(row['name'] as String),
+                ),
+              )
+              .toList(),
+          onChanged: (value) => setState(() => _therapistId = value),
+          validator: (value) => value == null
+              ? 'Select a therapist assigned to this child and therapy.'
+              : null,
+        ),
+      if (_mode == 'offline')
+        TextFormField(
+          controller: _location,
+          maxLength: 2000,
+          decoration: const InputDecoration(
+            labelText: 'Centre / room / meeting location',
+            helperText:
+                'Offline appointments do not need Google Calendar or a Meet link.',
+          ),
+        )
+      else
+        const Text(
+          'Online appointment. Meet setup runs after saving; your booking remains saved if Google needs attention.',
+        ),
+      const SizedBox(height: 12),
+    ],
+  );
 
   String? _childId;
+  String? _therapistId;
+  List<Map<String, dynamic>> _staff = [];
+  bool get _centre =>
+      ref.read(authProvider).valueOrNull?.user?.role == 'center_head';
   String _type = 'speech';
   String _mode = 'offline';
   int _durationMin = 45;
@@ -42,6 +157,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     _date = initial;
     _time = TimeOfDay.fromDateTime(initial);
+    Future.microtask(_loadCalendarContext);
   }
 
   static const _sessionTypes = [
@@ -89,8 +205,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 90)),
+      firstDate: _centreToday,
+      lastDate: _centreToday.add(const Duration(days: 365)),
     );
     if (picked != null && mounted) setState(() => _date = picked);
   }
@@ -100,31 +216,71 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (picked != null && mounted) setState(() => _time = picked);
   }
 
-  DateTime get _scheduledAt {
-    return DateTime(
-      _date.year,
-      _date.month,
-      _date.day,
-      _time.hour,
-      _time.minute,
-    );
-  }
-
   Future<void> _submit() async {
+    if (_confirming || ref.read(createSessionProvider).loading) return;
+    if (!_contextReady) {
+      AppToast.showError(context, 'Load the centre timezone before saving.');
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final payload = {
       'child_id': _childId,
+      if (_centre) 'therapist_id': _therapistId,
       'type': _type,
       'mode': _mode,
       'duration_min': _durationMin,
-      'scheduled_at': _scheduledAt.toUtc().toIso8601String(),
+      'scheduled_local': appointmentWallPayload(
+        _date,
+        _time.hour,
+        _time.minute,
+      ),
+      'offline_location': _mode == 'offline' ? _location.text.trim() : '',
     };
-    if (_scheduledAt.isBefore(DateTime.now())) {
-      AppToast.showError(context, 'Please select a future date and time.');
+
+    setState(() => _confirming = true);
+    try {
+      if (!await confirmAppointmentSave(
+        context,
+        ref.read(apiServiceProvider),
+        childId: _childId!,
+        mode: _mode,
+        therapistId: _therapistId,
+        location: _location.text.trim(),
+        changesMode: false,
+      ))
+        return;
+      if (!mounted) return;
+    } catch (error) {
+      if (mounted)
+        AppToast.showError(context, ErrorHandlerService.handle(error).message);
+      return;
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+    if (payload['mode'] != _mode ||
+        payload['scheduled_local'] !=
+            appointmentWallPayload(_date, _time.hour, _time.minute) ||
+        payload['type'] != _type ||
+        payload['duration_min'] != _durationMin ||
+        payload['child_id'] != _childId ||
+        payload['offline_location'] !=
+            (_mode == 'offline' ? _location.text.trim() : '')) {
+      if (mounted)
+        AppToast.showError(
+          context,
+          'The form changed while preparing confirmation. Review it and save again.',
+        );
       return;
     }
 
+    if (_centre && payload['therapist_id'] != _therapistId) {
+      AppToast.showError(
+        context,
+        'The selected therapist changed. Review the booking and save again.',
+      );
+      return;
+    }
     final ok = await ref.read(createSessionProvider.notifier).submit(payload);
     if (ok && mounted) {
       Navigator.pop(context, true);
@@ -149,7 +305,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       child: ChildDropdown(
         children: children,
         selectedChildId: _childId,
-        onChanged: (value) => setState(() => _childId = value),
+        onChanged: (value) => setState(() {
+          _childId = value;
+          _therapistId = null;
+        }),
         onRetry: () => ref.invalidate(therapistChildrenProvider),
       ),
     );
@@ -160,7 +319,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       child: SessionTypeSelector(
         sessionTypes: _sessionTypes,
         selectedType: _type,
-        onSelected: (value) => setState(() => _type = value),
+        onSelected: (value) => setState(() {
+          _type = value;
+          _therapistId = null;
+        }),
       ),
     );
 
@@ -294,7 +456,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                     ),
                     child: Form(
                       key: _formKey,
-                      child: _buildFormSections(responsive),
+                      child: Column(
+                        children: [
+                          _appointmentContext(),
+                          _buildFormSections(responsive),
+                        ],
+                      ),
                     ),
                   ),
                 ),

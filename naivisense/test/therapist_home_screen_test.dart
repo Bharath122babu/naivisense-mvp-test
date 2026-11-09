@@ -21,7 +21,12 @@ class _FakeAuthNotifier extends AuthNotifier {
   Future<AuthState> build() async {
     return const AuthState(
       status: AuthStatus.authenticated,
-      user: UserModel(id: 't1', name: 'Priyanka Verma', phone: '999', role: 'therapist'),
+      user: UserModel(
+        id: 't1',
+        name: 'Priyanka Verma',
+        phone: '999',
+        role: 'therapist',
+      ),
     );
   }
 }
@@ -36,6 +41,7 @@ Future<void> _pumpAt(WidgetTester tester, double width) async {
     ProviderScope(
       overrides: [
         authProvider.overrideWith(_FakeAuthNotifier.new),
+        therapistNotesOwedProvider.overrideWith((ref) async => 1),
         therapistChildrenProvider.overrideWith((ref) async => <ChildModel>[]),
         therapistSessionsProvider.overrideWith((ref) async => <SessionModel>[]),
         therapistPendingVerificationsProvider.overrideWith(
@@ -56,30 +62,28 @@ void main() {
     });
   }
 
-  testWidgets('Desktop sidebar is present at desktop width, absent below it', (
-    tester,
-  ) async {
-    await _pumpAt(tester, 1280);
-    expect(tester.takeException(), isNull);
-    expect(find.byType(BrandLogo), findsOneWidget);
-    expect(find.byTooltip('Refresh'), findsOneWidget);
-    expect(find.byTooltip('New Session'), findsOneWidget);
-    // "My Profile"/"Logout" exist twice at desktop: once in the sidebar,
-    // once in the header's own action icons (both stay rendered at every
-    // breakpoint, matching ParentHomeHeader/its sidebar's own redundancy).
-    expect(find.byTooltip('My Profile'), findsNWidgets(2));
-    expect(find.byTooltip('Logout'), findsNWidgets(2));
+  testWidgets(
+    'Workspace navigation and account actions have one entry per breakpoint',
+    (tester) async {
+      for (final width in [1280.0, 768.0, 390.0]) {
+        await _pumpAt(tester, width);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.text('AI Workspace'), findsOneWidget);
+        expect(find.text('Reviews & Feedback'), findsOneWidget);
+        expect(find.byTooltip('Refresh care data'), findsOneWidget);
+        expect(find.byTooltip('My Profile'), findsOneWidget);
+        expect(find.byTooltip('Logout'), findsOneWidget);
+        expect(find.text('1 past session still needs notes.'), findsOneWidget);
+        expect(
+          find.byType(BrandLogo),
+          width >= 1024 ? findsOneWidget : findsNothing,
+        );
+      }
+    },
+  );
 
-    await _pumpAt(tester, 768);
-    expect(tester.takeException(), isNull);
-    expect(find.byType(BrandLogo), findsNothing);
-
-    await _pumpAt(tester, 390);
-    expect(tester.takeException(), isNull);
-    expect(find.byType(BrandLogo), findsNothing);
-  });
-
-  testWidgets('FAB is present at mobile/tablet, absent at desktop (sidebar covers it)', (
+  testWidgets('Scheduling remains accessible at mobile, tablet and desktop', (
     tester,
   ) async {
     await _pumpAt(tester, 390);
@@ -89,6 +93,6 @@ void main() {
     expect(find.byType(FloatingActionButton), findsOneWidget);
 
     await _pumpAt(tester, 1280);
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
   });
 }

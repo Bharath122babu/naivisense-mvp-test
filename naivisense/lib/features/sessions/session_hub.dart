@@ -1,4 +1,5 @@
 import '../../core/utils/date_utils.dart';
+import '../../core/utils/string_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/services/api_service.dart';
@@ -70,6 +71,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
   List<String> get _paths => widget.feedbackOnly
       ? [
           _parent ? '/session-feedback/pending' : '/session-feedback',
+          if (_parent) '/session-feedback/mine',
           '/session-change-requests',
           if (!_parent) '/session-follow-ups',
         ]
@@ -90,6 +92,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
   List<String> get _labels => widget.feedbackOnly
       ? [
           _parent ? 'To review' : 'Reviews',
+          if (_parent) 'Submitted reviews',
           'Change requests',
           if (!_parent) 'Follow-ups',
         ]
@@ -141,7 +144,9 @@ class _SessionHubState extends ConsumerState<SessionHub> {
             params: {
               'limit': 25,
               'offset': more ? (_next ?? 0) : 0,
-              if (widget.childId != null && _paths[_tab] == '/sessions')
+              if (widget.childId != null &&
+                  (_paths[_tab] == '/sessions' ||
+                      _paths[_tab] == '/session-feedback/mine'))
                 'childId': widget.childId,
             },
           );
@@ -318,6 +323,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
     final reason = await _text('Follow-up resolution');
     if (reason == null) return;
     await _mutation('/sessions/${row['_id']}/follow-up', {
+      'expected_edit_version': row['updated_at'],
       'owner_id': row['follow_up_owner'],
       'due_at': row['follow_up_due'],
       'status': 'resolved',
@@ -395,6 +401,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                     : () async {
                         Navigator.pop(ctx);
                         await _mutation('/sessions/${row['_id']}/follow-up', {
+                          'expected_edit_version': row['updated_at'],
                           'owner_id': owner,
                           'due_at': due.toUtc().toIso8601String(),
                           'status': 'open',
@@ -448,7 +455,7 @@ class _SessionHubState extends ConsumerState<SessionHub> {
         automaticallyImplyLeading: !widget.embedded,
         title: Text(
           widget.feedbackOnly
-              ? 'Reviews & Feedback'
+              ? (_parent ? 'Feedback & Requests' : 'Reviews & Feedback')
               : 'Session feedback & follow-up',
         ),
       ),
@@ -519,7 +526,9 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                           padding: const EdgeInsets.all(24),
                           child: Text(
                             widget.feedbackOnly && _tab == 0
-                                ? 'No session reviews yet. Parent feedback will appear here after it is submitted.'
+                                ? (_parent
+                                      ? 'No completed sessions are waiting for your review.'
+                                      : 'No session reviews yet. Parent feedback will appear here after it is submitted.')
                                 : 'No items here yet.',
                           ),
                         ),
@@ -539,11 +548,17 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                                   ),
                                 Text(
                                   row['title']?.toString() ??
-                                      (_paths[_tab] == '/session-feedback'
+                                      ((_paths[_tab] == '/session-feedback' ||
+                                              _paths[_tab] ==
+                                                  '/session-feedback/mine')
                                           ? '${row['rating']} / 5 stars'
-                                          : row['kind']?.toString() ??
-                                                row['type']?.toString() ??
-                                                'Session'),
+                                          : row['kind'] != null
+                                          ? '${toTitleCase(row['kind'].toString())} request'
+                                          : row['type'] != null
+                                          ? SessionModel.labelForType(
+                                              row['type'].toString(),
+                                            )
+                                          : 'Session'),
                                   style: Theme.of(
                                     context,
                                   ).textTheme.titleMedium,
@@ -558,7 +573,13 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                                           'Preferred: ${_date(row['requested_at'])}',
                                         if (row['follow_up_due'] != null)
                                           'Follow-up due: ${_date(row['follow_up_due'])}',
-                                        row['status'],
+                                        if (row['status'] != null)
+                                          toTitleCase(
+                                            row['status'].toString().replaceAll(
+                                              '_',
+                                              ' ',
+                                            ),
+                                          ),
                                         row['comment'] ??
                                             row['reason'] ??
                                             row['body'],
@@ -682,6 +703,8 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                                                 {
                                                   'status': 'completed',
                                                   'reason': reason,
+                                                  'expected_edit_version':
+                                                      row['updated_at'],
                                                 },
                                                 post: true,
                                               );
@@ -699,6 +722,8 @@ class _SessionHubState extends ConsumerState<SessionHub> {
                                                 {
                                                   'status': 'no_show',
                                                   'reason': reason,
+                                                  'expected_edit_version':
+                                                      row['updated_at'],
                                                 },
                                                 post: true,
                                               );

@@ -92,7 +92,9 @@ class DietPlansRepository {
     try {
       final body = {'childId': childId, ...plan};
       final res = await _api.patch(
-        '/diet-plans/drafts/$draftId/update',
+        draftId.isEmpty
+            ? '/diet-plans/${plan['_id']}'
+            : '/diet-plans/drafts/$draftId/update',
         data: body,
       );
 

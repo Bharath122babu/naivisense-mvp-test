@@ -1,17 +1,17 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
+import 'package:naivisense/shared/widgets/open_session_meeting.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
-import 'package:naivisense/core/utils/date_utils.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/child.dart';
 import 'package:naivisense/data/models/session.dart';
 import 'package:naivisense/features/parent/providers/attendance_provider.dart';
 import 'package:naivisense/features/parent/providers/parent_provider.dart';
 import 'package:naivisense/shared/widgets/app_toast.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class SessionCard extends ConsumerStatefulWidget {
   final ChildModel child;
@@ -44,8 +44,8 @@ class _SessionCardState extends ConsumerState<SessionCard> {
     super.initState();
 
     // Refresh every 30 seconds so attendance button
-    // automatically becomes enabled after session ends.
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    // follows the server check-in window while this card is visible.
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) {
         setState(() {});
       }
@@ -62,23 +62,8 @@ class _SessionCardState extends ConsumerState<SessionCard> {
       widget.session.meetingLink != null &&
       widget.session.meetingLink!.trim().isNotEmpty;
 
-  Future<void> _openMeeting(BuildContext context) async {
-    if (!_hasMeeting) return;
-
-    try {
-      final uri = Uri.parse(widget.session.meetingLink!);
-
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        if (context.mounted) {
-          AppToast.showError(context, 'Unable to open Google Meet');
-        }
-      }
-    } catch (_) {
-      if (context.mounted) AppToast.showError(context, 'Invalid meeting link');
-    }
-  }
+  Future<void> _openMeeting(BuildContext context) =>
+      openSessionMeeting(context, widget.session.id);
 
   @override
   Widget build(BuildContext context) {
@@ -182,13 +167,22 @@ class _SessionCardState extends ConsumerState<SessionCard> {
                   children: [
                     _InfoChip(
                       icon: Icons.calendar_today_outlined,
-                      text: AppDateUtils.formatDate(session.scheduledAt),
+                      text: appointmentDate(
+                        session.centerScheduledAt ?? session.scheduledAt,
+                      ),
                     ),
 
                     _InfoChip(
                       icon: Icons.access_time_outlined,
-                      text: AppDateUtils.formatTime(session.scheduledAt),
+                      text: appointmentTime(
+                        session.centerScheduledAt ?? session.scheduledAt,
+                      ),
                     ),
+                    if (session.centerTimezone != null)
+                      _InfoChip(
+                        icon: Icons.public,
+                        text: session.centerTimezone!,
+                      ),
 
                     _InfoChip(
                       icon: Icons.timelapse_outlined,
@@ -315,9 +309,9 @@ class _SessionCardState extends ConsumerState<SessionCard> {
                           : const Icon(Icons.how_to_reg),
                       label: Text(
                         isLoading
-                            ? "Marking Attendance..."
+                            ? "Checking in..."
                             : session.canMarkAttendanceNow
-                            ? "Mark Attendance"
+                            ? "Check in"
                             : "Attendance Not Available",
                       ),
                     ),

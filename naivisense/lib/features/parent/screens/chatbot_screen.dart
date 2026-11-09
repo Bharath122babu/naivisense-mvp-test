@@ -34,6 +34,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
   bool _voiceUsed = false;
   VoiceInputService? _voice;
   bool _sending = false;
+  bool _closed = false;
   bool _loading = true;
   bool _needsName = false;
   String? _error;
@@ -56,40 +57,22 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     });
     final repository = ref.read(chatbotRepositoryProvider);
     try {
-      if (widget.clinical) {
-        _childName = widget.initialChild?.name ?? _nameController.text.trim();
-        if (_childName!.isEmpty) {
-          setState(() {
-            _needsName = true;
-            _loading = false;
-          });
-          return;
-        }
-        _threadId = 'clinical-session';
-        if (widget.initialChild != null) {
-          _clinicalChildId = widget.initialChild!.id;
-        } else {
-          final child = await repository.resolveChildName(_childName!);
-          if (!mounted || generation != _contextGeneration) return;
-          _clinicalChildId = child['child_id'] as String;
-          _childName = child['child_name'] as String;
-        }
-      } else {
-        final thread = await repository.getOrCreateThread(
-          childId: widget.initialChild?.id,
-          childName: _nameController.text.trim().isEmpty
-              ? null
-              : _nameController.text.trim(),
-        );
-        final messages = await repository.getMessages(thread.id);
-        if (!mounted || generation != _contextGeneration) return;
-        _threadId = thread.id;
-        _childName =
-            thread.childName ?? widget.initialChild?.name ?? thread.title;
-        _messages
-          ..clear()
-          ..addAll(messages);
-      }
+      final thread = await repository.getOrCreateThread(
+        childId: _clinicalChildId ?? widget.initialChild?.id,
+        childName: _nameController.text.trim().isEmpty
+            ? null
+            : _nameController.text.trim(),
+      );
+      final messages = await repository.getMessages(thread.id);
+      if (!mounted || generation != _contextGeneration) return;
+      _threadId = thread.id;
+      _closed = !thread.isActive;
+      _clinicalChildId = thread.childId;
+      _childName =
+          thread.childName ?? widget.initialChild?.name ?? thread.title;
+      _messages
+        ..clear()
+        ..addAll(messages);
       if (!mounted || generation != _contextGeneration) return;
       setState(() {
         _loading = false;
@@ -158,6 +141,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     final text = _controller.text.trim();
 
     if (text.isEmpty ||
+        _closed ||
         _threadId == null ||
         _sending ||
         _loading ||
@@ -189,19 +173,11 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
 
     try {
       final repository = ref.read(chatbotRepositoryProvider);
-      final reply = widget.clinical
-          ? await repository.clinicalChat(
-              childId: _clinicalChildId,
-              childName: _childName,
-              message: text,
-              inputMode: inputMode,
-              history: _messages.where((m) => !identical(m, userMsg)).toList(),
-            )
-          : await repository.sendMessage(
-              _threadId!,
-              text,
-              inputMode: inputMode,
-            );
+      final reply = await repository.sendMessage(
+        _threadId!,
+        text,
+        inputMode: inputMode,
+      );
 
       if (!mounted || generation != _contextGeneration) return;
 
@@ -258,7 +234,104 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     }
   }
 
+  Future<void> _openHistory() async {
+    if (_sending || _loading) return;
+    final generation = ++_contextGeneration;
+    final actorId = ref.read(authProvider).valueOrNull?.user?.id;
+    setState(() => _loading = true);
+    final repository = ref.read(chatbotRepositoryProvider);
+    try {
+      final threads = (await repository.getThreads())
+          .where(
+            (thread) =>
+                thread.childId == _clinicalChildId &&
+                thread.parentId == actorId,
+          )
+          .toList();
+      if (!mounted || generation != _contextGeneration) return;
+      final selected = await showDialog<ChatThreadModel>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Conversation history'),
+          children: [
+            if (threads.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No saved conversations.'),
+              ),
+            for (final thread in threads)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, thread),
+                child: Text(
+                  '${thread.title ?? 'Child chat'} · ${thread.createdAt.toLocal().toString().split('.').first} · ${thread.isActive ? 'Current' : 'Archived'}',
+                ),
+              ),
+          ],
+        ),
+      );
+      if (selected == null || !mounted || generation != _contextGeneration)
+        return;
+      final messages = await repository.getMessages(selected.id);
+      if (!mounted || generation != _contextGeneration) return;
+      setState(() {
+        _threadId = selected.id;
+        _closed = !selected.isActive;
+        _messages
+          ..clear()
+          ..addAll(messages);
+        _providerNote = _closed
+            ? 'Archived conversation. Open the current conversation to send a message.'
+            : 'AI availability is checked for each request';
+      });
+      _scrollToBottom(force: true);
+    } catch (error) {
+      if (mounted && generation == _contextGeneration)
+        AppToast.showError(context, ErrorHandlerService.handle(error).message);
+    } finally {
+      if (mounted && generation == _contextGeneration)
+        setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _newConversation() async {
+    if (_sending || _loading || _threadId == null) return;
+    if (_closed) {
+      await _init();
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Start a new conversation?'),
+        content: const Text(
+          'The current conversation will be kept in history. The new conversation starts without its previous messages.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Start new'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(chatbotRepositoryProvider).closeThread(_threadId!);
+      if (mounted) await _init();
+    } catch (error) {
+      if (mounted)
+        AppToast.showError(context, ErrorHandlerService.handle(error).message);
+    }
+  }
+
   Future<void> _changeChild() async {
+    if (_sending || _loading) return;
+    final generation = ++_contextGeneration;
     await ref.read(voiceInputProvider).cancel();
     if (!mounted) return;
     _nameController.clear();
@@ -285,19 +358,30 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         ],
       ),
     );
-    if (!mounted || name == null || name.isEmpty) return;
+    if (!mounted ||
+        generation != _contextGeneration ||
+        name == null ||
+        name.isEmpty)
+      return;
     setState(() => _loading = true);
     try {
       final child = await ref
           .read(chatbotRepositoryProvider)
           .resolveChildName(name);
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration) return;
       final childId = child['child_id'] as String;
+      final repository = ref.read(chatbotRepositoryProvider);
+      final thread = await repository.getOrCreateThread(childId: childId);
+      final messages = await repository.getMessages(thread.id);
+      if (!mounted || generation != _contextGeneration) return;
       setState(() {
-        if (childId != _clinicalChildId) {
-          ++_contextGeneration;
+        if (thread.id != _threadId) {
           _clinicalChildId = childId;
-          _messages.clear();
+          _threadId = thread.id;
+          _closed = !thread.isActive;
+          _messages
+            ..clear()
+            ..addAll(messages);
           _controller.clear();
           _voiceUsed = false;
         }
@@ -305,7 +389,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration) return;
       setState(() => _loading = false);
       AppToast.showError(context, _loadError(ErrorHandlerService.handle(e)));
     }
@@ -405,7 +489,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
                       ),
                     Text(
                       widget.clinical
-                          ? 'Clinical support · Conversation stays in this session'
+                          ? 'Clinical support · Private conversation saved to your account'
                           : 'Caregiver support · Published plans and shared progress',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
@@ -488,7 +572,11 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
                       ),
               ),
 
-            if (_threadId != null && !_loading && _error == null && !_needsName)
+            if (_threadId != null &&
+                !_closed &&
+                !_loading &&
+                _error == null &&
+                !_needsName)
               _buildInput(isMobile: isMobile),
           ],
         );
@@ -521,6 +609,18 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
             foregroundColor: Colors.white,
             elevation: 0,
             actions: [
+              IconButton(
+                tooltip: 'Conversation history',
+                onPressed: _sending || _loading ? null : _openHistory,
+                icon: const Icon(Icons.history),
+              ),
+              IconButton(
+                tooltip: _closed
+                    ? 'Open current conversation'
+                    : 'New conversation',
+                onPressed: _sending || _loading ? null : _newConversation,
+                icon: const Icon(Icons.add_comment_outlined),
+              ),
               Padding(
                 padding: EdgeInsets.only(right: isMobile ? 12 : 16),
                 child: Container(
@@ -679,23 +779,16 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
                   color: voice.listening ? Colors.red : AppColors.primaryBlue,
                 ),
               ),
-            GestureDetector(
-              onTap: _sending || voice.listening || voice.busy ? null : _send,
-              child: Container(
+            IconButton.filled(
+              tooltip: 'Send message',
+              onPressed: _sending || voice.listening || voice.busy
+                  ? null
+                  : _send,
+              constraints: BoxConstraints.tightFor(
                 width: sendButtonSize,
                 height: sendButtonSize,
-                decoration: BoxDecoration(
-                  color: _sending || voice.listening || voice.busy
-                      ? AppColors.textSecondary
-                      : AppColors.primaryBlue,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.send_rounded,
-                  color: Colors.white,
-                  size: iconSize,
-                ),
               ),
+              icon: Icon(Icons.send_rounded, size: iconSize),
             ),
           ],
         ),
@@ -780,6 +873,9 @@ class _MessageBubble extends StatelessWidget {
               Material(
                 color: AppColors.surface,
                 child: ExpansionTile(
+                  key: PageStorageKey(
+                    'chat-sources/${message.threadId}/${message.id}',
+                  ),
                   tilePadding: EdgeInsets.zero,
                   title: const Text(
                     'Records supplied to AI',

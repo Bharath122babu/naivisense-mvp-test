@@ -62,7 +62,10 @@ class SessionsRepository {
     Map<String, dynamic> payload,
   ) async {
     try {
-      final res = await _api.patch('/sessions/$sessionId', data: payload);
+      final res = await _api.patch(
+        '/sessions/$sessionId',
+        data: Map<String, dynamic>.from(payload)..remove('child_id'),
+      );
 
       return SessionModel.fromJson(res.data as Map<String, dynamic>);
     } catch (e) {

@@ -120,7 +120,9 @@ class DesignApi extends ApiService {
         type: DioExceptionType.badResponse,
       );
     }
-    if (path == '/sessions/next') {
+    if (path == '/sessions/notes-owed-count') {
+      data = {'count': 0};
+    } else if (path == '/sessions/next') {
       data = null;
     } else if (path == '/session-feedback/summary') {
       data = <String, dynamic>{};

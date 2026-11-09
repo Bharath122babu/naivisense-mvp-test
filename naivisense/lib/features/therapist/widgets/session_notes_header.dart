@@ -1,6 +1,6 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
-import 'package:naivisense/core/utils/date_utils.dart';
 import 'package:naivisense/core/utils/string_utils.dart';
 import 'package:naivisense/data/models/session.dart';
 
@@ -50,7 +50,7 @@ class SessionNotesHeader extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            '${session.typeLabel} · ${AppDateUtils.formatTime(session.scheduledAt)} · ${session.durationMin} min',
+            '${session.typeLabel} · ${appointmentDate(session.centerScheduledAt ?? session.scheduledAt)} · ${appointmentTime(session.centerScheduledAt ?? session.scheduledAt)} · ${session.durationMin} min',
             style: const TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 8),

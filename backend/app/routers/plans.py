@@ -384,6 +384,20 @@ def diet_approve(draft_id:str,user=Depends(require_roles("therapist","dietician"
     d=db.get(models.AiDraft,draft_id)
     if not d or d.center_id!=center_id_for(user) or d.type!="diet_plan":raise AppError(404,"NOT_FOUND","Draft not found")
     return diet_plan_dict(_approve_diet(db,user,d))
+@diet_router.patch('/{plan_id}')
+def diet_update(plan_id:str,data:dict=Body(...),user=Depends(require_roles('therapist','dietician')),db:Session=Depends(get_db,scope='function')):
+    p=db.get(models.DietPlan,plan_id)
+    if not p or p.center_id!=center_id_for(user):raise AppError(404,'NOT_FOUND','Plan not found')
+    get_child(db,user,p.child_id,True)
+    p=db.query(models.DietPlan).filter_by(id=plan_id).populate_existing().with_for_update().one()
+    from ..services.edit_versions import require_edit_version
+    require_edit_version(p,data.pop('expected_edit_version',None))
+    merged=_merge_patch(diet_plan_dict(p),data)
+    _preserve_logged_items(db,p,merged,'diet')
+    for key,value in _validate_diet(merged).items():setattr(p,key,value)
+    db.commit()
+    return diet_plan_dict(p)
+
 @diet_router.post("/{plan_id}/meals/{meal_id}/log")
 def diet_log(plan_id:str,meal_id:str,data:dict=Body(default={}),user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     p=db.get(models.DietPlan,plan_id)

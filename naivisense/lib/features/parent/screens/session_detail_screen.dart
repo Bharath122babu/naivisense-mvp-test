@@ -1,3 +1,4 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -217,8 +218,8 @@ class _OverviewCard extends StatelessWidget {
                   ),
                   r.gapH(4),
                   Text(
-                    '${AppDateUtils.formatDate(session.scheduledAt)} · '
-                    '${AppDateUtils.formatTime(session.scheduledAt)}',
+                    '${appointmentDate(session.centerScheduledAt ?? session.scheduledAt)} · '
+                    '${appointmentTime(session.centerScheduledAt ?? session.scheduledAt)}',
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: r.sp(13, tablet: 14, desktop: 15),

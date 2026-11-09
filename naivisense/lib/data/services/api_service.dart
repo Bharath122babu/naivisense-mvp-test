@@ -183,8 +183,12 @@ class ApiService {
       _mutate(() => _dio.put<T>(path, data: data));
   Future<Response<T>> patch<T>(String path, {dynamic data}) =>
       _mutate(() => _dio.patch<T>(path, data: data));
-  Future<Response<T>> delete<T>(String path) =>
-      _mutate(() => _dio.delete<T>(path));
+  Future<Response<T>> delete<T>(String path, {String? ifMatch}) => _mutate(
+    () => _dio.delete<T>(
+      path,
+      options: ifMatch == null ? null : Options(headers: {'If-Match': ifMatch}),
+    ),
+  );
   Future<Response<T>> postForm<T>(String path, FormData data) =>
       _mutate(() => _post<T>(path, data));
 
@@ -193,6 +197,7 @@ class ApiService {
       RegExp(
         r'^/sessions/[a-f0-9]{24}/(feedback|change-requests)$',
       ).hasMatch(path) ||
+      RegExp(r'^/chatbot/thread/[a-f0-9]{24}/messages$').hasMatch(path) ||
       path.endsWith('/ai-draft') ||
       path.startsWith('/chatbot/') ||
       path == '/rag';
@@ -222,6 +227,7 @@ class ApiService {
       RegExp(
         r'^/sessions/[a-f0-9]{24}/(feedback|change-requests)$',
       ).hasMatch(path) ||
+      RegExp(r'^/chatbot/thread/[a-f0-9]{24}/messages$').hasMatch(path) ||
       path.endsWith('/ai-draft') ||
       {
         '/ai/plan',

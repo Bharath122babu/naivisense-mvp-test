@@ -1,5 +1,6 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/child_directory.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/string_utils.dart';
 import 'package:naivisense/data/models/child.dart';
@@ -22,7 +23,7 @@ import '../screens/therapist_child_profile_screen.dart';
 /// match 16c (a rounded-rect badge, not a full pill).
 ({Color bg, Color fg, String label}) _severityMeta(String severity) {
   final Color color = switch (severity) {
-    'moderate' => AppColors.warmYellow,
+    'moderate' => AppColors.warning,
     'severe' => AppColors.softCoral,
     _ => AppColors.mintGreen, // 'mild' and any unrecognized value
   };
@@ -44,6 +45,7 @@ import '../screens/therapist_child_profile_screen.dart';
 /// presentation, not data or navigation.
 class ChildrenListSection extends StatelessWidget {
   final AsyncValue<List<ChildModel>> children;
+  final VoidCallback? onRetry;
 
   /// Already-loaded on Home (`therapistSessionsProvider`) and threaded
   /// through here — not a new fetch. Used to derive each card's own "next
@@ -54,6 +56,7 @@ class ChildrenListSection extends StatelessWidget {
   const ChildrenListSection({
     super.key,
     required this.children,
+    this.onRetry,
     required this.sessions,
   });
 
@@ -76,7 +79,10 @@ class ChildrenListSection extends StatelessWidget {
 
         children.when(
           loading: () => const sw.LoadingWidget(),
-          error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message),
+          error: (e, _) => sw.ErrorWidget(
+            message: ErrorHandlerService.handle(e).message,
+            onRetry: onRetry,
+          ),
           data: (list) {
             if (list.isEmpty) {
               return const sw.EmptyWidget(
@@ -85,32 +91,10 @@ class ChildrenListSection extends StatelessWidget {
               );
             }
 
-            final crossAxisCount = r.isMobile
-                ? 1
-                : r.isTablet
-                ? 2
-                : 3;
-
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: list.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxisCount,
-                crossAxisSpacing: r.w(16),
-                mainAxisSpacing: r.h(16),
-                // 16c's desktop card (severity accent bar, a real session
-                // sub-panel, a larger avatar) runs taller than 16a/16b's
-                // lighter divider-only treatment, so desktop gets its own
-                // shorter ratio rather than reusing tablet's.
-                childAspectRatio: r.isMobile
-                    ? 1.15
-                    : r.isTablet
-                    ? 1.25
-                    : 1.05,
-              ),
-              itemBuilder: (_, i) =>
-                  TherapistChildCard(child: list[i], sessions: sessions),
+            return ChildDirectory(
+              children: list,
+              cardBuilder: (child) =>
+                  TherapistChildCard(child: child, sessions: sessions),
             );
           },
         ),
@@ -122,7 +106,9 @@ class ChildrenListSection extends StatelessWidget {
 void _openProfile(BuildContext context, ChildModel child) {
   Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => TherapistChildProfileScreen(child: child)),
+    MaterialPageRoute(
+      builder: (_) => TherapistChildProfileScreen(child: child),
+    ),
   );
 }
 
@@ -163,80 +149,85 @@ class TherapistChildCard extends StatelessWidget {
           ?..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
     final next = (upcoming?.isNotEmpty ?? false) ? upcoming!.first : null;
 
-    final cardContent = SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              CircleAvatar(
-                radius: r.avatar(22, tablet: 24, desktop: 29),
-                backgroundColor: AppColors.primaryBlue.withValues(alpha: .15),
-                child: Text(
-                  child.name.isEmpty ? '?' : child.name[0].toUpperCase(),
-                  style: TextStyle(
-                    color: AppColors.primaryBlue,
-                    fontWeight: FontWeight.bold,
-                    fontSize: r.sp(15, tablet: 17, desktop: 20),
+    final cardContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              radius: r.avatar(22, tablet: 24, desktop: 29),
+              backgroundColor: AppColors.primaryBlue.withValues(alpha: .15),
+              child: Text(
+                child.name.isEmpty ? '?' : child.name[0].toUpperCase(),
+                style: TextStyle(
+                  color: AppColors.primaryBlue,
+                  fontWeight: FontWeight.bold,
+                  fontSize: r.sp(15, tablet: 17, desktop: 20),
+                ),
+              ),
+            ),
+
+            r.gapW(11, tablet: 12, desktop: 13),
+
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    toTitleCase(child.name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: r.sp(15, tablet: 15.5, desktop: 17),
+                      fontWeight: r.isDesktop
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                    ),
                   ),
-                ),
-              ),
 
-              r.gapW(11, tablet: 12, desktop: 13),
+                  r.gapH(2),
 
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      toTitleCase(child.name),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: r.sp(15, tablet: 15.5, desktop: 17),
-                        fontWeight: r.isDesktop
-                            ? FontWeight.w700
-                            : FontWeight.w600,
-                      ),
+                  Text(
+                    '${child.ageYears} yrs',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: r.sp(12, tablet: 12, desktop: 12.5),
                     ),
-
-                    r.gapH(2),
-
-                    Text(
-                      '${child.ageYears} yrs',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: r.sp(12, tablet: 12, desktop: 12.5),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            ),
 
-              // Flexible: on a narrow mobile card, the avatar + this chip
-              // (both fixed-size) could together be wider than the whole
-              // row even with the name/age Expanded shrunk to nothing —
-              // same overflow source ParentChildCard already guards.
-              Flexible(child: _SeverityChip(meta: severity, r: r)),
-            ],
-          ),
+            // Flexible: on a narrow mobile card, the avatar + this chip
+            // (both fixed-size) could together be wider than the whole
+            // row even with the name/age Expanded shrunk to nothing —
+            // same overflow source ParentChildCard already guards.
+            Flexible(
+              child: _SeverityChip(meta: severity, r: r),
+            ),
+          ],
+        ),
 
-          r.gapH(11, tablet: 12, desktop: 14),
+        r.gapH(11, tablet: 12, desktop: 14),
 
-          _DiagnosisChips(diagnosis: child.diagnosis, r: r),
+        _DiagnosisChips(diagnosis: child.diagnosis, r: r),
 
-          r.gapH(12, tablet: 13, desktop: 14),
+        r.gapH(12, tablet: 13, desktop: 14),
 
+        if (sessions.isLoading)
+          const Text('Loading next session…')
+        else if (sessions.hasError)
+          const Text('Sessions unavailable. Refresh care data to try again.')
+        else
           _UpcomingSessionBlock(session: next, r: r),
 
-          r.gapH(12, tablet: 13, desktop: 14),
+        r.gapH(12, tablet: 13, desktop: 14),
 
-          _ViewProfileButton(child: child, r: r),
-        ],
-      ),
+        _ViewProfileButton(child: child, r: r),
+      ],
     );
 
     return MouseRegion(

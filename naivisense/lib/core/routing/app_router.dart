@@ -1,3 +1,5 @@
+import '../../features/sessions/appointment_calendar.dart';
+import '../../features/center_head/widgets/google_calendar_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -166,7 +168,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (ctx, state) => _RouteChild(
               id: state.pathParameters['childId']!,
               extra: state.extra,
-              builder: (child) => ChildDetailScreen(child: child),
+              builder: (child) => ChildDetailScreen(
+                child: child,
+                initialTab: state.uri.queryParameters['tab'] == 'plan' ? 2 : 0,
+              ),
             ),
             routes: [
               GoRoute(
@@ -206,6 +211,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/center-head',
         builder: (ctx, _) => const CenterHeadHomeScreen(),
         routes: [
+          GoRoute(
+            path: 'calendar',
+            builder: (ctx, state) => GoogleCalendarScreen(
+              outcome: state.uri.queryParameters['google'],
+            ),
+          ),
+          GoRoute(
+            path: 'appointments',
+            builder: (ctx, state) => const AppointmentCalendar(),
+          ),
           GoRoute(
             path: 'enroll',
             builder: (ctx, _) => const EnrollmentWizardScreen(),

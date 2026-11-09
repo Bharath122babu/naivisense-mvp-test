@@ -1,4 +1,20 @@
 class DietPlanModel {
+  final String? editVersion;
+  final bool? serverCurrent;
+  bool get isCurrent {
+    final day = centerNow;
+    final offset = Duration(
+      seconds:
+          centerUtcOffsetSeconds ?? DateTime.now().timeZoneOffset.inSeconds,
+    );
+    final start = startDate.toUtc().add(offset);
+    final end = endDate.toUtc().add(offset);
+    final date = DateTime.utc(day.year, day.month, day.day);
+    return isActive &&
+        !date.isBefore(DateTime.utc(start.year, start.month, start.day)) &&
+        !date.isAfter(DateTime.utc(end.year, end.month, end.day));
+  }
+
   final int? centerUtcOffsetSeconds;
   DateTime get centerNow => centerUtcOffsetSeconds == null
       ? DateTime.now()
@@ -28,6 +44,8 @@ class DietPlanModel {
   final List<Guideline> safety;
 
   const DietPlanModel({
+    this.editVersion,
+    this.serverCurrent,
     this.centerUtcOffsetSeconds,
     required this.id,
     required this.childId,
@@ -49,6 +67,8 @@ class DietPlanModel {
 
   factory DietPlanModel.fromJson(Map<String, dynamic> json) {
     return DietPlanModel(
+      editVersion: json['updated_at']?.toString(),
+      serverCurrent: json['is_current'] as bool?,
       centerUtcOffsetSeconds: (json['center_utc_offset_seconds'] as num?)
           ?.toInt(),
       id: json['_id']?.toString() ?? '',
@@ -107,6 +127,7 @@ class DietPlanModel {
   Map<String, dynamic> toJson() {
     return {
       '_id': id,
+      if (editVersion != null) 'expected_edit_version': editVersion,
 
       'child_id': childId,
 
@@ -161,6 +182,8 @@ class DietPlanModel {
     List<Guideline>? safety,
   }) {
     return DietPlanModel(
+      editVersion: editVersion,
+      serverCurrent: serverCurrent,
       id: id ?? this.id,
       centerUtcOffsetSeconds: centerUtcOffsetSeconds,
       childId: childId ?? this.childId,
@@ -412,9 +435,12 @@ class GeneratedDietPlan {
     return GeneratedDietPlan(
       draftId: json['_id']?.toString() ?? '',
       plan: DietPlanModel.fromJson(
-        Map<String, dynamic>.from(
-          json['structured_content'] ?? <String, dynamic>{},
-        ),
+        Map<String, dynamic>.from({
+          ...Map<String, dynamic>.from(
+            json['structured_content'] as Map? ?? {},
+          ),
+          'updated_at': json['updated_at'],
+        }),
       ),
     );
   }

@@ -6,19 +6,21 @@ import '../../../data/services/error_handler_service.dart';
 import '../../../shared/widgets/app_toast.dart';
 
 class GoogleCalendarScreen extends StatelessWidget {
-  const GoogleCalendarScreen({super.key});
+  final String? outcome;
+  const GoogleCalendarScreen({super.key, this.outcome});
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Google Calendar')),
-    body: const SingleChildScrollView(
-      padding: EdgeInsets.all(16),
-      child: GoogleCalendarCard(),
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: GoogleCalendarCard(outcome: outcome),
     ),
   );
 }
 
 class GoogleCalendarCard extends ConsumerStatefulWidget {
-  const GoogleCalendarCard({super.key});
+  final String? outcome;
+  const GoogleCalendarCard({super.key, this.outcome});
   @override
   ConsumerState<GoogleCalendarCard> createState() => _GoogleCalendarCardState();
 }
@@ -93,12 +95,12 @@ class _GoogleCalendarCardState extends ConsumerState<GoogleCalendarCard>
         title: Text(
           disconnect
               ? 'Disconnect Google Calendar?'
-              : 'Sync upcoming online sessions?',
+              : 'Sync upcoming appointments?',
         ),
         content: Text(
           disconnect
               ? 'Stop centre scheduling access to this Google Calendar. Existing events remain in Google Calendar.'
-              : 'Create or update upcoming online session events and Google Meet links in the connected primary calendar.',
+              : 'Send generic appointment invitations to the current family and clinician. Online appointments include Meet; offline appointments are exported only when enabled. No clinical notes or diagnoses are sent.',
         ),
         actions: [
           TextButton(
@@ -129,7 +131,9 @@ class _GoogleCalendarCardState extends ConsumerState<GoogleCalendarCard>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('$count online sessions queued for Calendar sync.'),
+              content: Text(
+                '$count appointments queued for Calendar review. Queued does not mean synchronized.',
+              ),
             ),
           );
         }
@@ -138,6 +142,109 @@ class _GoogleCalendarCardState extends ConsumerState<GoogleCalendarCard>
       if (mounted) {
         AppToast.showError(context, ErrorHandlerService.handle(e).message);
       }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _load();
+      }
+    }
+  }
+
+  Future<void> _offlinePreference(bool value) async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          value
+              ? 'Export offline appointments?'
+              : 'Stop exporting offline appointments?',
+        ),
+        content: Text(
+          value
+              ? 'Google will receive generic invitations with locations for upcoming offline bookings. Current family and clinician email addresses are recipients. No clinical notes are shared.'
+              : 'Managed offline events will be removed from Google. The appointments remain in NaiviSense.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(googleCalendarRepositoryProvider).setOfflineExport(value);
+    } catch (error) {
+      if (mounted)
+        AppToast.showError(context, ErrorHandlerService.handle(error).message);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _load();
+      }
+    }
+  }
+
+  Future<void> _check() async {
+    setState(() => _busy = true);
+    try {
+      final count = await ref
+          .read(googleCalendarRepositoryProvider)
+          .checkUpcoming();
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '$count managed events queued for a read-only Google check.',
+            ),
+          ),
+        );
+    } catch (error) {
+      if (mounted)
+        AppToast.showError(context, ErrorHandlerService.handle(error).message);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _load();
+      }
+    }
+  }
+
+  Future<void> _retainOldEvents() async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Leave old events in their original account?'),
+        content: const Text(
+          'The disconnected account keeps its existing events and invitations. NaiviSense will stop managing those copies. Connecting another account and syncing can send new invitations and create additional copies. App bookings and clinical records stay saved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Retain old copies and allow account switch'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(googleCalendarRepositoryProvider).retainOldEvents();
+    } catch (error) {
+      if (mounted)
+        AppToast.showError(context, ErrorHandlerService.handle(error).message);
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -161,6 +268,22 @@ class _GoogleCalendarCardState extends ConsumerState<GoogleCalendarCard>
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
+            if (widget.outcome != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(switch (widget.outcome) {
+                  'connected' =>
+                    'Google account connected. Review the settings below before syncing appointments.',
+                  'cancelled' =>
+                    'Connection cancelled. Your appointments are unchanged.',
+                  'permission_required' =>
+                    'Calendar event access was not granted. Reconnect and approve the requested permission.',
+                  'account_change_blocked' =>
+                    'Reconnect the original Google account. Resolve its existing events before switching accounts.',
+                  _ =>
+                    'Google could not connect. Start again from this screen.',
+                }),
+              ),
             if (_busy) const LinearProgressIndicator(),
             if (_error != null)
               Text(_error!)
@@ -174,7 +297,7 @@ class _GoogleCalendarCardState extends ConsumerState<GoogleCalendarCard>
               ),
               const SizedBox(height: 8),
               const Text(
-                'The centre account manages online therapy events and Meet links in its primary Google calendar.',
+                'NaiviSense owns the appointment schedule. Google receives a managed copy in the connected primary calendar. Offline appointments always work without Google.',
               ),
               const SizedBox(height: 12),
               if (!connected)
@@ -182,10 +305,42 @@ class _GoogleCalendarCardState extends ConsumerState<GoogleCalendarCard>
                   onPressed: _busy || !configured ? null : _connect,
                   child: const Text('Connect Google Calendar'),
                 ),
+              if (!connected && _status!['state'] == 'disconnected')
+                TextButton(
+                  onPressed: _busy ? null : _retainOldEvents,
+                  child: const Text(
+                    'Resolve old events before switching accounts',
+                  ),
+                ),
+              if (_status!['last_success_at'] != null)
+                Text(
+                  'Last successful provider sync: ${_status!['last_success_at']}',
+                )
+              else
+                const Text(
+                  'No successful Calendar delivery has been recorded yet.',
+                ),
+              if (_status!['counts'] is Map)
+                Text(
+                  'Appointment sync states: ${(_status!['counts'] as Map).entries.map((entry) => '${entry.key}: ${entry.value}').join(' · ')}',
+                ),
               if (connected) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Export offline appointments too'),
+                  subtitle: const Text(
+                    'Includes location and invitations, without a Meet link. Turning this off removes managed offline events from Google; app bookings stay saved.',
+                  ),
+                  value: _status!['sync_offline'] == true,
+                  onChanged: _busy ? null : _offlinePreference,
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _check,
+                  child: const Text('Check Google for external changes'),
+                ),
                 FilledButton(
                   onPressed: _busy ? null : () => _action(disconnect: false),
-                  child: const Text('Sync upcoming online sessions'),
+                  child: const Text('Sync upcoming appointments'),
                 ),
                 TextButton(
                   onPressed: _busy ? null : () => _action(disconnect: true),

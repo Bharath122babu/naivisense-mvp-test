@@ -14,6 +14,8 @@ import 'package:naivisense/features/parent/widget/open_alerts_section.dart';
 import 'package:naivisense/features/parent/widget/section_header.dart';
 import 'package:naivisense/features/parent/widget/session_card.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
+import '../../../data/services/error_handler_service.dart';
+import '../../../shared/widgets/state_widgets.dart' as sw;
 
 /// Resolves a session's therapist name against the child's already-loaded
 /// therapist assignments — no new API call, matching by therapist id since
@@ -96,7 +98,7 @@ class ChildDetailTodayTab extends ConsumerWidget {
 /// Left column (tablet/desktop) — "Today"'s session list. A plain
 /// [StatelessWidget]: it only reads the already-resolved [AsyncValue]s
 /// passed in, no provider watches of its own.
-class _SessionsSection extends StatelessWidget {
+class _SessionsSection extends StatefulWidget {
   final ChildModel child;
   final AsyncValue<List<SessionModel>> pendingAttendance;
   final AsyncValue<List<SessionModel>> upcomingSessions;
@@ -106,6 +108,18 @@ class _SessionsSection extends StatelessWidget {
     required this.pendingAttendance,
     required this.upcomingSessions,
   });
+
+  @override
+  State<_SessionsSection> createState() => _SessionsSectionState();
+}
+
+class _SessionsSectionState extends State<_SessionsSection> {
+  int _visible = 3;
+  ChildModel get child => widget.child;
+  AsyncValue<List<SessionModel>> get pendingAttendance =>
+      widget.pendingAttendance;
+  AsyncValue<List<SessionModel>> get upcomingSessions =>
+      widget.upcomingSessions;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +144,10 @@ class _SessionsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'Today', icon: Icons.today_outlined),
+        const SectionHeader(
+          title: 'Sessions & attendance',
+          icon: Icons.today_outlined,
+        ),
 
         r.gapH(16),
 
@@ -154,7 +171,7 @@ class _SessionsSection extends StatelessWidget {
         else
           Column(
             children: [
-              for (final session in merged)
+              for (final session in merged.take(_visible))
                 Padding(
                   padding: EdgeInsets.only(bottom: r.h(12)),
                   child: SessionCard(
@@ -168,6 +185,18 @@ class _SessionsSection extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        if (!loading && !hasError && merged.length > _visible)
+          TextButton(
+            onPressed: () => setState(() => _visible += 3),
+            child: Text(
+              'Show more sessions (${merged.length - _visible} remaining)',
+            ),
+          ),
+        if (_visible > 3)
+          TextButton(
+            onPressed: () => setState(() => _visible = 3),
+            child: const Text('Show fewer sessions'),
           ),
       ],
     );
@@ -222,11 +251,22 @@ class _TasksSection extends ConsumerWidget {
               );
             }
 
-            final logs =
-                ref
-                    .watch(parentTaskLogsProvider(homePlan.childId))
-                    .valueOrNull ??
-                const [];
+            final taskLogs = ref.watch(
+              parentTaskLogsProvider(homePlan.childId),
+            );
+            if (taskLogs.isLoading) {
+              return const LinearProgressIndicator(
+                semanticsLabel: 'Loading task completion',
+              );
+            }
+            if (taskLogs.hasError) {
+              return sw.ErrorWidget(
+                message: ErrorHandlerService.handle(taskLogs.error!).message,
+                onRetry: () =>
+                    ref.invalidate(parentTaskLogsProvider(homePlan.childId)),
+              );
+            }
+            final logs = taskLogs.valueOrNull ?? const [];
             final tasks = tasksForToday(homePlan, logs);
 
             return _HomePlanCard(
@@ -235,7 +275,11 @@ class _TasksSection extends ConsumerWidget {
               total: tasks.length,
               r: r,
               child: tasks.isEmpty
-                  ? const EmptyHint(message: 'No tasks scheduled for today')
+                  ? EmptyHint(
+                      message: homePlan.isCurrent
+                          ? 'No tasks scheduled for today'
+                          : 'This plan is outside its active dates. Contact your care team.',
+                    )
                   : Column(
                       children: [
                         for (final entry in tasks)
@@ -243,6 +287,8 @@ class _TasksSection extends ConsumerWidget {
                             task: entry.task,
                             planId: homePlan.id,
                             logged: entry.logged,
+                            reviewStatus: entry.reviewStatus,
+                            enabled: homePlan.isCurrent,
                             onLogged: () => ref.invalidate(
                               parentTaskLogsProvider(homePlan.childId),
                             ),

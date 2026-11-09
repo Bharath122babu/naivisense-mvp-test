@@ -264,7 +264,7 @@ class _CenterHeadSidebarRailState extends State<CenterHeadSidebarRail>
                       ),
                       _RailItem(
                         icon: Icons.calendar_month_outlined,
-                        label: 'Google Calendar',
+                        label: 'Appointments',
                         onTap: widget.onCalendar,
                         animation: _labelReveal[2],
                         r: r,

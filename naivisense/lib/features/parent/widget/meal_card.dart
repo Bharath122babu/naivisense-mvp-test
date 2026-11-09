@@ -48,6 +48,8 @@ class MealCard extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: ExpansionTile(
+            key: PageStorageKey('meal/${meal.mealId}'),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             tilePadding: r.symmetricPadding(horizontal: 12, vertical: 2),
             childrenPadding: EdgeInsets.fromLTRB(r.w(12), 0, r.w(12), r.h(12)),
             leading: Icon(
@@ -64,7 +66,10 @@ class MealCard extends StatelessWidget {
                 if (meal.scheduledTime.trim().isNotEmpty) meal.scheduledTime,
                 if (meal.caloriesApprox > 0) '~${meal.caloriesApprox} kcal',
               ].join(' · '),
-              style: TextStyle(color: AppColors.primaryBlue, fontSize: r.sp(11)),
+              style: TextStyle(
+                color: AppColors.primaryBlue,
+                fontSize: r.sp(11),
+              ),
             ),
             children: [
               if ((meal.description ?? '').trim().isNotEmpty) ...[
@@ -72,7 +77,10 @@ class MealCard extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     meal.description!,
-                    style: TextStyle(fontSize: r.sp(12), color: AppColors.textSecondary),
+                    style: TextStyle(
+                      fontSize: r.sp(12),
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
                 r.gapH(8),
@@ -89,13 +97,18 @@ class MealCard extends StatelessWidget {
                         Expanded(
                           child: Text.rich(
                             TextSpan(
-                              style: TextStyle(fontSize: r.sp(12), color: AppColors.textPrimary),
+                              style: TextStyle(
+                                fontSize: r.sp(12),
+                                color: AppColors.textPrimary,
+                              ),
                               children: [
                                 TextSpan(text: food.name),
                                 if ((food.quantity ?? '').trim().isNotEmpty)
                                   TextSpan(
                                     text: '  —  ${food.quantity}',
-                                    style: TextStyle(color: AppColors.textSecondary),
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                               ],
                             ),
@@ -118,12 +131,19 @@ class MealCard extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline, size: r.icon(14), color: AppColors.textSecondary),
+                      Icon(
+                        Icons.info_outline,
+                        size: r.icon(14),
+                        color: AppColors.textSecondary,
+                      ),
                       r.gapW(6),
                       Expanded(
                         child: Text(
                           meal.instructions!,
-                          style: TextStyle(fontSize: r.sp(11.5), color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: r.sp(11.5),
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
                     ],

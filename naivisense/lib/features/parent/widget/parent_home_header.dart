@@ -1,5 +1,8 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
+import 'package:naivisense/features/sessions/appointment_calendar.dart';
 import 'package:naivisense/shared/widgets/account_menu.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/brand_logo.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_utils.dart';
@@ -13,11 +16,15 @@ class NextUpSummary {
   final String childName;
   final String sessionLabel;
   final DateTime scheduledAt;
+  final DateTime? displayAt;
+  final String? timezone;
 
   const NextUpSummary({
     required this.childName,
     required this.sessionLabel,
     required this.scheduledAt,
+    this.displayAt,
+    this.timezone,
   });
 }
 
@@ -31,15 +38,17 @@ class NextUpSummary {
 class ParentHomeHeader extends StatelessWidget {
   final String parentName;
   final NextUpSummary? nextUp;
-  final VoidCallback onAssistantTap;
+  final VoidCallback? onAssistantTap;
   final VoidCallback onLogoutTap;
+  final VoidCallback? onRefresh;
 
   const ParentHomeHeader({
     super.key,
     required this.parentName,
-    required this.onAssistantTap,
+    this.onAssistantTap,
     required this.onLogoutTap,
     this.nextUp,
+    this.onRefresh,
   });
 
   @override
@@ -50,6 +59,10 @@ class ParentHomeHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (r.isDesktop) ...[
+          const BrandLogo(size: 40),
+          const SizedBox(height: 12),
+        ],
         Text(
           AppDateUtils.formatDate(DateTime.now()),
           style: TextStyle(
@@ -107,8 +120,8 @@ class ParentHomeHeader extends StatelessWidget {
                 r.gapH(3),
 
                 Text(
-                  '${AppDateUtils.formatDate(nextUp!.scheduledAt)} · '
-                  '${AppDateUtils.formatTime(nextUp!.scheduledAt)}',
+                  '${appointmentDate(nextUp!.displayAt ?? nextUp!.scheduledAt)} · '
+                  '${appointmentTime(nextUp!.displayAt ?? nextUp!.scheduledAt)} · ${nextUp!.timezone ?? 'local time'}',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: .9),
                     fontSize: r.sp(13),
@@ -121,13 +134,30 @@ class ParentHomeHeader extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const AccountMenu(color: Colors.white),
-        _HeaderIconButton(
-          icon: Icons.auto_awesome_outlined,
-          tooltip: 'AI Assistant',
-          onTap: onAssistantTap,
-          r: r,
+        IconButton(
+          tooltip: 'Appointments',
+          icon: const Icon(Icons.calendar_month_outlined, color: Colors.white),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const AppointmentCalendar(),
+            ),
+          ),
         ),
+        if (onRefresh != null)
+          IconButton(
+            tooltip: 'Refresh care data',
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh, color: Colors.white),
+          ),
+        const AccountMenu(color: Colors.white),
+        if (onAssistantTap != null)
+          _HeaderIconButton(
+            icon: Icons.auto_awesome_outlined,
+            tooltip: 'AI Assistant',
+            onTap: onAssistantTap!,
+            r: r,
+          ),
         r.gapW(8),
         _HeaderIconButton(
           icon: Icons.logout,

@@ -107,8 +107,9 @@ final parentSessionsProvider = FutureProvider.autoDispose
     );
 
 final parentPendingAttendanceProvider = FutureProvider.autoDispose
-    .family<List<SessionModel>, String>(
-      (ref, childId) => resourceRead(
+    .family<List<SessionModel>, String>((ref, childId) {
+      ref.watch(parentTodayClockProvider);
+      return resourceRead(
         ref,
         resource: 'sessions',
         childId: childId,
@@ -117,8 +118,8 @@ final parentPendingAttendanceProvider = FutureProvider.autoDispose
               .read(sessionsRepositoryProvider)
               .getPendingAttendanceSessions(childId: childId);
         },
-      ),
-    );
+      );
+    });
 
 final parentUpcomingSessionsProvider = FutureProvider.autoDispose
     .family<List<SessionModel>, String>(

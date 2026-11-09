@@ -78,7 +78,10 @@ class AiDraftModel {
       // -------------------------------------------------------
       structuredContent:
           j['structured_content'] != null && j['structured_content'] is Map
-          ? Map<String, dynamic>.from(j['structured_content'] as Map)
+          ? {
+              ...Map<String, dynamic>.from(j['structured_content'] as Map),
+              'updated_at': j['updated_at'],
+            }
           : null,
 
       modelUsed: j['model_used'] as String? ?? '',

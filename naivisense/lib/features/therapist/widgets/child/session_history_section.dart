@@ -1,3 +1,4 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 import '../../../sessions/session_hub.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +9,6 @@ import 'package:naivisense/features/therapist/widgets/child/notes_preview.dart';
 import 'package:naivisense/features/therapist/widgets/child/section_title.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/date_utils.dart';
 import '../../../../data/models/child.dart';
 import '../../../../data/models/session.dart';
 import 'empty_message.dart';
@@ -170,7 +170,7 @@ class _SessionHistorySectionState extends ConsumerState<SessionHistorySection> {
                 ),
               ),
               ?showMoreButton,
-                SessionHistoryButton(childId: widget.child.id),
+              SessionHistoryButton(childId: widget.child.id),
             ],
           );
         },
@@ -227,9 +227,11 @@ class _HistoryListTile extends StatelessWidget {
                   SizedBox(height: r.h(2)),
                   Text(
                     session.status == 'cancelled'
-                        ? AppDateUtils.formatDate(session.scheduledAt)
-                        : '${AppDateUtils.formatDate(session.scheduledAt)} • '
-                              '${AppDateUtils.formatTime(session.scheduledAt)}',
+                        ? appointmentDate(
+                            session.centerScheduledAt ?? session.scheduledAt,
+                          )
+                        : '${appointmentDate(session.centerScheduledAt ?? session.scheduledAt)} • '
+                              '${appointmentTime(session.centerScheduledAt ?? session.scheduledAt)}',
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: r.sp(11.5),
@@ -272,8 +274,8 @@ class _HistoryDetailPane extends ConsumerWidget {
           ),
           SizedBox(height: r.h(2)),
           Text(
-            '${AppDateUtils.formatDate(session.scheduledAt)} • '
-            '${AppDateUtils.formatTime(session.scheduledAt)} • '
+            '${appointmentDate(session.centerScheduledAt ?? session.scheduledAt)} • '
+            '${appointmentTime(session.centerScheduledAt ?? session.scheduledAt)} • '
             '${session.durationMin} min',
             style: TextStyle(
               color: AppColors.textSecondary,
@@ -322,26 +324,31 @@ class _HistoryDetailPane extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             header(),
-            TextButton.icon(
-              onPressed: () async {
-                final updated = await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SessionNotesScreen(
-                      session: session,
-                      childName: child.name,
+            if (session.scheduledAt.isAfter(DateTime.now()))
+              const Text(
+                'Session notes become available when the session starts.',
+              )
+            else
+              TextButton.icon(
+                onPressed: () async {
+                  final updated = await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SessionNotesScreen(
+                        session: session,
+                        childName: child.name,
+                      ),
                     ),
-                  ),
-                );
+                  );
 
-                if (updated == true) {
-                  ref.invalidate(therapistSessionNotesProvider(session.id));
-                  ref.invalidate(therapistChildSessionsProvider(child.id));
-                }
-              },
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Add Notes'),
-            ),
+                  if (updated == true) {
+                    ref.invalidate(therapistSessionNotesProvider(session.id));
+                    ref.invalidate(therapistChildSessionsProvider(child.id));
+                  }
+                },
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Add Notes'),
+              ),
           ],
         ),
       );

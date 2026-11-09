@@ -2,7 +2,7 @@
 import json
 from datetime import datetime,timedelta,timezone
 from typing import Annotated,Literal
-from fastapi import APIRouter,Depends,Query
+from fastapi import APIRouter,Depends,Query,Header
 from pydantic import Field,StrictInt
 from sqlalchemy.orm import Session,object_session
 from sqlalchemy import func
@@ -42,6 +42,7 @@ class ChangeWrite(WriteContract):
     kind: Literal['cancel','reschedule']
     reason: Annotated[str,Field(min_length=1,max_length=2000)]
     requested_at: Annotated[str,Field(max_length=80)]|None=None
+    requested_local: Annotated[str,Field(max_length=80)]|None=None
 
 class DecisionWrite(WriteContract):
     status: Literal['accepted','declined']
@@ -127,6 +128,21 @@ def feedback_inbox(user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db
     return [_feedback_dict(r,user) for r in page.rows(q.order_by(models.SessionFeedback.created_at.desc(),models.SessionFeedback.id))]
 
 
+@router.get('/session-feedback/mine')
+def own_feedback(childId: str | None = Query(None, min_length=1, max_length=128), user=Depends(require_roles('parent')),
+                 db: Session = Depends(get_db, scope="function"), page: Page = Depends()):
+    # Ownership must still hold today; historical feedback alone grants no access.
+    q = db.query(models.SessionFeedback).filter_by(
+        center_id=center_id_for(user), parent_id=user.id,
+    ).filter(child_scope(db, user, models.SessionFeedback.child_id))
+    if childId is not None:
+        get_child(db, user, childId)
+        q = q.filter(models.SessionFeedback.child_id == childId)
+    return [_feedback_dict(row, user) for row in page.rows(q.order_by(
+        models.SessionFeedback.created_at.desc(), models.SessionFeedback.id,
+    ))]
+
+
 @router.get('/session-feedback/summary')
 def feedback_summary(days:int=Query(30,ge=1,le=365),user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     since=datetime.now(timezone.utc)-timedelta(days=days)
@@ -149,22 +165,31 @@ def feedback_reply(fid:str,data:ReplyWrite,user=Depends(require_roles(*STAFF)),d
 @router.get('/sessions/{sid}/note-draft')
 def draft_get(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     _ensure_session(db,user,sid,True)
-    row=db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).first()
-    return {'data':json.loads(decrypt_secret(row.content_encrypted)) if row else None}
+    from ..services.note_drafts import draft_for,draft_version
+    row=draft_for(db,sid,user.id)
+    return {'data':json.loads(decrypt_secret(row.content_encrypted)) if row else None,'draft_version':draft_version(row)}
 
 @router.put('/sessions/{sid}/note-draft')
 def draft_save(sid:str,data:SessionNotes,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     s=_ensure_session(db,user,sid,True)
     if s.status not in {'scheduled','completed'}:raise AppError(409,'INVALID_SESSION_STATE','This session cannot have draft notes')
-    row=db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).first()
+    from ..services.note_drafts import draft_for,draft_version,require_draft_version
+    row=draft_for(db,sid,user.id)
+    require_draft_version(row,data.expected_draft_version or 'none')
     if not row:row=models.SessionNoteDraft(center_id=s.center_id,child_id=s.child_id,session_id=s.id,actor_id=user.id);db.add(row)
-    row.content_encrypted=encrypt_secret(json.dumps(data.model_dump(mode='json'),ensure_ascii=False));db.commit()
-    return {'saved':True}
+    content=data.model_dump(mode='json',exclude={'expected_draft_version'})
+    row.content_encrypted=encrypt_secret(json.dumps(content,ensure_ascii=False));db.flush()
+    version=draft_version(row);db.commit()
+    return {'saved':True,'draft_version':version}
 
 @router.delete('/sessions/{sid}/note-draft')
-def draft_delete(sid:str,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
+def draft_delete(sid:str,if_match:str|None=Header(default=None),user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
     _ensure_session(db,user,sid,True)
-    db.query(models.SessionNoteDraft).filter_by(session_id=sid,actor_id=user.id).delete();db.commit();return {'deleted':True}
+    from ..services.note_drafts import draft_for,require_draft_version
+    row=draft_for(db,sid,user.id)
+    require_draft_version(row,if_match or 'none')
+    if row:db.delete(row)
+    db.commit();return {'deleted':True}
 
 @router.post('/sessions/{sid}/outcome')
 def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Session=Depends(get_db,scope="function")):
@@ -223,11 +248,13 @@ def follow_up(sid:str,data:FollowUpWrite,user=Depends(require_roles(*STAFF)),db:
         s=db.query(models.Session).filter_by(id=sid).populate_existing().with_for_update().first()
         if s.follow_up_owner!=user.id:raise AppError(409,'FOLLOW_UP_REASSIGNED','This follow-up has been reassigned')
     else:s=_ensure_session(db,user,sid,True)
+    from ..services.edit_versions import require_edit_version
+    require_edit_version(s,data.expected_edit_version)
     owner=ensure_same_center_user(db,user,data.owner_id,set(STAFF))
     get_child(db,owner,s.child_id)
     if data.status=='resolved' and not (data.resolution or '').strip():raise AppError(422,'VALIDATION_ERROR','Explain how the follow-up was resolved')
     s.follow_up_owner=owner.id;s.follow_up_due=parse_dt(data.due_at,'due_at');s.follow_up_status=data.status;s.follow_up_resolution=data.resolution
-    notify(db,owner.id,s,'Session follow-up assigned','session_follow_up','follow:'+sid+':'+data.due_at)
+    notify(db,owner.id,s,'Session follow-up resolved' if data.status=='resolved' else 'Session follow-up assigned','session_follow_up','follow:'+sid+':'+str(s.updated_at)+':'+data.status+':'+data.due_at)
     db.commit();return session_dict(s,user)
 
 @router.post('/sessions/{sid}/change-requests')
@@ -236,7 +263,8 @@ def change_create(sid:str,data:ChangeWrite,user=Depends(require_roles('parent'))
     s=_ensure_session(db,user,sid,True);_scheduled(s)
     if datetime.now(timezone.utc)>=aware(s.scheduled_at):raise AppError(409,'SESSION_STARTED','Contact your centre for a session that has already started')
     if not data.reason.strip():raise AppError(422,'VALIDATION_ERROR','Enter a reason')
-    requested=parse_dt(data.requested_at,'requested_at') if data.requested_at else None
+    from ..services.center_time import booking_start
+    requested=booking_start(db,user,{'scheduled_local':data.requested_local,'scheduled_at':data.requested_at}) if data.requested_at or data.requested_local else None
     if data.kind=='reschedule' and (not requested or requested<=datetime.now(timezone.utc)):raise AppError(422,'VALIDATION_ERROR','Choose a future date and time')
     if db.query(models.SessionChangeRequest).filter_by(session_id=sid,parent_id=user.id,status='pending').first():raise AppError(409,'REQUEST_PENDING','A change request is already pending')
     row=models.SessionChangeRequest(center_id=s.center_id,child_id=s.child_id,session_id=sid,parent_id=user.id,kind=data.kind,reason=data.reason.strip(),requested_at=requested)

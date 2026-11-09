@@ -1,4 +1,10 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
+import 'package:naivisense/features/sessions/appointment_calendar.dart';
 import 'package:flutter/material.dart';
+import '../../../center_head/screens/verification_queue_screen.dart';
+import '../../../../shared/widgets/brand_logo.dart';
+import '../../../../data/services/error_handler_service.dart';
+import '../../../../shared/widgets/state_widgets.dart' as sw;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -9,8 +15,6 @@ import 'package:naivisense/data/models/session.dart';
 import 'package:naivisense/data/repositories/verification_repository.dart';
 import 'package:naivisense/features/auth/providers/auth_provider.dart';
 import 'package:naivisense/features/therapist/screens/therapist_profile_screen.dart';
-import 'package:naivisense/features/therapist/widgets/session_card.dart'
-    show isNotesOwed;
 
 /// Soonest session that hasn't ended yet (in progress or upcoming), across
 /// all of a therapist's loaded sessions — computed client-side the same
@@ -22,11 +26,15 @@ class NextSessionSummary {
   final String childName;
   final String sessionLabel;
   final DateTime scheduledAt;
+  final DateTime? displayAt;
+  final String? timezone;
 
   const NextSessionSummary({
     required this.childName,
     required this.sessionLabel,
     required this.scheduledAt,
+    this.displayAt,
+    this.timezone,
   });
 }
 
@@ -41,13 +49,17 @@ class NextSessionSummary {
 class TherapistHomeHeader extends ConsumerWidget {
   final AsyncValue<List<ChildModel>> children;
   final AsyncValue<List<SessionModel>> sessions;
+  final AsyncValue<int> notesOwed;
   final AsyncValue<List<VerificationItem>> pending;
+  final VoidCallback? onRefresh;
 
   const TherapistHomeHeader({
     super.key,
     required this.children,
     required this.sessions,
+    required this.notesOwed,
     required this.pending,
+    this.onRefresh,
   });
 
   NextSessionSummary? _nextSession(
@@ -83,6 +95,8 @@ class TherapistHomeHeader extends ConsumerWidget {
       childName: childName,
       sessionLabel: soonest.typeLabel,
       scheduledAt: soonest.scheduledAt,
+      displayAt: soonest.centerScheduledAt,
+      timezone: soonest.centerTimezone,
     );
   }
 
@@ -93,13 +107,19 @@ class TherapistHomeHeader extends ConsumerWidget {
 
     final allSessions = sessions.valueOrNull ?? const <SessionModel>[];
     final childList = children.valueOrNull ?? const <ChildModel>[];
-    final notesOwedCount = allSessions.where(isNotesOwed).length;
+    final notesOwedCount = notesOwed.isLoading || notesOwed.hasError
+        ? 0
+        : notesOwed.valueOrNull ?? 0;
     final nextSession = _nextSession(allSessions, childList);
 
     final greeting = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (r.isDesktop) ...[
+          const BrandLogo(size: 40),
+          const SizedBox(height: 12),
+        ],
         Text(
           AppDateUtils.formatFullDate(DateTime.now()),
           style: TextStyle(
@@ -151,8 +171,8 @@ class TherapistHomeHeader extends ConsumerWidget {
                 ),
                 r.gapH(3),
                 Text(
-                  '${AppDateUtils.formatDate(nextSession.scheduledAt)} · '
-                  '${AppDateUtils.formatTime(nextSession.scheduledAt)}',
+                  '${appointmentDate(nextSession.displayAt ?? nextSession.scheduledAt)} · '
+                  '${appointmentTime(nextSession.displayAt ?? nextSession.scheduledAt)} · ${nextSession.timezone ?? 'local time'}',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: .9),
                     fontSize: r.sp(13),
@@ -165,6 +185,22 @@ class TherapistHomeHeader extends ConsumerWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        IconButton(
+          tooltip: 'Appointments',
+          icon: const Icon(Icons.calendar_month_outlined, color: Colors.white),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const AppointmentCalendar(),
+            ),
+          ),
+        ),
+        if (onRefresh != null)
+          IconButton(
+            tooltip: 'Refresh care data',
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh, color: Colors.white),
+          ),
         _HeaderIconButton(
           icon: Icons.person_outline,
           tooltip: 'My Profile',
@@ -328,8 +364,8 @@ class _NotesOwedBanner extends StatelessWidget {
           Expanded(
             child: Text(
               count == 1
-                  ? '1 session from earlier today still needs notes.'
-                  : '$count sessions from earlier today still need notes.',
+                  ? '1 past session still needs notes.'
+                  : '$count past sessions still need notes.',
               style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: r.sp(12.5, tablet: 13, desktop: 13.5),
@@ -342,24 +378,34 @@ class _NotesOwedBanner extends StatelessWidget {
   }
 }
 
-/// Design's "Parent task logs to verify" section, shown count-only: the
-/// design mockup draws individual rows with a "Verify" button, but that
-/// action isn't wired anywhere in the app yet (`VerificationRepository
-/// .verify()` has no caller, and `VerificationModel` carries no
-/// child/task name to show per row) — building it would be a new
-/// approve/reject feature, not a Home redesign. This keeps today's
-/// capability level (a count) but in the design's card treatment.
+/// Shows pending practice logs and opens the existing authorized review queue.
 class PendingVerificationSection extends StatelessWidget {
   final AsyncValue<List<VerificationItem>> pending;
+  final VoidCallback? onRefresh;
 
-  const PendingVerificationSection({super.key, required this.pending});
+  const PendingVerificationSection({
+    super.key,
+    required this.pending,
+    this.onRefresh,
+  });
 
   @override
   Widget build(BuildContext context) {
     final r = Responsive(context);
     final count = pending.valueOrNull?.length ?? 0;
 
-    if (pending.hasError || count == 0) return const SizedBox.shrink();
+    if (pending.isLoading) {
+      return const LinearProgressIndicator(
+        semanticsLabel: 'Loading verification queue',
+      );
+    }
+    if (pending.hasError) {
+      return sw.ErrorWidget(
+        message: ErrorHandlerService.handle(pending.error!).message,
+        onRetry: onRefresh,
+      );
+    }
+    if (count == 0) return const SizedBox.shrink();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -407,6 +453,19 @@ class PendingVerificationSection extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.fact_check_outlined),
+          label: const Text('Review practice logs'),
+          onPressed: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const VerificationQueueScreen(),
+              ),
+            );
+            if (context.mounted) onRefresh?.call();
+          },
         ),
       ],
     );

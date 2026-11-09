@@ -34,7 +34,9 @@ def _target(path, payload):
         'diet-plans': (models.DietPlan, {'therapist', 'dietician'}),
     }
     value = payload
-    if base == 'users':
+    if base == 'chatbot' and endpoint.endswith('/messages'):
+        cls, roles = models.ChatMessage, {'parent','center_head','therapist','lead_therapist','dietician','clinical_psychologist'}
+    elif base == 'users':
         roles = {'platform_admin'} if endpoint == 'users/center-heads' else {'center_head'}
         if endpoint == 'users/me/photo':
             roles = {'platform_admin', 'center_head', 'parent', 'therapist', 'lead_therapist', 'dietician', 'clinical_psychologist'}
@@ -94,6 +96,10 @@ def authorize(db, actor, path, payload, saved=None):
             or saved.get('actor_role') != actor.role or saved.get('resource') != cls.__tablename__
             or saved.get('id') != ident or saved.get('updated_at') != iso(getattr(row, 'updated_at', None))):
         _deny()
+    if cls is models.ChatMessage:
+        from ..routers.ai_rag import _thread
+        _thread(db,actor,row.thread_id)
+        return
     if cls is models.User:
         if path == '/api/v1/users/me/photo':
             if row.id != actor.id:

@@ -1,3 +1,5 @@
+import 'package:naivisense/features/therapist/widgets/session_card.dart'
+    show isNotesOwed;
 // Coverage for the Therapist Home gradient header, restyled to match
 // ParentHomeHeader's shape: date + "Hi {name}" greeting, a separate
 // translucent "Next session" card (shown only when one exists), Profile
@@ -98,6 +100,9 @@ Future<void> _pumpAt(
                 TherapistHomeHeader(
                   children: children,
                   sessions: sessions,
+                  notesOwed: sessions.whenData(
+                    (rows) => rows.where((s) => isNotesOwed(s)).length,
+                  ),
                   pending: pending,
                 ),
                 PendingVerificationSection(pending: pending),
@@ -108,7 +113,12 @@ Future<void> _pumpAt(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (pending.isLoading) {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  } else {
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -152,46 +162,47 @@ void main() {
     });
   }
 
-  testWidgets('Shows a "Next session" card for the soonest unfinished session', (
-    tester,
-  ) async {
-    // Ended already -> excluded. Upcoming, unfinished -> the one shown.
-    final sessions = [
-      _session(
-        id: 'past',
-        status: 'scheduled',
-        scheduledAt: _now.subtract(const Duration(hours: 3)),
-      ),
-      _session(
-        id: 'next',
-        status: 'scheduled',
-        scheduledAt: _now.add(const Duration(hours: 2)),
-        childId: 'c2',
-        type: 'ot',
-      ),
-      _session(
-        id: 'later',
-        status: 'scheduled',
-        scheduledAt: _now.add(const Duration(days: 1)),
-        childId: 'c1',
-      ),
-    ];
+  testWidgets(
+    'Shows a "Next session" card for the soonest unfinished session',
+    (tester) async {
+      // Ended already -> excluded. Upcoming, unfinished -> the one shown.
+      final sessions = [
+        _session(
+          id: 'past',
+          status: 'scheduled',
+          scheduledAt: _now.subtract(const Duration(hours: 3)),
+        ),
+        _session(
+          id: 'next',
+          status: 'scheduled',
+          scheduledAt: _now.add(const Duration(hours: 2)),
+          childId: 'c2',
+          type: 'ot',
+        ),
+        _session(
+          id: 'later',
+          status: 'scheduled',
+          scheduledAt: _now.add(const Duration(days: 1)),
+          childId: 'c1',
+        ),
+      ];
 
-    await _pumpAt(
-      tester,
-      390,
-      children: AsyncValue.data(childList),
-      sessions: AsyncValue.data(sessions),
-      pending: const AsyncValue.data([]),
-    );
+      await _pumpAt(
+        tester,
+        390,
+        children: AsyncValue.data(childList),
+        sessions: AsyncValue.data(sessions),
+        pending: const AsyncValue.data([]),
+      );
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('Next session'), findsOneWidget);
-    expect(
-      find.textContaining('Meera Krishnan · Occupational Therapy'),
-      findsOneWidget,
-    );
-  });
+      expect(tester.takeException(), isNull);
+      expect(find.text('Next session'), findsOneWidget);
+      expect(
+        find.textContaining('Meera Krishnan · Occupational Therapy'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('"Next session" card is absent when nothing is upcoming', (
     tester,
@@ -218,10 +229,7 @@ void main() {
       pending: const AsyncValue.data([]),
     );
     expect(tester.takeException(), isNull);
-    expect(
-      find.text('1 session from earlier today still needs notes.'),
-      findsOneWidget,
-    );
+    expect(find.text('1 past session still needs notes.'), findsOneWidget);
   });
 
   testWidgets('Notes-owed banner is absent when nothing is owed', (
@@ -264,28 +272,30 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Parent task logs to verify'), findsOneWidget);
+    expect(find.text('Review practice logs'), findsOneWidget);
     expect(
       find.text('2 parent task logs are waiting on your review.'),
       findsOneWidget,
     );
   });
 
-  testWidgets('Loading/error states for children/sessions/pending do not crash', (
-    tester,
-  ) async {
-    await _pumpAt(
-      tester,
-      390,
-      children: const AsyncValue.loading(),
-      sessions: AsyncValue.error('network error', StackTrace.empty),
-      pending: const AsyncValue.loading(),
-    );
-    expect(tester.takeException(), isNull);
-    // No next session, no notes-owed banner, no verification section —
-    // every derived value falls back to empty/0 rather than crashing.
-    expect(find.text('Next session'), findsNothing);
-    expect(find.text('Parent task logs to verify'), findsNothing);
-  });
+  testWidgets(
+    'Loading/error states for children/sessions/pending do not crash',
+    (tester) async {
+      await _pumpAt(
+        tester,
+        390,
+        children: const AsyncValue.loading(),
+        sessions: AsyncValue.error('network error', StackTrace.empty),
+        pending: const AsyncValue.loading(),
+      );
+      expect(tester.takeException(), isNull);
+      // A pending queue stays visibly loading instead of claiming no work.
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('Next session'), findsNothing);
+      expect(find.text('Parent task logs to verify'), findsNothing);
+    },
+  );
 
   testWidgets('Tapping the Profile icon navigates to the Profile screen', (
     tester,

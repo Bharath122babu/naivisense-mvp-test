@@ -233,6 +233,8 @@ app.include_router(admin_router,prefix=prefix)
 for r in [auth_router,users_router,children_router,assessments_router,sessions_router,notes_router,timing_router,home_router,diet_router,verification_router,alerts_router,concerns_router,goals_router,reviews_router,videos_router,diet_requests_router,attendance_router,notifications_router,google_router,rag_router,reports_router,ai_router,chat_router,payments_router,settings_router,parent_router,media_router]: app.include_router(r,prefix=prefix)
 app.include_router(workflow_router,prefix=prefix)
 app.include_router(knowledge_jobs_router,prefix=prefix)
+from .routers.form_drafts import router as form_drafts_router
+app.include_router(form_drafts_router,prefix=prefix)
 
 @app.get("/health")
 def health():return {"status":"ok","version":"2.0.0","release_commit":settings.release_commit or None}

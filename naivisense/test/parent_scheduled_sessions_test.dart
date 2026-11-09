@@ -118,4 +118,25 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Unable to load scheduled sessions'), findsOneWidget);
   });
+  testWidgets(
+    'Recurring schedules display the therapy name instead of API codes',
+    (tester) async {
+      await _pumpAt(
+        tester,
+        390,
+        const AsyncValue.data([
+          ScheduledSessionModel(
+            therapyType: 'sensory_integration',
+            days: [1],
+            fromTime: '10:00',
+            toTime: '10:45',
+            hasPendingAttendance: false,
+            enrollmentMode: 'offline',
+          ),
+        ]),
+      );
+      expect(find.text('Sensory Integration'), findsOneWidget);
+      expect(find.text('sensory_integration'), findsNothing);
+    },
+  );
 }

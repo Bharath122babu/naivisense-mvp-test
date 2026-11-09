@@ -1,10 +1,10 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/features/therapist/providers/therapist_provider.dart';
 import 'package:naivisense/features/therapist/widgets/child/notes_preview.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/date_utils.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../data/models/child.dart';
 import '../../../../data/models/session.dart';
@@ -17,7 +17,7 @@ import '../../screens/session_notes_screen.dart';
     switch (status) {
       'completed' => (color: AppColors.mintGreen, label: 'Completed'),
       'cancelled' => (color: AppColors.softCoral, label: 'Cancelled'),
-      _ => (color: AppColors.warmYellow, label: 'Scheduled'),
+      _ => (color: AppColors.warning, label: 'Scheduled'),
     };
 
 class SessionHistoryRow extends ConsumerWidget {
@@ -113,7 +113,9 @@ class SessionHistoryRow extends ConsumerWidget {
                 ),
               ),
 
-              error: (_, _) => const SizedBox.shrink(),
+              error: (_, _) => const Text(
+                'Notes could not load. Refresh child records to retry.',
+              ),
 
               data: (notes) {
                 if (notes == null) {
@@ -143,7 +145,9 @@ class SessionHistoryRow extends ConsumerWidget {
                 );
               },
             ),
-          ] else if (expanded && session.status == 'scheduled') ...[
+          ] else if (expanded &&
+              session.status == 'scheduled' &&
+              !session.scheduledAt.isAfter(DateTime.now())) ...[
             responsive.gapH(8),
 
             TextButton.icon(
@@ -200,8 +204,8 @@ class _SessionInfo extends StatelessWidget {
         responsive.gapH(4),
 
         Text(
-          '${AppDateUtils.formatDate(session.scheduledAt)} • '
-          '${AppDateUtils.formatTime(session.scheduledAt)} • '
+          '${appointmentDate(session.centerScheduledAt ?? session.scheduledAt)} • '
+          '${appointmentTime(session.centerScheduledAt ?? session.scheduledAt)} • '
           '${session.durationMin} min',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: AppColors.textSecondary,

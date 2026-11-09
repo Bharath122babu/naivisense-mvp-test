@@ -7,6 +7,65 @@ from test_backend import bootstrap
 @pytest.fixture
 def family(client):return bootstrap(client,'Session workflow')
 
+def test_private_draft_conflicts_preserve_newer_editor(client,family):
+    sid=session(family,'scheduled');path=f'/api/v1/sessions/{sid}/note-draft'
+    base=client.get('/api/v1/sessions/'+sid,headers=family['T']).json()['updated_at']
+    first=client.put(path,headers=family['T'],json={'notes':'First editor','expected_draft_version':'none','expected_edit_version':base})
+    assert first.status_code==200,first.text
+    version=first.json()['draft_version']
+    newer=client.put(path,headers=family['T'],json={'notes':'Newer editor','expected_draft_version':version,'expected_edit_version':base})
+    assert newer.status_code==200,newer.text
+    for result in (
+        client.put(path,headers=family['T'],json={'notes':'Stale overwrite','expected_draft_version':version}),
+        client.delete(path,headers={**family['T'],'If-Match':version}),
+        client.post(f'/api/v1/session-notes/{sid}/notes',headers=family['T'],json={'notes':'Stale final notes','expected_draft_version':version,'expected_edit_version':base}),
+    ):
+        assert result.status_code==409,result.text
+    assert client.get(path,headers=family['T']).json()['data']['notes']=='Newer editor'
+    saved=client.post(f'/api/v1/session-notes/{sid}/notes',headers=family['T'],json={'notes':'Final private notes','publish_to_parent':False,'expected_draft_version':newer.json()['draft_version'],'expected_edit_version':base})
+    assert saved.status_code==200,saved.text
+    assert client.get(path,headers=family['T']).json()['data'] is None
+    assert client.get('/api/v1/sessions/'+sid,headers=family['P']).json()['notes'] is None
+
+
+def test_follow_up_stale_edits_cannot_reopen_resolution(client,family):
+    sid=session(family,'completed');path=f'/api/v1/sessions/{sid}/follow-up'
+    base=client.get('/api/v1/sessions/'+sid,headers=family['H']).json()['updated_at']
+    data={'owner_id':family['therapist']['_id'],'due_at':(datetime.now(timezone.utc)+timedelta(days=1)).isoformat(),'expected_edit_version':base}
+    assigned=client.patch(path,headers=family['H'],json=data)
+    assert assigned.status_code==200,assigned.text
+    resolved=client.patch(path,headers=family['T'],json={**data,'status':'resolved','resolution':'Spoke with parent','expected_edit_version':assigned.json()['updated_at']})
+    assert resolved.status_code==200,resolved.text
+    assert client.patch(path,headers=family['H'],json=data).status_code==409
+    with SessionLocal() as db:
+        assert db.get(models.Session,sid).follow_up_status=='resolved'
+        notices=db.query(models.Notification).filter_by(user_id=family['therapist']['_id'],type='session_follow_up').all()
+        assert any(n.title=='Session follow-up resolved' for n in notices)
+
+
+def test_pending_checkin_matches_allowed_window(client,family):
+    now=datetime.now(timezone.utc);ids={}
+    with SessionLocal() as db:
+        for label,status,start,end in (
+            ('early','scheduled',now+timedelta(minutes=20),now+timedelta(minutes=65)),
+            ('completed','completed',now-timedelta(minutes=60),now-timedelta(minutes=15)),
+            ('expired','scheduled',now-timedelta(hours=4),now-timedelta(hours=3)),
+            ('future','scheduled',now+timedelta(hours=1),now+timedelta(hours=2)),
+            ('missed','no_show',now-timedelta(minutes=60),now-timedelta(minutes=15)),
+        ):
+            row=models.Session(center_id=family['center']['id'],child_id=family['child']['_id'],therapist_id=family['therapist']['_id'],scheduled_at=start,end_at=end,type='speech',status=status)
+            db.add(row);db.flush();ids[label]=row.id
+        db.commit()
+    response=client.get('/api/v1/sessions/pending-attendance',headers=family['P'])
+    assert response.status_code==200,response.text
+    found={s['_id'] for s in response.json()}
+    assert ids['early'] in found and ids['completed'] in found
+    assert not ({ids['expired'],ids['future'],ids['missed']} & found)
+    response=client.get(f"/api/v1/parent/child/{family['child']['_id']}/sessions/pending-attendance",headers=family['P'])
+    assert response.status_code==200,response.text
+    assert {row['_id'] for row in response.json()}==found
+    assert all(row['hasPendingAttendance'] for row in response.json())
+
 def session(family,status='completed',future=False):
     now=datetime.now(timezone.utc);start=now+timedelta(days=2) if future else now-timedelta(days=1)
     with SessionLocal() as db:
@@ -49,6 +108,58 @@ def test_invalid_ratings_rejected(client,family,rating):
 def test_feedback_requires_completion(client,family):
     sid=session(family,'cancelled')
     assert client.post(f'/api/v1/sessions/{sid}/feedback',headers=family['P'],json={'rating':3}).status_code==409
+
+
+def test_notes_owed_count_includes_past_owned_sessions_only(client, family):
+    session(family, 'scheduled')
+    session(family, 'scheduled')
+    session(family, 'scheduled', True)
+    session(family, 'completed')
+    session(family, 'cancelled')
+    other = bootstrap(client, 'Notes count isolation')
+    session(other, 'scheduled')
+    path = '/api/v1/sessions/notes-owed-count'
+    result = client.get(path, headers=family['T'])
+    assert result.status_code == 200, result.text
+    assert result.json() == {'count': 2}
+    assert client.get(path, headers=other['T']).json() == {'count': 1}
+    assert client.get(path, headers=family['P']).status_code == 403
+    assert client.get(path, headers=family['H']).status_code == 403
+    with SessionLocal() as db:
+        db.query(models.ChildTherapist).filter_by(child_id=family['child']['_id'],
+                                                 therapist_id=family['therapist']['_id']).delete()
+        db.commit()
+    assert client.get(path, headers=family['T']).json() == {'count': 0}
+
+
+def test_parent_submitted_feedback_is_scoped_paginated_and_private(client, family):
+    ids = [session(family), session(family)]
+    for sid in ids:
+        result = client.post(f'/api/v1/sessions/{sid}/feedback', headers=family['P'],
+                             json={'rating': 4, 'comment': 'Helpful practice'})
+        assert result.status_code == 200
+        reply = client.patch(f"/api/v1/session-feedback/{result.json()['_id']}/reply",
+                             headers=family['T'], json={'reply': 'Thank you for the review'})
+        assert reply.status_code == 200
+    other = bootstrap(client, 'Own feedback isolation')
+    sid = session(other)
+    assert client.post(f'/api/v1/sessions/{sid}/feedback', headers=other['P'],
+                       json={'rating': 1, 'comment': 'OTHER FAMILY'}).status_code == 200
+    path = '/api/v1/session-feedback/mine'
+    first = client.get(path, headers=family['P'], params={'limit': 1})
+    assert first.status_code == 200, first.text
+    assert len(first.json()) == 1 and first.headers.get('x-next-offset') == '1'
+    second = client.get(path, headers=family['P'], params={'limit': 1, 'offset': 1})
+    rows = first.json() + second.json()
+    assert {row['session_id'] for row in rows} == set(ids)
+    assert all(row['reply'] == 'Thank you for the review' and 'history' not in row for row in rows)
+    assert 'OTHER FAMILY' not in first.text + second.text
+    assert client.get(path, headers=family['T']).status_code == 403
+    assert client.get(path, headers=family['P'], params={'childId': other['child']['_id']}).status_code in {403, 404}
+    with SessionLocal() as db:
+        db.get(models.Child, family['child']['_id']).parent_id = other['parent']['_id']
+        db.commit()
+    assert client.get(path, headers=family['P']).json() == []
 
 def test_therapist_overview_ratings_are_live_and_centre_scoped(client,family):
     first=session(family);second=session(family)

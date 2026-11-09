@@ -33,6 +33,7 @@ class RecentActivitySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessions = ref.watch(centreRecentSessionsProvider);
     return ExpansionTile(
+      key: const PageStorageKey('centre-recent-activity'),
       tilePadding: EdgeInsets.zero,
       initiallyExpanded: initiallyExpanded,
       title: const Text(

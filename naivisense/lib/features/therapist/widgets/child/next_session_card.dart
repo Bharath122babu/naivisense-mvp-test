@@ -1,24 +1,31 @@
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/date_utils.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../data/models/session.dart';
+import '../../../../data/services/error_handler_service.dart';
+import '../../../../shared/widgets/state_widgets.dart' as sw;
 
 class NextSessionCard extends StatelessWidget {
   final AsyncValue<SessionModel?> nextSession;
+  final VoidCallback? onRetry;
 
-  const NextSessionCard({super.key, required this.nextSession});
+  const NextSessionCard({super.key, required this.nextSession, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
     final responsive = Responsive(context);
 
     return nextSession.when(
-      loading: () => const SizedBox.shrink(),
+      loading: () =>
+          const LinearProgressIndicator(semanticsLabel: 'Loading next session'),
 
-      error: (_, _) => const SizedBox.shrink(),
+      error: (error, _) => sw.ErrorWidget(
+        message: ErrorHandlerService.handle(error).message,
+        onRetry: onRetry,
+      ),
 
       data: (session) {
         if (session == null) {
@@ -121,12 +128,16 @@ class NextSessionCard extends StatelessWidget {
                       children: [
                         _InfoChip(
                           icon: Icons.calendar_today_outlined,
-                          text: AppDateUtils.formatDate(session.scheduledAt),
+                          text: appointmentDate(
+                            session.centerScheduledAt ?? session.scheduledAt,
+                          ),
                         ),
 
                         _InfoChip(
                           icon: Icons.access_time_outlined,
-                          text: AppDateUtils.formatTime(session.scheduledAt),
+                          text: appointmentTime(
+                            session.centerScheduledAt ?? session.scheduledAt,
+                          ),
                         ),
 
                         _InfoChip(

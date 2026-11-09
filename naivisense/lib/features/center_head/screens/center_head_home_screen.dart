@@ -81,7 +81,7 @@ class _CentreNavigationState extends State<_CentreNavigation> {
             NavigationDestination(
               icon: Icon(Icons.rate_review_outlined),
               selectedIcon: Icon(Icons.rate_review),
-              label: 'Reviews & Feedback',
+              label: 'Reviews',
             ),
           ],
         ),

@@ -26,6 +26,7 @@ def eligible(path,method):
         or re.fullmatch(r'/api/v1/users/therapists/[a-f0-9]{24}/(photo|degree|identity)',path)
         or re.fullmatch(r'/api/v1/(home|diet)-plans/[a-f0-9]{24}/ai-draft',path)
         or re.fullmatch(r'/api/v1/sessions/[a-f0-9]{24}/(feedback|change-requests)',path)
+        or re.fullmatch(r'/api/v1/chatbot/thread/[a-f0-9]{24}/messages',path)
         or path in {'/api/v1/ai/plan','/api/v1/ai/therapy-plan','/api/v1/ai/home-plan','/api/v1/ai/diet-summary','/api/v1/ai/reinforcement-activities','/api/v1/ai/insights-v2'}
     )
 
@@ -62,6 +63,17 @@ def commit_result(db,payload,status=200):
     db.flush()
     from .media_catalog import references
     from . import models
+    # Remove the corresponding private form draft in the same transaction as
+    # its submitted record, so a lost cleanup response cannot resurrect it.
+    path=current_operation_path.get() or ''
+    actor_id=db.info.get('actor_id')
+    draft_key=None
+    if path.endswith('/children'):draft_key='child-enrollment:new'
+    elif path.endswith('/users/therapists'):draft_key='staff-enrollment:new'
+    elif path.endswith('/assessments') and isinstance(payload,dict) and payload.get('child_id') and payload.get('type'):
+        draft_key=f"assessment:{payload['child_id']}:{payload['type']}"
+    if actor_id and draft_key:
+        db.query(models.FormDraft).filter_by(actor_id=actor_id,draft_key=draft_key).delete()
     for relative in references(jsonable_encoder(payload)):
         asset=db.query(models.MediaAsset).filter_by(url='/api/v1/media/'+relative).first()
         if asset and asset.state=='unlinked':

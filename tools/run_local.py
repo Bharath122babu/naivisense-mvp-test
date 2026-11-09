@@ -97,6 +97,39 @@ def _venv_python() -> Path:
     return VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
+def load_local_google_env(env, path=None):
+    """Load private OAuth settings without logging credentials."""
+    from urllib.parse import urlsplit
+    path = path or LOCAL / 'google.env'
+    if not path.exists():
+        return
+    if not path.is_file() or path.is_symlink():
+        raise ValueError('Google configuration must be a regular private file')
+    values = {}
+    allowed = {'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI', 'PUBLIC_APP_URL'}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if '=' not in line:
+            raise ValueError('Google configuration requires KEY=value entries')
+        key, value = line.split('=', 1)
+        key, value = key.strip(), value.strip().strip('\"\'')
+        if key not in allowed or key in values or not value:
+            raise ValueError('Invalid or duplicate Google configuration setting')
+        values[key] = value
+    if not all(values.get(key) for key in ('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI')):
+        raise ValueError('Google configuration requires client ID, secret and redirect URI')
+    for key in ('GOOGLE_REDIRECT_URI', 'PUBLIC_APP_URL'):
+        if key not in values:
+            continue
+        parsed = urlsplit(values[key])
+        if (not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or not (parsed.scheme == 'https' or parsed.scheme == 'http' and parsed.hostname in {'localhost', '127.0.0.1'})):
+            raise ValueError('Google URLs must use HTTPS or local HTTP without credentials, query or fragment')
+    env.update(values)
+
+
 def _requirements_digest() -> str:
     h = hashlib.sha256()
     for name in ("requirements.lock",):
@@ -249,6 +282,7 @@ def main() -> int:
 
     env.update(database_env)
     load_local_ai_env(env)
+    load_local_google_env(env)
     backend_cmd = [
         sys.executable,
         "-m",

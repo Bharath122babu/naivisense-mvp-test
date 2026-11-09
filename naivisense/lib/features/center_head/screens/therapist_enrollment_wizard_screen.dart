@@ -1,3 +1,4 @@
+import 'package:naivisense/shared/widgets/form_draft_guard.dart';
 import 'package:naivisense/shared/widgets/invitation_link_dialog.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'dart:typed_data';
@@ -37,6 +38,122 @@ class TherapistEnrollmentWizardScreen extends ConsumerStatefulWidget {
 
 class _TherapistEnrollmentWizardScreenState
     extends ConsumerState<TherapistEnrollmentWizardScreen> {
+  final _draft = FormDraftController();
+  Map<String, dynamic> _captureDraft() => {
+    '_step': _step,
+    '_dob': _dob?.toIso8601String(),
+    '_nameCtr': _nameCtr.text,
+    '_phoneCtr': _phoneCtr.text,
+    '_emailCtr': _emailCtr.text,
+    '_qualCtr': _qualCtr.text,
+    '_licenseCtr': _licenseCtr.text,
+    '_orgCtr': _orgCtr.text,
+    '_certCtr': _certCtr.text,
+    '_completePhone': _completePhone,
+    '_gender': _gender,
+    '_workplaceType': _workplaceType,
+    '_identityProofType': _identityProofType,
+    '_yearsExp': _yearsExp,
+    '_sessionDuration': _sessionDuration,
+    '_therapyMethods': _therapyMethods.toList(),
+    '_conditionsHandled': _conditionsHandled.toList(),
+    '_ageGroups': _ageGroups.toList(),
+    '_availableDays': _availableDays.toList(),
+    '_sessionModes': _sessionModes.toList(),
+    '_certifications': _certifications.toList(),
+    '_slots': [
+      for (final slot in _availableSlots)
+        {
+          'day': slot.day,
+          'mode': slot.mode,
+          'fh': slot.fromTime.hour,
+          'fm': slot.fromTime.minute,
+          'th': slot.toTime.hour,
+          'tm': slot.toTime.minute,
+        },
+    ],
+  };
+  void _restoreDraft(Map<String, dynamic> data) {
+    setState(() {
+      _step = (data['_step'] as num? ?? 0).toInt();
+      _dob = DateTime.tryParse(data['_dob']?.toString() ?? '');
+      _nameCtr.text = data['_nameCtr']?.toString() ?? '';
+      _phoneCtr.text = data['_phoneCtr']?.toString() ?? '';
+      _emailCtr.text = data['_emailCtr']?.toString() ?? '';
+      _qualCtr.text = data['_qualCtr']?.toString() ?? '';
+      _licenseCtr.text = data['_licenseCtr']?.toString() ?? '';
+      _orgCtr.text = data['_orgCtr']?.toString() ?? '';
+      _certCtr.text = data['_certCtr']?.toString() ?? '';
+      _completePhone = data['_completePhone'] as String? ?? _completePhone;
+      _gender = data['_gender'] as String? ?? _gender;
+      _workplaceType = data['_workplaceType'] as String? ?? _workplaceType;
+      _identityProofType =
+          data['_identityProofType'] as String? ?? _identityProofType;
+      _yearsExp = (data['_yearsExp'] as num? ?? _yearsExp).toInt();
+      _sessionDuration = (data['_sessionDuration'] as num? ?? _sessionDuration)
+          .toDouble();
+      _therapyMethods
+        ..clear()
+        ..addAll(
+          (data['_therapyMethods'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+      _conditionsHandled
+        ..clear()
+        ..addAll(
+          (data['_conditionsHandled'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+      _ageGroups
+        ..clear()
+        ..addAll(
+          (data['_ageGroups'] as List? ?? []).map((value) => value.toString()),
+        );
+      _availableDays
+        ..clear()
+        ..addAll(
+          (data['_availableDays'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+      _sessionModes
+        ..clear()
+        ..addAll(
+          (data['_sessionModes'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+      _certifications
+        ..clear()
+        ..addAll(
+          (data['_certifications'] as List? ?? []).map(
+            (value) => value.toString(),
+          ),
+        );
+
+      _availableSlots
+        ..clear()
+        ..addAll(
+          (data['_slots'] as List? ?? []).map(
+            (slot) => TherapistSlotDraft(
+              day: slot['day'] as int,
+              mode: slot['mode'] as String,
+              fromTime: TimeOfDay(
+                hour: slot['fh'] as int,
+                minute: slot['fm'] as int,
+              ),
+              toTime: TimeOfDay(
+                hour: slot['th'] as int,
+                minute: slot['tm'] as int,
+              ),
+            ),
+          ),
+        );
+    });
+  }
+
   int _step = 0;
   final _formKeys = List.generate(5, (_) => GlobalKey<FormState>());
 
@@ -265,17 +382,31 @@ class _TherapistEnrollmentWizardScreenState
   }
 
   void _next() {
-    if (!(_formKeys[_step].currentState?.validate() ?? true)) return;
+    final invalid = _formKeys[_step].currentState?.validateGranularly();
+    if (invalid != null && invalid.isNotEmpty) {
+      Scrollable.ensureVisible(invalid.first.context, alignment: .1);
+      return;
+    }
+    FocusScope.of(context).unfocus();
     if (_step == 4) {
       widget.isEditing ? _submitEdit() : _submit();
       return;
     }
     setState(() => _step++);
+    _scrollToStep();
   }
 
   void _back() {
+    FocusScope.of(context).unfocus();
     if (_step > 0) setState(() => _step--);
+    _scrollToStep();
   }
+
+  void _scrollToStep() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    final target = _formKeys[_step].currentContext;
+    if (target != null) Scrollable.ensureVisible(target, alignment: 0);
+  });
 
   void _addSlot() {
     setState(() {
@@ -375,7 +506,10 @@ class _TherapistEnrollmentWizardScreenState
             duration: const Duration(seconds: 10),
           ),
         );
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        _draft.completed = true;
+        Navigator.pop(context);
+      }
     }
   }
 
@@ -396,6 +530,7 @@ class _TherapistEnrollmentWizardScreenState
           backgroundColor: AppColors.mintGreen,
         ),
       );
+      _draft.completed = true;
       Navigator.pop(context);
     }
   }
@@ -428,117 +563,124 @@ class _TherapistEnrollmentWizardScreenState
     final state = ref.watch(therapistEnrollmentProvider);
     final r = Responsive(context);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
+    return FormDraftGuard(
+      draftKey: 'staff-enrollment:${widget.existingTherapistId ?? 'new'}',
+      controller: _draft,
+      capture: _captureDraft,
+      restore: _restoreDraft,
+      ready: !_loadingExisting && _loadError == null,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
 
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        elevation: 0,
+        appBar: AppBar(
+          backgroundColor: AppColors.surface,
+          elevation: 0,
 
-        title: Text(
-          widget.isEditing ? 'Edit Therapist' : 'Enroll New Therapist',
-          style: TextStyle(
-            fontSize: r.sp(18, tablet: 20, desktop: 22),
-            fontWeight: FontWeight.w600,
+          title: Text(
+            widget.isEditing ? 'Edit Therapist' : 'Enroll New Therapist',
+            style: TextStyle(
+              fontSize: r.sp(18, tablet: 20, desktop: 22),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+
+          leading: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close),
+            iconSize: r.icon(24),
+            onPressed: () => Navigator.pop(context),
           ),
         ),
 
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          iconSize: r.icon(24),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-
-      body: _loadingExisting
-          ? const Center(child: CircularProgressIndicator())
-          : _loadError != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Failed to load therapist: $_loadError',
-                  textAlign: TextAlign.center,
+        body: _loadingExisting
+            ? const Center(child: CircularProgressIndicator())
+            : _loadError != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Failed to load therapist: $_loadError',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
-            )
-          : SafeArea(
-              child: Column(
-                children: [
-                  /// Step Indicator
-                  StepIndicator(currentStep: _step, stepTitles: _stepTitles),
+              )
+            : SafeArea(
+                child: Column(
+                  children: [
+                    /// Step Indicator
+                    StepIndicator(currentStep: _step, stepTitles: _stepTitles),
 
-                  /// Form
-                  Expanded(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: r.formWidth),
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: r.horizontalPadding,
-                            vertical: r.value(
-                              mobile: 12,
-                              tablet: 14,
-                              desktop: 16,
+                    /// Form
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: r.formWidth),
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: r.horizontalPadding,
+                              vertical: r.value(
+                                mobile: 12,
+                                tablet: 14,
+                                desktop: 16,
+                              ),
                             ),
-                          ),
-                          child: CompactEnrollmentFieldTheme(
-                            child: Form(
-                              key: _formKeys[_step],
-                              child: _buildCurrentStep(),
+                            child: CompactEnrollmentFieldTheme(
+                              child: Form(
+                                key: _formKeys[_step],
+                                child: _buildCurrentStep(),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
 
-                  /// Error
-                  if (state.error != null)
+                    /// Error
+                    if (state.error != null)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: r.horizontalPadding,
+                          vertical: r.h(6),
+                        ),
+                        child: Text(
+                          state.error!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.softCoral,
+                            fontSize: r.sp(12, tablet: 12.5, desktop: 13),
+                          ),
+                        ),
+                      ),
+
+                    /// Navigation Buttons
                     Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: r.horizontalPadding,
-                        vertical: r.h(6),
                       ),
-                      child: Text(
-                        state.error!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppColors.softCoral,
-                          fontSize: r.sp(12, tablet: 12.5, desktop: 13),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: r.formWidth),
+                        child: StepNavigationButtons(
+                          step: _step,
+                          totalSteps: _stepTitles.length,
+                          loading: state.loading,
+                          onBack: _back,
+                          onNext: _next,
+                          finalLabel: widget.isEditing
+                              ? 'Save Changes'
+                              : 'Enroll Therapist',
                         ),
                       ),
                     ),
 
-                  /// Navigation Buttons
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: r.horizontalPadding,
+                    SizedBox(
+                      height: MediaQuery.paddingOf(context).bottom == 0
+                          ? r.h(12)
+                          : MediaQuery.paddingOf(context).bottom,
                     ),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: r.formWidth),
-                      child: StepNavigationButtons(
-                        step: _step,
-                        totalSteps: _stepTitles.length,
-                        loading: state.loading,
-                        onBack: _back,
-                        onNext: _next,
-                        finalLabel: widget.isEditing
-                            ? 'Save Changes'
-                            : 'Enroll Therapist',
-                      ),
-                    ),
-                  ),
-
-                  SizedBox(
-                    height: MediaQuery.paddingOf(context).bottom == 0
-                        ? r.h(12)
-                        : MediaQuery.paddingOf(context).bottom,
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 

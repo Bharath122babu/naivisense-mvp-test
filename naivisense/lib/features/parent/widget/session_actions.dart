@@ -1,3 +1,4 @@
+import '../../../core/utils/appointment_time.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/session.dart';
@@ -87,6 +88,18 @@ class _SessionActionsState extends ConsumerState<SessionActions> {
   }
 
   Future<void> _requestChange() async {
+    late DateTime centreNow;
+    try {
+      final response = await ref
+          .read(apiServiceProvider)
+          .get('/sessions/calendar-context');
+      centreNow = appointmentWallTime(response.data['center_now'] as String);
+    } catch (error) {
+      if (mounted)
+        setState(() => _error = ErrorHandlerService.handle(error).message);
+      return;
+    }
+    if (!mounted) return;
     final reason = TextEditingController();
     String kind = 'cancel';
     bool busy = false;
@@ -123,22 +136,21 @@ class _SessionActionsState extends ConsumerState<SessionActions> {
                     onPressed: () async {
                       final day = await showDatePicker(
                         context: ctx,
-                        initialDate: DateTime.now().add(
-                          const Duration(days: 1),
-                        ),
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                        initialDate: centreNow.add(const Duration(days: 1)),
+                        firstDate: centreNow,
+                        lastDate: centreNow.add(const Duration(days: 365)),
                       );
                       if (day == null || !ctx.mounted) return;
                       final time = await showTimePicker(
                         context: ctx,
                         initialTime: TimeOfDay.fromDateTime(
-                          widget.session.scheduledAt,
+                          widget.session.centerScheduledAt ??
+                              widget.session.scheduledAt,
                         ),
                       );
                       if (time != null)
                         set(
-                          () => date = DateTime(
+                          () => date = DateTime.utc(
                             day.year,
                             day.month,
                             day.day,
@@ -149,8 +161,8 @@ class _SessionActionsState extends ConsumerState<SessionActions> {
                     },
                     child: Text(
                       date == null
-                          ? 'Choose preferred date and time'
-                          : date.toString(),
+                          ? 'Choose preferred date and time (${widget.session.centerTimezone ?? 'centre time'})'
+                          : '${appointmentDate(date!)} · ${appointmentTime(date!)} (${widget.session.centerTimezone ?? 'centre time'})',
                     ),
                   ),
                 if (dialogError != null) Text(dialogError!),
@@ -188,7 +200,10 @@ class _SessionActionsState extends ConsumerState<SessionActions> {
                               data: {
                                 'kind': kind,
                                 'reason': reason.text,
-                                'requested_at': date?.toUtc().toIso8601String(),
+                                if (date != null)
+                                  'requested_local': date!
+                                      .toIso8601String()
+                                      .replaceFirst('Z', ''),
                               },
                             );
                         if (ctx.mounted) Navigator.pop(ctx);

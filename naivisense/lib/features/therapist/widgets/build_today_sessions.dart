@@ -30,7 +30,7 @@ class TodaySessions extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          "Today's Sessions",
+          "Remaining sessions today",
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
             fontSize: responsive.sp(20, tablet: 22, desktop: 24),
           ),
@@ -41,8 +41,10 @@ class TodaySessions extends ConsumerWidget {
         sessions.when(
           loading: () => const sw.LoadingWidget(),
 
-          error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message,
-            onRetry: () => ref.invalidate(therapistSessionsProvider)),
+          error: (e, _) => sw.ErrorWidget(
+            message: ErrorHandlerService.handle(e).message,
+            onRetry: () => ref.invalidate(therapistSessionsProvider),
+          ),
 
           data: (list) {
             final now = DateTime.now();
@@ -56,14 +58,16 @@ class TodaySessions extends ConsumerWidget {
             }).toList()..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
 
             if (today.isEmpty) {
-              return const sw.EmptyWidget(
-                message: 'No sessions today',
-                icon: Icons.event_available,
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('No sessions remaining today'),
               );
             }
 
             final childrenList = children.valueOrNull ?? [];
-            final childById = {for (final child in childrenList) child.id: child};
+            final childById = {
+              for (final child in childrenList) child.id: child,
+            };
 
             // 1 column mobile, 2 tablet, 3 desktop — same cards as 11a,
             // widened into a real grid rather than one column stretched.

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:naivisense/core/utils/date_utils.dart';
+import 'package:naivisense/core/utils/appointment_time.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/features/therapist/widgets/tappable_field.dart';
 
@@ -30,7 +30,7 @@ class DateTimeSelector extends StatelessWidget {
           return Column(
             children: [
               TappableField(
-                label: AppDateUtils.formatDate(date),
+                label: appointmentDate(date),
                 icon: Icons.calendar_today_outlined,
                 onTap: onDateTap,
               ),
@@ -50,7 +50,7 @@ class DateTimeSelector extends StatelessWidget {
           children: [
             Expanded(
               child: TappableField(
-                label: AppDateUtils.formatDate(date),
+                label: appointmentDate(date),
                 icon: Icons.calendar_today_outlined,
                 onTap: onDateTap,
               ),

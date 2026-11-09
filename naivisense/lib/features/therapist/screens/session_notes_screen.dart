@@ -55,6 +55,8 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
       _restoring = true,
       _submitting = false;
   String? _actorId;
+  String? _draftVersion;
+  String? _sessionEditVersion;
   Timer? _timer;
   Future<void> _draftTail = Future.value();
   String? _draftMessage;
@@ -96,7 +98,18 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
         if (!mounted ||
             ref.read(authProvider).valueOrNull?.user?.id != _actorId)
           return;
-        await api.put('/sessions/${widget.session.id}/note-draft', data: data);
+        final response = await api.put(
+          '/sessions/${widget.session.id}/note-draft',
+          data: {
+            ...data,
+            'expected_draft_version': _draftVersion ?? 'none',
+            'expected_edit_version': _sessionEditVersion,
+          },
+        );
+        if (!mounted ||
+            ref.read(authProvider).valueOrNull?.user?.id != _actorId)
+          return;
+        _draftVersion = response.data['draft_version'] as String;
         if (mounted) setState(() => _draftMessage = 'Draft saved privately');
       } catch (e) {
         if (mounted)
@@ -115,8 +128,13 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
           .read(apiServiceProvider)
           .get('/sessions/${widget.session.id}/note-draft')
           .timeout(const Duration(seconds: 10));
+      if (!mounted || ref.read(authProvider).valueOrNull?.user?.id != _actorId)
+        return;
+      _draftVersion = response.data['draft_version'] as String;
       final data = response.data['data'] as Map<String, dynamic>?;
       if (data != null && mounted) {
+        _sessionEditVersion =
+            data['expected_edit_version'] as String? ?? _sessionEditVersion;
         _mood = data['mood'] as String? ?? 'Not recorded';
         _attentionScore = data['attention_score'] as int?;
         _communicationScore = data['communication_score'] as int?;
@@ -179,7 +197,10 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
       if (discard) {
         await ref
             .read(apiServiceProvider)
-            .delete('/sessions/${widget.session.id}/note-draft');
+            .delete(
+              '/sessions/${widget.session.id}/note-draft',
+              ifMatch: _draftVersion ?? 'none',
+            );
       } else {
         await _saveDraft();
         if (_draftMessage?.startsWith('Draft not saved') == true) return;
@@ -201,6 +222,7 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
     super.initState();
     _actorId = ref.read(authProvider).valueOrNull?.user?.id;
 
+    _sessionEditVersion = widget.session.editVersion;
     _publish = widget.session.notesPublished;
     final notes = widget.existingNotes;
 
@@ -309,8 +331,9 @@ class _SessionNotesScreenState extends ConsumerState<SessionNotesScreen> {
     if (!mounted) return;
     final payload = {
       ..._payload(),
-      if (widget.session.editVersion != null)
-        'expected_edit_version': widget.session.editVersion,
+      'expected_draft_version': _draftVersion ?? 'none',
+      if (_sessionEditVersion != null)
+        'expected_edit_version': _sessionEditVersion,
     };
     if (_activities.isEmpty &&
         [

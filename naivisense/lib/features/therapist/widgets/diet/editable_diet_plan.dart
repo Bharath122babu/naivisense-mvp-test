@@ -64,7 +64,7 @@ class _EditableDietPlanState extends ConsumerState<EditableDietPlan> {
   @override
   Widget build(BuildContext context) {
     final r = Responsive(context);
-    final state = ref.watch(dietPlanProvider);
+    final state = ref.watch(dietPlanProvider(widget.child.id));
 
     return ProfileCard(
       title: 'Diet Chart',
@@ -188,7 +188,7 @@ class _EditableDietPlanState extends ConsumerState<EditableDietPlan> {
   }
 
   Future<void> _save() async {
-    final notifier = ref.read(dietPlanProvider.notifier);
+    final notifier = ref.read(dietPlanProvider(widget.child.id).notifier);
 
     notifier.updatePlan(widget.plan.toModel());
 
@@ -197,7 +197,7 @@ class _EditableDietPlanState extends ConsumerState<EditableDietPlan> {
     if (!mounted) return;
 
     if (ok) {
-      final updated = widget.plan.toModel();
+      final updated = ref.read(dietPlanProvider(widget.child.id)).plan!.plan;
 
       // Reset the in-memory draft state after a successful edit-save —
       // `updateDraft` always forces `approved:false` (its original,
@@ -213,7 +213,7 @@ class _EditableDietPlanState extends ConsumerState<EditableDietPlan> {
         const SnackBar(content: Text('Diet plan updated successfully')),
       );
     } else {
-      final error = ref.read(dietPlanProvider).error;
+      final error = ref.read(dietPlanProvider(widget.child.id)).error;
 
       AppToast.showError(context, error ?? 'Failed to update diet plan');
     }

@@ -109,32 +109,26 @@ void main() {
     );
   }
 
-  testWidgets('Mobile renders a single-column grid', (tester) async {
-    await _pumpAt(tester, 390, AsyncValue.data(_children));
-    expect(tester.takeException(), isNull);
-    final grid = tester.widget<GridView>(find.byType(GridView));
-    final delegate =
-        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 1);
-  });
-
-  testWidgets('Tablet renders a 2-column grid', (tester) async {
-    await _pumpAt(tester, 768, AsyncValue.data(_children));
-    expect(tester.takeException(), isNull);
-    final grid = tester.widget<GridView>(find.byType(GridView));
-    final delegate =
-        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 2);
-  });
-
-  testWidgets('Desktop renders a 3-column grid', (tester) async {
-    await _pumpAt(tester, 1280, AsyncValue.data(_children));
-    expect(tester.takeException(), isNull);
-    final grid = tester.widget<GridView>(find.byType(GridView));
-    final delegate =
-        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 3);
-  });
+  for (final (width, columns) in [(390.0, 1), (768.0, 2), (1280.0, 3)]) {
+    testWidgets('Natural-height caseload uses $columns columns at $width', (
+      tester,
+    ) async {
+      await _pumpAt(tester, width, AsyncValue.data(_children));
+      expect(tester.takeException(), isNull);
+      final cards = find.byType(TherapistChildCard);
+      expect(
+        tester.getSize(cards.first).width,
+        closeTo((width - 16 * (columns - 1)) / columns, .1),
+      );
+      if (columns > 1) {
+        expect(
+          tester.getTopLeft(cards.at(1)).dy,
+          tester.getTopLeft(cards.first).dy,
+        );
+      }
+      expect(find.byType(GridView), findsNothing);
+    });
+  }
 
   testWidgets('Severity chip shows the correct label per child', (
     tester,
@@ -215,15 +209,14 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Desktop uses the solid View Profile button (16c)',
-    (tester) async {
-      await _pumpAt(tester, 1280, AsyncValue.data(_children));
-      expect(tester.takeException(), isNull);
-      expect(find.byType(ElevatedButton), findsNWidgets(_children.length));
-      expect(find.byType(OutlinedButton), findsNothing);
-    },
-  );
+  testWidgets('Desktop uses the solid View Profile button (16c)', (
+    tester,
+  ) async {
+    await _pumpAt(tester, 1280, AsyncValue.data(_children));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ElevatedButton), findsNWidgets(_children.length));
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
 
   testWidgets(
     'Desktop cards show a severity-colored accent bar (16c); mobile/tablet do not',
@@ -365,7 +358,11 @@ void main() {
       sessions: AsyncValue.error('network error', StackTrace.empty),
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('No upcoming session'), findsNWidgets(_children.length));
+    expect(
+      find.text('Sessions unavailable. Refresh care data to try again.'),
+      findsNWidgets(_children.length),
+    );
+    expect(find.text('No upcoming session'), findsNothing);
   });
 
   testWidgets('A large list of children renders without exception', (
@@ -377,7 +374,8 @@ void main() {
     );
     await _pumpAt(tester, 390, AsyncValue.data(many));
     expect(tester.takeException(), isNull);
-    expect(find.text('View Profile'), findsNWidgets(12));
+    expect(find.text('View Profile'), findsNWidgets(6));
+    expect(find.text('Page 1 of 2'), findsOneWidget);
   });
 
   testWidgets('Shows a clean empty state, not an error', (tester) async {
@@ -393,46 +391,43 @@ void main() {
       AsyncValue.error('network error', StackTrace.empty),
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('Something went wrong. Please try again or contact support.'), findsOneWidget);
+    expect(
+      find.text('Something went wrong. Please try again or contact support.'),
+      findsOneWidget,
+    );
     expect(find.text('network error'), findsNothing);
   });
 
   for (final width in [390.0, 768.0, 1280.0]) {
-    testWidgets(
-      'A typical card (1 diagnosis, one upcoming session) never needs its internal scroll fallback at ${width.toInt()}px',
-      (tester) async {
-        final sessions = [
-          _session(
-            id: 's1',
-            childId: 'c1', // 1 diagnosis — the common case, not the stress case
-            scheduledAt: DateTime.now().add(const Duration(days: 2)),
-            type: 'speech',
-          ),
-        ];
-        await _pumpAt(
-          tester,
-          width,
-          AsyncValue.data(_children),
-          sessions: AsyncValue.data(sessions),
-        );
-        expect(tester.takeException(), isNull);
+    testWidgets('A typical card has no nested scroll at ${width.toInt()}px', (
+      tester,
+    ) async {
+      final sessions = [
+        _session(
+          id: 's1',
+          childId: 'c1', // 1 diagnosis — the common case, not the stress case
+          scheduledAt: DateTime.now().add(const Duration(days: 2)),
+          type: 'speech',
+        ),
+      ];
+      await _pumpAt(
+        tester,
+        width,
+        AsyncValue.data(_children),
+        sessions: AsyncValue.data(sessions),
+      );
+      expect(tester.takeException(), isNull);
 
-        final cardScroll = find.descendant(
-          of: find.byType(TherapistChildCard).first,
-          matching: find.byType(SingleChildScrollView),
-        );
-        final scrollable = tester.state<ScrollableState>(
-          find.descendant(of: cardScroll, matching: find.byType(Scrollable)),
-        );
-        expect(
-          scrollable.position.maxScrollExtent,
-          0,
-          reason:
-              'the compact card should fit typical content within the '
-              'grid cell height without relying on the scroll safety net '
-              'at ${width.toInt()}px',
-        );
-      },
-    );
+      final cardScroll = find.descendant(
+        of: find.byType(TherapistChildCard).first,
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(
+        cardScroll,
+        findsNothing,
+        reason:
+            'child cards use the page scroll, so content is never trapped inside a card',
+      );
+    });
   }
 }

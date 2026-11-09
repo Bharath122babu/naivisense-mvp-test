@@ -101,9 +101,6 @@ def ensure_next_sessions(db, child, actor, *, now=None):
             continue
         reason = 'NO_AVAILABLE_SLOT'
         for start, end, mode in _starts(assignment, zone, now, duration):
-            if mode == 'online' and not centre.google_refresh_token_encrypted:
-                reason = 'GOOGLE_NOT_CONNECTED'
-                continue
             try:
                 _availability(db, actor, clinician.id, start, end, mode=mode)
                 _validate_conflict(db, clinician.id, child.id, start, end)

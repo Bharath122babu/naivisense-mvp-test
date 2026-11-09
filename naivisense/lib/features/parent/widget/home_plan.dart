@@ -1,3 +1,4 @@
+import '../../../core/utils/plan_schedule.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -9,6 +10,8 @@ import 'package:naivisense/features/parent/widget/simple_section.dart';
 import 'package:naivisense/features/parent/widget/task_card.dart';
 import '../../../data/models/home_plan.dart';
 import '../../../data/repositories/home_plans_repository.dart';
+import '../../../data/services/error_handler_service.dart';
+import '../../../shared/widgets/state_widgets.dart' as sw;
 
 class HomePlanSection extends ConsumerWidget {
   const HomePlanSection({super.key, required this.plan});
@@ -42,9 +45,12 @@ class HomePlanSection extends ConsumerWidget {
     HomePlanModel plan,
   ) {
     ref.watch(parentTodayClockProvider);
-    final logs =
-        ref.watch(parentTaskLogsProvider(plan.childId)).valueOrNull ?? const [];
-    final tasks = tasksForToday(plan, logs);
+    final taskLogs = ref.watch(parentTaskLogsProvider(plan.childId));
+    final completionKnown = !taskLogs.isLoading && !taskLogs.hasError;
+    final logs = completionKnown
+        ? (taskLogs.valueOrNull ?? const <HomeTaskLogEntry>[])
+        : const <HomeTaskLogEntry>[];
+    final planLogs = logs.where((log) => log.planId == plan.id).toList();
     return Container(
       width: double.infinity,
       padding: r.allPadding(16, tablet: 18, desktop: 20),
@@ -85,7 +91,10 @@ class HomePlanSection extends ConsumerWidget {
                 ),
               ),
 
-              ActiveBadge(r: r),
+              if (plan.isCurrent)
+                ActiveBadge(r: r)
+              else
+                const Text('Outside plan dates'),
             ],
           ),
 
@@ -106,7 +115,7 @@ class HomePlanSection extends ConsumerWidget {
             r.gapH(18),
 
             Text(
-              "Today's activities",
+              'Plan activities',
               style: TextStyle(
                 fontSize: r.sp(14, tablet: 15, desktop: 16),
                 fontWeight: FontWeight.w700,
@@ -115,12 +124,35 @@ class HomePlanSection extends ConsumerWidget {
 
             r.gapH(10),
 
-            if (tasks.isEmpty) const Text('No tasks scheduled for today'),
-            for (final entry in tasks)
+            if (taskLogs.isLoading)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Loading task completion',
+              ),
+            if (taskLogs.hasError)
+              sw.ErrorWidget(
+                message:
+                    'Completion unavailable. Instructions remain available. ${ErrorHandlerService.handle(taskLogs.error!).message}',
+                onRetry: () =>
+                    ref.invalidate(parentTaskLogsProvider(plan.childId)),
+              ),
+            for (final task in plan.tasks)
               TaskCard(
-                task: entry.task,
+                task: task,
                 planId: plan.id,
-                logged: entry.logged,
+                logged:
+                    completionKnown &&
+                    taskLoggedForPeriod(task, planLogs, plan.centerNow),
+                completionKnown: completionKnown,
+                reviewStatus: completionKnown
+                    ? taskReviewForPeriod(task, planLogs, plan.centerNow)
+                    : null,
+                enabled:
+                    plan.isCurrent &&
+                    isPlanItemScheduled(
+                      task.frequency,
+                      task.daysOfWeek,
+                      plan.centerNow,
+                    ),
                 onLogged: () =>
                     ref.invalidate(parentTaskLogsProvider(plan.childId)),
                 onUnlogged: () =>
@@ -128,6 +160,42 @@ class HomePlanSection extends ConsumerWidget {
               ),
           ],
 
+          if (!plan.isCurrent)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'This plan is outside its active dates. Contact your care team for the current plan.',
+              ),
+            ),
+          if (plan.safety.isNotEmpty) ...[
+            r.gapH(18),
+            SimpleSection(
+              title: 'Safety',
+              icon: Icons.health_and_safety_outlined,
+              children: plan.safety
+                  .map((text) => BulletItem(text: text))
+                  .toList(),
+            ),
+          ],
+          if (plan.caregiverInstructions != null) ...[
+            for (final entry in <String, List<String>>{
+              'Communication': plan.caregiverInstructions!.communication,
+              'Reward system': plan.caregiverInstructions!.rewardSystem,
+              'Routine support': plan.caregiverInstructions!.routineSupport,
+              'What to watch for':
+                  plan.caregiverInstructions!.observationPoints,
+            }.entries)
+              if (entry.value.isNotEmpty) ...[
+                r.gapH(18),
+                SimpleSection(
+                  title: entry.key,
+                  icon: Icons.family_restroom,
+                  children: entry.value
+                      .map((text) => BulletItem(text: text))
+                      .toList(),
+                ),
+              ],
+          ],
           if (plan.generalGuidelines.isNotEmpty) ...[
             r.gapH(18),
 
