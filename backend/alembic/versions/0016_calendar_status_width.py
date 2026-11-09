@@ -10,12 +10,11 @@ depends_on = None
 
 def _resize(old, new):
     if op.get_bind().dialect.name == 'sqlite':
-        with op.batch_alter_table('sessions') as batch:
-            batch.alter_column('calendar_sync_status', existing_type=sa.String(old),
-                               type_=sa.String(new), existing_nullable=False)
-    else:
-        op.alter_column('sessions', 'calendar_sync_status', existing_type=sa.String(old),
-                        type_=sa.String(new), existing_nullable=False)
+        # SQLite ignores VARCHAR bounds. Rebuilding this referenced parent
+        # table would fail with foreign keys enabled and is unnecessary.
+        return
+    op.alter_column('sessions', 'calendar_sync_status', existing_type=sa.String(old),
+                    type_=sa.String(new), existing_nullable=False)
 
 
 def upgrade():

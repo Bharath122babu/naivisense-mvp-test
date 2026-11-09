@@ -17,6 +17,33 @@ def test_calendar_delivery_states_fit_the_migrated_column(client):
     required={'cancellation_pending','connection_changed','cleanup_required','action_required'}
     assert column['type'].length>=max(map(len,required))
 
+
+def test_status_width_migration_preserves_sqlite_session_references(tmp_path):
+    import importlib.util
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    path=Path(__file__).resolve().parents[1]/'alembic/versions/0016_calendar_status_width.py'
+    spec=importlib.util.spec_from_file_location('calendar_status_width',path)
+    migration=importlib.util.module_from_spec(spec);spec.loader.exec_module(migration)
+    local=sa.create_engine('sqlite:///'+str(tmp_path/'status-width.db'))
+    try:
+        with local.begin() as db:
+            db.exec_driver_sql('PRAGMA foreign_keys=ON')
+            db.exec_driver_sql('CREATE TABLE sessions (id TEXT PRIMARY KEY, calendar_sync_status VARCHAR(16) NOT NULL)')
+            db.exec_driver_sql('CREATE TABLE attendance (session_id TEXT REFERENCES sessions(id))')
+            db.exec_driver_sql("INSERT INTO sessions VALUES ('existing', 'synced')")
+            db.exec_driver_sql("INSERT INTO attendance VALUES ('existing')")
+            with Operations.context(MigrationContext.configure(db)):
+                migration.upgrade()
+                assert db.exec_driver_sql('SELECT * FROM attendance').all()==[('existing',)]
+                assert db.exec_driver_sql('SELECT * FROM sessions').all()==[('existing','synced')]
+                db.exec_driver_sql("UPDATE sessions SET calendar_sync_status='cancellation_pending'")
+                with pytest.raises(RuntimeError,match='must not be truncated'):
+                    migration.downgrade()
+                assert db.exec_driver_sql('SELECT calendar_sync_status FROM sessions').scalar_one()=='cancellation_pending'
+    finally:
+        local.dispose()
+
 def legacy_schema(engine,create=True):
     metadata=sa.MetaData()
     added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'},'home_plans':{'retired_at'},'diet_plans':{'retired_at'}}

@@ -577,3 +577,8 @@ Schema `0016_calendar_status_width` widens `sessions.calendar_sync_status` from
 reassignment transactions roll back. Upgrade through the existing migration-owner
 workflow before starting this revision. Existing rows are preserved. Downgrade refuses
 to truncate longer states and requires reconciling them first.
+
+SQLite does not enforce VARCHAR bounds, so this migration preserves its existing
+session table instead of rebuilding a parent referenced by attendance and note rows.
+The SQLite regression enables foreign keys and preserves those references as well as
+checking that downgrade refuses to truncate a longer saved state.
