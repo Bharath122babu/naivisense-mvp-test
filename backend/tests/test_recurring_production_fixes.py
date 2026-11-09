@@ -1,3 +1,4 @@
+from calendar_fixtures import calendar_payload
 """Real booking/intents on disposable data; providers are never contacted."""
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
@@ -179,11 +180,11 @@ def test_missing_calendar_warns_without_losing_enrollment_or_completed_notes(cli
     _, schedule=routine(enabled,mode='online')
     created=client.post('/api/v1/children',headers=enabled['H'],json=new_child(enabled,schedule))
     assert created.status_code==201,created.text
-    assert created.json()['recurrence']['status']=='attention_required'
-    assert created.json()['recurrence']['assignments'][0]['code']=='GOOGLE_NOT_CONNECTED'
+    assert created.json()['recurrence']['status']=='ready'
+    assert created.json()['recurrence']['assignments'][0]['status']=='scheduled'
     with SessionLocal() as db:
         assert db.get(models.Child,created.json()['_id']) is not None
-        assert db.query(models.Session).filter_by(child_id=created.json()['_id']).count()==0
+        assert db.query(models.Session).filter_by(child_id=created.json()['_id'],calendar_sync_status='not_connected',meeting_link=None).count()==1
         now=datetime.now(timezone.utc)
         old=models.Session(center_id=enabled['center']['id'],child_id=enabled['child']['_id'],
             therapist_id=enabled['therapist']['_id'],scheduled_at=now-timedelta(hours=2),
@@ -191,7 +192,7 @@ def test_missing_calendar_warns_without_losing_enrollment_or_completed_notes(cli
         db.add(old);db.commit();sid=old.id
     saved=client.post(f'/api/v1/session-notes/{sid}/notes',headers=enabled['T'],json={'homework':'Published guidance'})
     assert saved.status_code==200 and saved.json()['data']['status']=='completed'
-    assert saved.json()['recurrence']['assignments'][0]['code']=='GOOGLE_NOT_CONNECTED'
+    assert saved.json()['recurrence']['assignments'][0]['status'] in {'scheduled','existing'}
     with SessionLocal() as db:
         assert db.get(models.Session,sid).notes['homework']=='Published guidance'
 
@@ -338,7 +339,7 @@ def _synced_online_session(family):
         db.add(s);db.commit();return s.id
 
 
-def test_guardian_reassignment_reconciles_calendar_attendees_once(client,family,monkeypatch):
+def test_guardian_reassignment_reconciles_calendar_attendees_once(client,family,monkeypatch,calendar_remote):
     from app.services import jobs,google_calendar
     sid=_synced_online_session(family)
     number=next(_counter)
@@ -360,16 +361,16 @@ def test_guardian_reassignment_reconciles_calendar_attendees_once(client,family,
     with SessionLocal() as db:assert db.get(models.Session,sid).calendar_version==3
     captured=[]
     monkeypatch.setattr(google_calendar,'create_event',lambda *a,**kw:{'id':kw['event_id']})
-    def update_event(db,center,event,body):
+    def update_event(db,center,event,body,**kwargs):
         captured.extend(a['email'] for a in body['attendees'])
         return {'hangoutLink':'https://meet.google.com/current'}
     monkeypatch.setattr(google_calendar,'update_event',update_event)
-    jobs._calendar({'session_id':sid,'version':3})
+    jobs._calendar(calendar_payload(sid,3))
     assert parent['email'] in captured and family['parent']['email'] not in captured
 
 
 @pytest.mark.parametrize('remove_clinician',[False,True])
-def test_removed_therapy_or_clinician_cancels_future_event_without_rebooking_old_pair(client,enabled,monkeypatch,remove_clinician):
+def test_removed_therapy_or_clinician_cancels_future_event_without_rebooking_old_pair(client,enabled,monkeypatch,remove_clinician,calendar_remote):
     from app.services import jobs,google_calendar
     sid=_synced_online_session(enabled)
     _,schedule=routine(enabled)
@@ -387,14 +388,14 @@ def test_removed_therapy_or_clinician_cancels_future_event_without_rebooking_old
     with SessionLocal() as db:
         old=db.get(models.Session,sid)
         assert old.status=='cancelled' and old.meeting_link is None
-        assert old.calendar_version==3 and old.calendar_sync_status=='pending'
+        assert old.calendar_version==3 and old.calendar_sync_status=='cancellation_pending'
         assert db.query(models.Session).filter_by(child_id=enabled['child']['_id'],
             therapist_id=enabled['therapist']['_id'],type='speech',status='scheduled').count()==0
         assert db.query(models.Session).filter_by(child_id=enabled['child']['_id'],
             therapist_id=tid,type=new_type,status='scheduled').count()==1
     removed=[]
-    monkeypatch.setattr(google_calendar,'delete_event',lambda db,center,event:removed.append(event))
-    jobs._calendar({'session_id':sid,'version':3})
+    monkeypatch.setattr(google_calendar,'delete_event',lambda db,center,event,**kwargs:removed.append(event))
+    jobs._calendar(calendar_payload(sid,3))
     assert removed==['existing-event']
 
 
@@ -412,3 +413,9 @@ def test_guardian_change_keeps_calendar_cleanup_intent_when_provider_disconnecte
         assert db.get(models.Child,family['child']['_id']).parent_id==parent_id
         assert db.get(models.Session,sid).calendar_version==3
         assert db.query(models.Job).filter_by(dedupe_key='calendar:'+sid,status='pending').count()==1
+    from app.services import jobs
+    from app.errors import AppError
+    with pytest.raises(AppError) as error:
+        jobs._calendar({'session_id':sid,'version':3})
+    assert error.value.code=='GOOGLE_NOT_CONNECTED'
+    with SessionLocal() as db:assert db.get(models.Session,sid).calendar_version==3

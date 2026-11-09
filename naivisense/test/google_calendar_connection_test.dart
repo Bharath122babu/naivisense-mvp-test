@@ -87,11 +87,16 @@ void main() {
       await showCalendar(tester, repo);
       expect(find.textContaining('calendar@example.test'), findsOneWidget);
       expect(repo.syncCalls, 0);
-      await tester.tap(find.text('Sync upcoming online sessions'));
+      await tester.ensureVisible(find.text('Sync upcoming appointments'));
+      await tester.tap(find.text('Sync upcoming appointments'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sync'));
       await tester.pumpAndSettle();
       expect(repo.syncCalls, 1);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Disconnect'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Disconnect'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'Disconnect').last);

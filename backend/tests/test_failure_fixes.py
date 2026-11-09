@@ -99,18 +99,20 @@ def test_all_upcoming_appointments_can_be_paged(client,family):
     assert len(rows)==25 and len({row['_id'] for row in rows})==25
 
 
-def test_calendar_create_emits_timezone_for_sqlite_datetime(monkeypatch):
+def test_calendar_create_emits_timezone_for_sqlite_datetime(client,family,monkeypatch):
     captured=[]
     class Provider:
         def __enter__(self):return self
         def __exit__(self,*a):pass
-        def post(self,*a,**kw):
+        def request(self,method,url,**kw):
             captured.append(kw['json'])
             return SimpleNamespace(status_code=200,json=lambda:{'id':'synthetic'})
-    monkeypatch.setattr(google_calendar,'_access_token',lambda p:'synthetic')
+    monkeypatch.setattr(google_calendar,'_access_token',lambda p,connection=None:'synthetic')
     monkeypatch.setattr(google_calendar.httpx,'Client',lambda **kw:Provider())
-    db=SimpleNamespace(get=lambda *a:SimpleNamespace())
-    google_calendar.create_event(db,'center',summary='test',start=datetime(2037,1,1,9),end=datetime(2037,1,1,10))
+    from app.security import encrypt_secret
+    with SessionLocal() as db:
+        db.get(models.CenterProfile,family['center']['id']).google_refresh_token_encrypted=encrypt_secret('synthetic-refresh');db.commit()
+        google_calendar.create_event(db,family['center']['id'],summary='test',start=datetime(2037,1,1,9),end=datetime(2037,1,1,10))
     assert captured[0]['start']['dateTime'].endswith('+00:00')
     assert captured[0]['end']['dateTime'].endswith('+00:00')
 

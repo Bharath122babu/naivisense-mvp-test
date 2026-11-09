@@ -60,7 +60,7 @@ def test_review_correction_keeps_original_decision_and_requires_reason(client,fa
     assert approved.status_code==200
     repeat=client.post(path,headers=family['T'],json={'status':'approved'})
     assert repeat.status_code==200 and repeat.json()==approved.json()
-    assert client.post(path,headers=family['T'],json={'status':'rejected'}).status_code==422
+    assert client.post(path,headers=family['T'],json={'status':'rejected'}).status_code==409
     corrected=client.post(path,headers=family['T'],json={'status':'rejected','correction_reason':'Reviewed the evidence again'})
     assert corrected.status_code==200
     history=client.get(path+'/history',headers=family['T'])

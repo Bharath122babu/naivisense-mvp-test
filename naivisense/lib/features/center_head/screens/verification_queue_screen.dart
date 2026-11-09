@@ -4,7 +4,7 @@ import '../../../data/services/error_handler_service.dart';
 import '../../../shared/widgets/state_widgets.dart' as sw;
 import '../providers/center_head_provider.dart';
 import '../providers/verification_provider.dart';
-import '../widgets/verification_row_card.dart';
+import '../widgets/verification_type_group.dart';
 
 class VerificationQueueScreen extends ConsumerStatefulWidget {
   const VerificationQueueScreen({super.key});
@@ -120,24 +120,71 @@ class _VerificationQueueState extends ConsumerState<VerificationQueueScreen> {
                           ref.invalidate(verificationListProvider);
                           await ref.read(verificationListProvider.future);
                         },
-                        child: ListView.builder(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          itemCount: rows.length + 1,
-                          itemBuilder: (context, index) => index == 0
-                              ? Padding(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final types = ['home', 'diet', 'attendance']
+                                .where(
+                                  (type) =>
+                                      rows.any((row) => row.logType == type),
+                                )
+                                .toList();
+                            Widget group(String type) => VerificationTypeGroup(
+                              logType: type,
+                              items: rows
+                                  .where((row) => row.logType == type)
+                                  .toList(),
+                              childName: childName,
+                              crossAxisCount:
+                                  constraints.maxWidth >= 600 &&
+                                      constraints.maxWidth < 1000
+                                  ? 2
+                                  : 1,
+                            );
+                            return ListView(
+                              key: const PageStorageKey('verification-queue'),
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                              children: [
+                                Padding(
                                   padding: const EdgeInsets.only(bottom: 12),
                                   child: Text(
                                     '${rows.length} matching submissions · ${all.length} pending',
                                   ),
-                                )
-                              : VerificationRowCard(
-                                  key: ValueKey(rows[index - 1].id),
-                                  item: rows[index - 1],
-                                  childName: childName(rows[index - 1].childId),
                                 ),
+                                if (rows.isEmpty)
+                                  sw.EmptyWidget(
+                                    message: all.isEmpty
+                                        ? 'No submissions to verify'
+                                        : 'No matching submissions',
+                                  )
+                                else if (constraints.maxWidth >= 1000)
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < types.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0) const SizedBox(width: 12),
+                                        Expanded(child: group(types[i])),
+                                      ],
+                                    ],
+                                  )
+                                else
+                                  for (final type in types)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: group(type),
+                                    ),
+                              ],
+                            );
+                          },
                         ),
                       );
                     },

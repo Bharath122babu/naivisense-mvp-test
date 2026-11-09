@@ -63,3 +63,17 @@ def pytest_sessionfinish(session,exitstatus):
         reporter=session.config.pluginmanager.get_plugin('terminalreporter')
         if reporter and reporter.stats.get('skipped'):
             session.exitstatus=1
+
+
+@pytest.fixture
+def calendar_remote(monkeypatch):
+    """Model provider lookup separately from each test's create/update callbacks."""
+    from app.services import google_calendar
+    seen=set()
+    def lookup(db,center,event_id,**kwargs):
+        assert not db.in_transaction()
+        existed=event_id in seen or event_id=='existing-event'
+        seen.add(event_id)
+        return {'id':event_id} if existed else None
+    monkeypatch.setattr(google_calendar,'get_event',lookup)
+    return seen

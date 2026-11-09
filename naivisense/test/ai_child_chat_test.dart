@@ -35,9 +35,9 @@ class FakeChatRepository extends ChatbotRepository {
     requestedId = childId;
     if (initError != null) throw initError!;
     return ChatThreadModel(
-      id: 'internal-thread',
+      id: 'internal-thread-${childId ?? 'second-child'}',
       parentId: 'internal-parent',
-      childId: 'internal-child',
+      childId: childId ?? 'second-child',
       childName: childName ?? 'Riya',
       isActive: true,
       createdAt: DateTime(2026),
@@ -325,7 +325,7 @@ void main() {
     expect(find.text('Records supplied to AI'), findsOneWidget);
   });
   testWidgets(
-    'clinician uses separate endpoint bound to child and omits optimistic history',
+    'clinician uses a saved child-scoped thread and sends only the current message',
     (tester) async {
       const child = ChildModel(
         id: 'clinical-child',
@@ -342,13 +342,13 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Review progress');
       await tester.tap(find.byIcon(Icons.send_rounded));
       await tester.pumpAndSettle();
-      expect(repo.parentCreates, 0);
-      expect(repo.clinicalCalls, 1);
+      expect(repo.parentCreates, 1);
+      expect(repo.clinicalCalls, 0);
+      expect(repo.lastMessage, 'Review progress');
       expect(repo.requestedId, 'clinical-child');
-      expect(repo.requestedName, 'Riya');
       expect(repo.prior, isEmpty);
       expect(
-        find.textContaining('Conversation stays in this session'),
+        find.textContaining('Private conversation saved to your account'),
         findsOneWidget,
       );
     },

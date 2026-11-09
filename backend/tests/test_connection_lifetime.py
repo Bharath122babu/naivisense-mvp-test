@@ -43,7 +43,8 @@ def test_session_page_resolves_names_in_bounded_queries_without_private_notes(cl
         event.listen(engine,'before_cursor_execute',observe)
         try:result=sessions_dict(db,rows,parent)
         finally:event.remove(engine,'before_cursor_execute',observe)
-        assert len(result)==20 and len(queries)<=2
+        # Bounded page lookups: child names, clinician names and centre timezone.
+        assert len(result)==20 and len(queries)<=3
         assert all(r['child_name']==family['child']['name'] and r['therapist_name']==family['therapist']['name'] for r in result)
         assert all('notes' not in r['notes'] and r['notes']['homework']=='Published caregiver activity' for r in result)
 

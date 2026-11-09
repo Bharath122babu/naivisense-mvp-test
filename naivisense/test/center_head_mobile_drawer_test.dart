@@ -12,6 +12,9 @@ import 'package:naivisense/features/center_head/widgets/recent_activity_section.
 // content, just as a plain always-visible list instead of a hover rail.
 // Tablet/desktop are unaffected — they keep the hover rail, unchanged.
 import 'package:flutter/material.dart';
+import 'package:naivisense/data/services/api_service.dart';
+import 'package:naivisense/features/sessions/appointment_calendar.dart';
+import 'workflow_api_fixture.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:naivisense/data/models/child.dart';
@@ -23,7 +26,6 @@ import 'package:naivisense/features/center_head/providers/center_head_provider.d
 import 'package:naivisense/features/center_head/screens/center_head_home_screen.dart';
 import 'package:naivisense/features/center_head/widgets/gradient_header.dart';
 import 'package:naivisense/data/repositories/google_calendar_repository.dart';
-import 'package:naivisense/features/center_head/widgets/google_calendar_card.dart';
 import 'google_calendar_connection_test.dart' show FakeCalendar;
 
 class _FakeAuthNotifier extends AuthNotifier {
@@ -54,6 +56,7 @@ Future<void> _pumpAt(WidgetTester tester, double width) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
         centreRecentSessionsProvider.overrideWith((ref) async => []),
         googleCalendarRepositoryProvider.overrideWithValue(FakeCalendar()),
         authProvider.overrideWith(_FakeAuthNotifier.new),
@@ -205,7 +208,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(Drawer), findsOneWidget);
         expect(find.text('Dashboard'), findsOneWidget);
-        expect(find.text('Google Calendar'), findsOneWidget);
+        expect(find.text('Appointments'), findsOneWidget);
         expect(find.text('Payments'), findsOneWidget);
         expect(find.text('Verification Queue'), findsOneWidget);
         expect(find.text('Notifications'), findsOneWidget);
@@ -217,20 +220,20 @@ void main() {
       },
     );
 
-    testWidgets('The Google Calendar drawer action opens connection controls', (
+    testWidgets('The Appointments drawer action opens the appointment calendar', (
       tester,
     ) async {
       await _pumpAt(tester, 390);
       await tester.tap(find.byIcon(Icons.menu));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Google Calendar'));
+      await tester.tap(find.text('Appointments'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.byType(Drawer), findsNothing);
-      expect(find.byType(GoogleCalendarScreen), findsOneWidget);
-      expect(find.text('Connect Google Calendar'), findsOneWidget);
+      expect(find.byType(AppointmentCalendar), findsOneWidget);
+      expect(find.text('No booked appointments in this range.'), findsOneWidget);
     });
   });
 

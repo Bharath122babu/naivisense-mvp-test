@@ -26,7 +26,7 @@ for incremental in sorted(migration.parent.glob('*.py')):
     tree=ast.parse(incremental.read_text())
     upgrade=next(node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name=='upgrade')
     parents={child:parent for parent in ast.walk(upgrade) for child in ast.iter_child_nodes(parent)}
-    helpers={node.name:node for node in ast.walk(upgrade) if isinstance(node,ast.FunctionDef)}
+    helpers={node.name:node for node in ast.walk(tree) if isinstance(node,ast.FunctionDef) and node.name not in {'upgrade','downgrade'}}
 
     def column_names(node):
         if isinstance(node,ast.Starred):return column_names(node.value)

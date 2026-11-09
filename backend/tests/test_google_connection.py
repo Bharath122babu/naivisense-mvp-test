@@ -38,7 +38,7 @@ def provider(monkeypatch,scope=google.CALENDAR_SCOPE):
             if url==google.TOKEN:return httpx.Response(200,json={'access_token':'synthetic-access','refresh_token':'synthetic-refresh','scope':scope})
             return httpx.Response(200,json={'id':'synthetic-event'})
         def get(self,url,**kwargs):
-            return httpx.Response(200,json={'email':'calendar@example.test','email_verified':True})
+            return httpx.Response(200,json={'sub':'synthetic-google-subject','email':'calendar@example.test','email_verified':True})
     monkeypatch.setattr(google.httpx,'Client',lambda **kwargs:Provider())
     return calls
 

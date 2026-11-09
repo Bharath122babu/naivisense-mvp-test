@@ -24,6 +24,7 @@ from app.services.ai_limits import provider_slot
 
 
 class DelayedProvider:
+    provider = 'capacity-simulation'
     model = 'capacity-simulation-not-gemini'
     usage = {}
 

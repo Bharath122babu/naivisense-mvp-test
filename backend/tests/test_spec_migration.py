@@ -12,8 +12,9 @@ def legacy_schema(engine,create=True):
     metadata=sa.MetaData()
     added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'},'home_plans':{'retired_at'},'diet_plans':{'retired_at'}}
     added['children']={'birth_date','intake_schema_versions'}
+    added['chat_messages']={'metadata_encrypted'}
     for table in Base.metadata.sorted_tables:
-        if table.name in {'consent_events','media_assets','ai_generation_runs'}:continue
+        if table.name in {'consent_events','media_assets','ai_generation_runs','form_drafts','calendar_connections','calendar_bindings'}:continue
         if table.name in {'invitations','centre_code_sequences','session_feedback','session_change_requests','session_note_drafts','ai_leases','centre_join_requests','resource_revisions','clinical_revisions'}:continue
         columns=[column._copy() for column in table.columns if column.name not in added.get(table.name,set())]
         sa.Table(table.name,metadata,*columns)
@@ -140,6 +141,8 @@ def test_active_chat_migration_preserves_duplicate_threads_and_messages(tmp_path
         Base.metadata.create_all(engine)
         with engine.begin() as db:
             db.execute(sa.text('DROP INDEX uq_chat_thread_one_active'))
+            db.execute(sa.text('ALTER TABLE chat_messages DROP COLUMN metadata_encrypted'))
+            for table in ('calendar_bindings','calendar_connections','form_drafts'):db.execute(sa.text('DROP TABLE '+table))
             command.stamp(migration_config(db),'0012_data_foundation')
             scope={'center_id':'centre','parent_id':'parent','child_id':'child','is_active':True}
             db.execute(threads.insert(),[dict(scope,id='older',updated_at=now.replace(year=2020)),
@@ -157,12 +160,13 @@ def test_membership_upgrade_preserves_existing_accounts_and_children(tmp_path):
     engine=sa.create_engine('sqlite:///'+str(tmp_path/'membership-upgrade.db'))
     metadata=sa.MetaData()
     for table in Base.metadata.sorted_tables:
-        if table.name in {'consent_events','media_assets','ai_generation_runs'}:continue
+        if table.name in {'consent_events','media_assets','ai_generation_runs','form_drafts','calendar_connections','calendar_bindings'}:continue
         if table.name not in {'centre_join_requests','resource_revisions','clinical_revisions'}:
             sa.Table(table.name,metadata,*[col._copy() for col in table.columns
                 if not (table.name in {'goals','reviews'} and col.name=='version')
                 and not (table.name in {'home_plans','diet_plans'} and col.name=='retired_at')
-                and not (table.name=='children' and col.name in {'birth_date','intake_schema_versions'})])
+                and not (table.name=='children' and col.name in {'birth_date','intake_schema_versions'})
+                and not (table.name=='chat_messages' and col.name=='metadata_encrypted')])
     metadata.create_all(engine)
     now=datetime.now(timezone.utc)
     with engine.begin() as db:

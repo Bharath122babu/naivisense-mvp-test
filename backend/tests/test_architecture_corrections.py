@@ -152,6 +152,7 @@ def test_calendar_http_calls_do_not_keep_database_connections(client,monkeypatch
     class Provider:
         def __enter__(self):return self
         def __exit__(self,*args):pass
+        def request(self,method,url,**kwargs):return self.post(url,**kwargs)
         def post(self,url,**kwargs):
             counts.append(engine.pool.checkedout())
             return httpx.Response(200,json={'access_token':'synthetic-access'} if url==calendar.TOKEN else {'id':'event'})
@@ -160,6 +161,8 @@ def test_calendar_http_calls_do_not_keep_database_connections(client,monkeypatch
     with SessionLocal() as db:
         assert calendar.create_event(db,family['center']['id'],summary='Synthetic event',start=now,end=now+timedelta(hours=1))['id']=='event'
     assert counts==[0,0]
+    with SessionLocal() as db:
+        assert db.query(models.CalendarConnection).filter_by(center_id=family['center']['id']).count()==1
 
 
 def test_media_lock_is_shared_with_other_processes(tmp_path):

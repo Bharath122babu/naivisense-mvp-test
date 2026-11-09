@@ -75,7 +75,7 @@ def test_every_v1_method_has_the_expected_unauthenticated_boundary(client):
     problems = []
     for method, path in operations:
         response = _request(client, method, path)
-        expected = 422 if (method, path) in PUBLIC_VALIDATION_ROUTES else 401
+        expected = 400 if path=='/api/v1/google/callback' else 422 if (method, path) in PUBLIC_VALIDATION_ROUTES else 401
         if response.status_code != expected:
             problems.append((method, path, expected, response.status_code, response.text[:160]))
     assert not problems, problems

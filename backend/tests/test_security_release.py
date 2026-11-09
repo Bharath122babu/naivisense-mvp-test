@@ -181,8 +181,8 @@ def test_restored_user_cannot_reuse_session_from_before_deletion(client):
 
 def test_therapist_cannot_modify_unrelated_google_calendar_event(client):
     a=bootstrap(client,'CalendarPermission')
-    assert client.put('/api/v1/google/calendar',headers=a['T'],json={'eventId':'unrelated','summary':'attack'}).status_code==403
-    assert client.delete('/api/v1/google/calendar/unrelated',headers=a['T']).status_code==403
+    assert client.put('/api/v1/google/calendar',headers=a['T'],json={'eventId':'unrelated','summary':'attack'}).status_code==409
+    assert client.delete('/api/v1/google/calendar/unrelated',headers=a['T']).status_code==409
 
 
 def test_production_consent_is_required_for_enrollment_and_external_ai(client,monkeypatch):

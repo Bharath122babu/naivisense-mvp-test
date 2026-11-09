@@ -45,6 +45,7 @@ VerificationItem _item({
     status: status,
     remarks: remarks,
     createdAt: createdAt ?? DateTime(2026, 1, 10),
+    submission: const {'title': 'Shared activity', 'status': 'completed', 'notes': 'Reported practice'},
   );
 }
 
@@ -249,11 +250,13 @@ void main() {
       final repo = _FakeVerificationRepository(initial: [_item(status: 'pending', childId: 'c1')]);
       await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
 
+      await tester.tap(find.byType(ExpansionTile).first);
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Aarav Sharma'), findsOneWidget);
       expect(find.text('Home Task'), findsOneWidget); // section header, not a per-row badge
-      expect(find.byTooltip('Approve'), findsOneWidget);
-      expect(find.byTooltip('Reject'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
+      expect(find.text('Reject'), findsOneWidget);
     });
 
     testWidgets('An approved item shows no actions and shows its remarks', (tester) async {
@@ -262,11 +265,13 @@ void main() {
       );
       await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
 
+      await tester.tap(find.byType(ExpansionTile).first);
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Approved'), findsOneWidget);
+      expect(find.text('Decision: approved'), findsOneWidget);
       expect(find.text('Great job'), findsOneWidget);
-      expect(find.byTooltip('Approve'), findsNothing);
-      expect(find.byTooltip('Reject'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
+      expect(find.text('Reject'), findsNothing);
     });
 
     testWidgets('A rejected item shows no actions and shows its remarks', (tester) async {
@@ -275,11 +280,13 @@ void main() {
       );
       await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
 
+      await tester.tap(find.byType(ExpansionTile).first);
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Rejected'), findsOneWidget);
+      expect(find.text('Decision: rejected'), findsOneWidget);
       expect(find.text('Please redo'), findsOneWidget);
-      expect(find.byTooltip('Approve'), findsNothing);
-      expect(find.byTooltip('Reject'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
+      expect(find.text('Reject'), findsNothing);
     });
 
     testWidgets('Does not show photo, task name, meal name, or parent name for any item', (
@@ -315,7 +322,7 @@ void main() {
       expect(find.text('Aarav Sharma'), findsOneWidget);
       expect(find.text('Kavya Rao'), findsOneWidget);
 
-      await tester.enterText(find.widgetWithText(TextField, 'Search by child'), 'Kavya');
+      await tester.enterText(find.widgetWithText(TextField, 'Search by child or activity'), 'Kavya');
       await tester.pumpAndSettle();
 
       expect(find.text('Aarav Sharma'), findsNothing);
@@ -326,76 +333,61 @@ void main() {
   // -- Resolve flow: quick icon actions + expand-for-remarks ---------------
 
   group('Resolve flow', () {
-    testWidgets('Quick Approve icon resolves immediately with no remarks', (tester) async {
-      final repo = _FakeVerificationRepository(initial: [_item(logId: 'log1', status: 'pending')]);
+    for (final decision in ['Approve', 'Reject']) {
+      testWidgets('$decision requires expanded evidence and confirmation', (tester) async {
+        final repo = _FakeVerificationRepository(initial: [_item()]);
+        await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
+        expect(find.text(decision), findsNothing);
+        await tester.tap(find.byType(ExpansionTile).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Caregiver note: Reported practice'), findsOneWidget);
+        await tester.ensureVisible(find.text(decision));
+        await tester.tap(find.text(decision));
+        await tester.pumpAndSettle();
+        expect(repo.verifyCalls, 0);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(repo.verifyCalls, 0);
+        await tester.tap(find.text(decision));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Confirm decision'));
+        await tester.pumpAndSettle();
+        expect(repo.verifyCalls, 1);
+        expect(repo.lastLogId, 'log1');
+        expect(repo.lastStatus, decision == 'Approve' ? 'approved' : 'rejected');
+        expect(find.text('Decision: ${repo.lastStatus}'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+    testWidgets('Review sends entered remarks after explicit confirmation', (tester) async {
+      final repo = _FakeVerificationRepository(initial: [_item()]);
       await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
-
-      await tester.tap(find.byTooltip('Approve'));
+      await tester.tap(find.byType(ExpansionTile).first);
       await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(repo.verifyCalls, 1);
-      expect(repo.lastLogId, 'log1');
-      expect(repo.lastStatus, 'approved');
-      expect(repo.lastRemarks, anyOf(isNull, isEmpty));
-      expect(find.text('Approved'), findsOneWidget);
-      expect(find.byTooltip('Approve'), findsNothing);
-    });
-
-    testWidgets('Quick Reject icon resolves immediately with no remarks', (tester) async {
-      final repo = _FakeVerificationRepository(initial: [_item(logId: 'log1', status: 'pending')]);
-      await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
-
-      await tester.tap(find.byTooltip('Reject'));
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(repo.verifyCalls, 1);
-      expect(repo.lastLogId, 'log1');
-      expect(repo.lastStatus, 'rejected');
-      expect(find.text('Rejected'), findsOneWidget);
-      expect(find.byTooltip('Reject'), findsNothing);
-    });
-
-    testWidgets('Expanding via the remark icon reveals labeled Approve/Reject and sends the entered remark', (
-      tester,
-    ) async {
-      final repo = _FakeVerificationRepository(initial: [_item(logId: 'log1', status: 'pending')]);
-      await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
-
-      // Not visible until expanded.
-      expect(find.widgetWithText(TextField, 'Add a remark (optional)'), findsNothing);
-
-      await tester.tap(find.byTooltip('Add a remark'));
-      await tester.pumpAndSettle();
-
-      expect(find.widgetWithText(TextField, 'Add a remark (optional)'), findsOneWidget);
-      expect(find.text('Approve'), findsOneWidget);
-      expect(find.text('Reject'), findsOneWidget);
-
-      await tester.enterText(find.widgetWithText(TextField, 'Add a remark (optional)'), 'Looks good');
+      await tester.enterText(find.widgetWithText(TextField, 'Review remarks'), 'Looks good');
+      await tester.ensureVisible(find.text('Approve'));
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
-
+      await tester.tap(find.text('Confirm decision'));
+      await tester.pumpAndSettle();
       expect(repo.lastRemarks, 'Looks good');
       expect(repo.lastStatus, 'approved');
     });
-
-    testWidgets('A failed resolve shows an inline error and keeps the item pending', (tester) async {
-      final repo = _FakeVerificationRepository(
-        initial: [_item(logId: 'log1', status: 'pending')],
-        throwOnVerify: true,
-      );
+    testWidgets('Failed review preserves the pending item and entered remarks', (tester) async {
+      final repo = _FakeVerificationRepository(initial: [_item()], throwOnVerify: true);
       await _pumpAt(tester, 390, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
-
-      await tester.tap(find.byTooltip('Add a remark'));
+      await tester.tap(find.byType(ExpansionTile).first);
       await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Review remarks'), 'Keep this remark');
+      await tester.ensureVisible(find.text('Approve'));
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(find.textContaining('Could not update this submission'), findsOneWidget);
+      await tester.tap(find.text('Confirm decision'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Something went wrong. Please try again or contact support.'), findsOneWidget);
+      expect(find.text('Keep this remark'), findsOneWidget);
       expect(find.text('Approve'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -426,8 +418,7 @@ void main() {
       await _pumpAt(tester, 1280, const VerificationQueueScreen(), overrides: _providerOverrides(repo));
 
       expect(find.byType(VerificationTypeGroup), findsOneWidget);
-      expect(find.text('Diet'), findsNothing);
-      expect(find.text('Attendance'), findsNothing);
+      expect(tester.widget<VerificationTypeGroup>(find.byType(VerificationTypeGroup)).logType, 'home');
     });
 
     testWidgets('Mobile (390px) stacks sections in a single column, no grid, no overflow', (tester) async {

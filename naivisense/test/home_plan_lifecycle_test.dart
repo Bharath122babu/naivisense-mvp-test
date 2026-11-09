@@ -187,14 +187,14 @@ void main() {
     },
   );
 
-  testWidgets('A legacy approved plan with no draftId shows no Edit icon', (
+  testWidgets('A manually created approved plan remains editable without a draftId', (
     tester,
   ) async {
     await _pumpAt(tester, 390, activePlan: AsyncValue.data(_plan(draftId: '')));
 
     expect(tester.takeException(), isNull);
     expect(find.text('Approved'), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
   });
 
   testWidgets(

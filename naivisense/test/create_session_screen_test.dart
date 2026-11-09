@@ -13,6 +13,7 @@ import 'package:naivisense/data/services/error_handler_service.dart';
 // itself (unchanged, verified separately below via a real submit through
 // a fake repository).
 import 'package:flutter/material.dart';
+import 'workflow_api_fixture.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:naivisense/data/models/child.dart';
@@ -55,6 +56,7 @@ Future<void> _pumpAt(WidgetTester tester, double width, {ChildModel? preselected
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+            apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
         therapistChildrenProvider.overrideWith((ref) async => _children),
       ],
       child: MaterialApp(
@@ -160,6 +162,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+            apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
           therapistChildrenProvider.overrideWith((ref) async => _children),
         ],
         child: MaterialApp(
@@ -238,6 +241,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
             therapistChildrenProvider.overrideWith((ref) async => _children),
             sessionsRepositoryProvider.overrideWithValue(fakeRepo),
           ],
@@ -249,6 +253,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(AppButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save appointment'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -285,6 +291,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
             therapistChildrenProvider.overrideWith((ref) async => _children),
             sessionsRepositoryProvider.overrideWithValue(fakeRepo),
           ],
@@ -340,6 +347,8 @@ void main() {
       await tester.ensureVisible(find.byType(AppButton));
       await tester.tap(find.byType(AppButton));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Save appointment'));
+      await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(fakeRepo.received, isNotNull);
@@ -347,7 +356,7 @@ void main() {
       expect(fakeRepo.received!['type'], 'ot');
       expect(fakeRepo.received!['mode'], 'online');
       expect(fakeRepo.received!['duration_min'], 60);
-      expect(fakeRepo.received!.containsKey('scheduled_at'), isTrue);
+      expect(fakeRepo.received!.containsKey('scheduled_local'), isTrue);
       expect(find.text('popped:true'), findsOneWidget);
     },
   );
@@ -369,9 +378,9 @@ class _RecordingSessionsRepository extends SessionsRepository {
       id: 's1',
       childId: data['child_id'] as String,
       therapistId: 't1',
-      scheduledAt: DateTime.parse(data['scheduled_at'] as String),
+      scheduledAt: DateTime.parse(data['scheduled_local'] as String),
       endAt: DateTime.parse(
-        data['scheduled_at'] as String,
+        data['scheduled_local'] as String,
       ).add(Duration(minutes: data['duration_min'] as int)),
       durationMin: data['duration_min'] as int,
       type: data['type'] as String,
