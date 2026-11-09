@@ -70,7 +70,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(NavigationBar), findsOneWidget);
         expect(find.text('AI Workspace'), findsOneWidget);
-        expect(find.text('Reviews & Feedback'), findsOneWidget);
+        expect(find.text('Reviews'), findsOneWidget);
         expect(find.byTooltip('Refresh care data'), findsOneWidget);
         expect(find.byTooltip('My Profile'), findsOneWidget);
         expect(find.byTooltip('Logout'), findsOneWidget);

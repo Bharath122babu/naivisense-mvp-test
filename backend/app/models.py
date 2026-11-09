@@ -233,7 +233,7 @@ class Session(Base, IdTsMixin):
     calendar_event_id: Mapped[str|None]=mapped_column(String(255), nullable=True)
     calendar_provider: Mapped[str|None]=mapped_column(String(32), nullable=True)
     calendar_synced_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
-    calendar_sync_status: Mapped[str]=mapped_column(String(16),nullable=False,default="disabled",server_default="disabled")
+    calendar_sync_status: Mapped[str]=mapped_column(String(32),nullable=False,default="disabled",server_default="disabled")
     calendar_version: Mapped[int]=mapped_column(Integer,nullable=False,default=0,server_default="0")
     offline_location: Mapped[str|None]=mapped_column(Text, nullable=True)
     notes: Mapped[dict]=mapped_column(JSONType, default=dict)

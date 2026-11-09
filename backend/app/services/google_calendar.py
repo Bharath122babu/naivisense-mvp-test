@@ -161,9 +161,12 @@ def _event_request(db,center_id,method,event_id=None,*,body=None,params=None,con
     profile=db.get(models.CenterProfile,center_id)
     if not profile:raise AppError(404,'NOT_FOUND','Centre profile not found')
     if connection is None:
+        if db.new or db.dirty or db.deleted:raise RuntimeError('Calendar provider calls require committed booking writes')
         row=adopt_legacy(db,profile)
         if not row:raise AppError(409,'GOOGLE_NOT_CONNECTED','Connect Google Calendar first.')
-        connection=connection_snapshot(db,row.id)
+        connection_id=row.id
+        db.commit()  # Adopted ownership must survive release_read's rollback.
+        connection=connection_snapshot(db,connection_id)
     if connection['center_id']!=center_id:raise AppError(403,'FORBIDDEN','Calendar belongs to another centre')
     token=_access_token(profile,connection)
     url=CAL+'/calendars/'+quote(connection['calendar_id'],safe='')+'/events'

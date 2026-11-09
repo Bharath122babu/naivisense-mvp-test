@@ -1,3 +1,4 @@
+from calendar_fixtures import calendar_payload
 """Regression probes for the externally supplied October 19 review."""
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -172,7 +173,7 @@ def test_seed_demo_completes_real_onboarding_routes(client,monkeypatch,tmp_path)
         assert not login.json()['user']['must_change_password']
 
 
-def test_calendar_meet_retry_and_delete_reconcile_session(client,monkeypatch):
+def test_calendar_meet_retry_and_delete_reconcile_session(client,monkeypatch,calendar_remote):
     import app.routers.google as router
     family=bootstrap(client,'Meet review')
     with SessionLocal() as db:
@@ -186,29 +187,34 @@ def test_calendar_meet_retry_and_delete_reconcile_session(client,monkeypatch):
     def create(db,*a,**k):
         assert engine.pool.checkedout()==0
         creates.append(k.get('event_id'));return {'id':k.get('event_id') or 'random-event','hangoutLink':'https://meet.example.test/review'}
-    def delete(db,cid,eid):
+    def delete(db,cid,eid,**kwargs):
         assert engine.pool.checkedout()==0
         deletes.append(eid)
     monkeypatch.setattr(router,'create_event',create)
-    monkeypatch.setattr(router,'delete_event',delete)
+    monkeypatch.setattr(google_calendar,'delete_event',delete)
     monkeypatch.setattr(google_calendar,'create_event',create)
     monkeypatch.setattr(google_calendar,'update_event',lambda *a,**k:{'hangoutLink':'https://meet.example.test/review'})
-    for _ in range(2):
-        result=client.post('/api/v1/google/meet',headers=family['T'],json={'session_id':sid})
-        assert result.status_code==200 and result.json()['meeting_link'],result.text
+    result=client.post('/api/v1/google/meet',headers=family['T'],json={'session_id':sid})
+    assert result.status_code==200 and result.json()['calendar_sync_status']=='pending' and result.json()['meeting_link'] is None,result.text
+    with SessionLocal() as db:version=db.get(models.Session,sid).calendar_version
+    jobs._calendar(calendar_payload(sid,version))
+    result=client.post('/api/v1/google/meet',headers=family['T'],json={'session_id':sid})
+    assert result.status_code==200 and result.json()['meeting_link'],result.text
     assert creates==['ns'+sid]
     with SessionLocal() as db:
         row=db.get(models.Session,sid);event_id=row.calendar_event_id
         assert row.calendar_sync_status=='synced' and row.calendar_synced_at
-    assert client.delete('/api/v1/google/calendar/'+event_id,headers=family['T']).status_code==204
+    assert client.delete('/api/v1/sessions/'+sid,headers=family['T']).status_code==200
+    with SessionLocal() as db:version=db.get(models.Session,sid).calendar_version
+    jobs._calendar(calendar_payload(sid,version))
     assert deletes==[event_id]
     with SessionLocal() as db:
         row=db.get(models.Session,sid)
         assert row.calendar_event_id is None and row.meeting_link is None
         assert row.calendar_sync_status=='disabled' and row.calendar_provider is None
         version=row.calendar_version
-    jobs._calendar({'session_id':sid,'version':version})
+    jobs._calendar(calendar_payload(sid,version))
     assert len(creates)==1
     recreated=client.post('/api/v1/google/meet',headers=family['T'],json={'session_id':sid})
-    assert recreated.status_code==200,recreated.text
-    assert creates==['ns'+sid,'ns'+sid+'v'+str(version+1)]
+    assert recreated.status_code==409,recreated.text
+    assert creates==['ns'+sid]

@@ -46,7 +46,8 @@ def test_manual_attendance_rechecks_time_family_and_existing_record(client,famil
     sid=dated_session(family)
     first=client.post('/api/v1/attendance/manual',headers=family['T'],json={'session_id':sid}).json()
     again=client.post('/api/v1/attendance/manual',headers=family['T'],json={'session_id':sid,'status':'absent'})
-    assert again.status_code==200 and again.json()['_id']==first['_id'] and again.json()['status']=='present'
+    assert again.status_code==409 and again.json()['error']['code']=='ATTENDANCE_EXISTS'
+    with SessionLocal() as db:assert db.get(models.Attendance,first['_id']).status=='present'
     other=bootstrap(client,'Foreign attendance')
     assert client.post('/api/v1/attendance/manual',headers=other['T'],json={'session_id':sid}).status_code in {403,404}
 

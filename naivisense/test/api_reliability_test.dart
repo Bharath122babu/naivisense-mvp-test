@@ -247,7 +247,7 @@ void main() {
         ...body,
         'calendar_sync_status': 'failed',
       }).calendarSyncMessage,
-      contains('failed'),
+      contains('needs attention'),
     );
   });
 }

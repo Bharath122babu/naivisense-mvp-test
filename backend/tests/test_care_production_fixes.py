@@ -341,7 +341,8 @@ def test_local_0010_schema_upgrades_to_current_with_nullable_retirement(tmp_path
         Base.metadata.create_all(local)
         with local.begin() as connection:
             connection.execute(sa.text('DROP INDEX uq_chat_thread_one_active'))
-            for table in ('ai_generation_runs','media_assets','consent_events'):connection.execute(sa.text(f'DROP TABLE {table}'))
+            for table in ('calendar_bindings','calendar_connections','form_drafts','ai_generation_runs','media_assets','consent_events'):connection.execute(sa.text(f'DROP TABLE {table}'))
+            connection.execute(sa.text('ALTER TABLE chat_messages DROP COLUMN metadata_encrypted'))
             for column in ('birth_date','intake_schema_versions'):connection.execute(sa.text(f'ALTER TABLE children DROP COLUMN {column}'))
             for table in ('home_plans','diet_plans'):connection.execute(sa.text(f'ALTER TABLE {table} DROP COLUMN retired_at'))
             if stamped:command.stamp(migration_config(connection),'0010_clinical_revisions')

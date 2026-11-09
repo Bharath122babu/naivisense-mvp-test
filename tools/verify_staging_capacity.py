@@ -249,10 +249,17 @@ async def workload(origin, actors, duration, interval):
         async def virtual(index, actor):
             await asyncio.sleep(index*interval/len(actors))
             turn = 0
+            draft_version = 'none'
+            if actor['role'] == 'therapist':
+                restored = await request(client,'read',actor,'GET',f"/api/v1/sessions/{actor['session']}/note-draft")
+                if restored is not None and restored.is_success:
+                    draft_version = restored.json()['draft_version']
             while time.monotonic()-started < duration:
                 target = time.monotonic()+interval
                 if actor['role'] == 'therapist' and turn % 5 == 0:
-                    await request(client,'write',actor,'PUT',f"/api/v1/sessions/{actor['session']}/note-draft", json={'notes':'Capacity synthetic draft','attention_score':None})
+                    saved = await request(client,'write',actor,'PUT',f"/api/v1/sessions/{actor['session']}/note-draft", json={'notes':'Capacity synthetic draft','attention_score':None,'expected_draft_version':draft_version})
+                    if saved is not None and saved.is_success:
+                        draft_version = saved.json()['draft_version']
                 else:
                     paths = [f"/api/v1/children/{actor['child']}", f"/api/v1/sessions?childId={actor['child']}&limit=20", '/api/v1/notifications?limit=20',
                              f"/api/v1/home-plans/active?childId={actor['child']}", f"/api/v1/diet-plans/active?childId={actor['child']}"]

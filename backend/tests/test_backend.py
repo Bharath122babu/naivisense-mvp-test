@@ -168,7 +168,8 @@ def test_approved_diet_draft_edit_updates_linked_plan(client):
 def test_google_calendar_is_center_owned_and_not_faked(client):
     x=bootstrap(client,'Google')
     r=client.post('/api/v1/sessions',headers=x['T'],json={'child_id':x['child']['_id'],'scheduled_at':'2030-04-01T10:00:00Z','duration_min':45,'type':'speech','mode':'online'})
-    assert r.status_code==409 and r.json()['error']['code']=='GOOGLE_NOT_CONNECTED'
+    assert r.status_code==201,r.text
+    assert r.json()['calendar_sync_status']=='not_connected' and r.json()['meeting_link'] is None
 
 
 def test_rag_parent_access_is_denied(client):

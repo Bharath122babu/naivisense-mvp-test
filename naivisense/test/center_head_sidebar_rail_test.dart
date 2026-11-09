@@ -92,7 +92,7 @@ void main() {
 
     testWidgets('Each item carries a Tooltip so it is identifiable without hover', (tester) async {
       await _pump(tester);
-      expect(find.byTooltip('Google Calendar'), findsOneWidget);
+      expect(find.byTooltip('Appointments'), findsOneWidget);
       expect(find.byTooltip('Payments'), findsOneWidget);
       expect(find.byTooltip('Verification Queue'), findsOneWidget);
       expect(find.byTooltip('Notifications'), findsOneWidget);
@@ -111,7 +111,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(tester.getSize(find.byType(CenterHeadSidebarRail)).width, CenterHeadSidebarRail.expandedWidth);
-      expect(find.text('Google Calendar'), findsOneWidget);
+      expect(find.text('Appointments'), findsOneWidget);
       expect(find.text('Payments'), findsOneWidget);
       expect(find.text('Priya Desai'), findsOneWidget);
 
@@ -123,7 +123,7 @@ void main() {
       // own Opacity must actually have reached ~1, not just exist.
       final labelOpacity = tester
           .widget<Opacity>(
-            find.ancestor(of: find.text('Google Calendar'), matching: find.byType(Opacity)).first,
+            find.ancestor(of: find.text('Appointments'), matching: find.byType(Opacity)).first,
           )
           .opacity;
       expect(labelOpacity, closeTo(1.0, 0.01));
@@ -164,7 +164,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(tester.getSize(find.byType(CenterHeadSidebarRail)).width, CenterHeadSidebarRail.expandedWidth);
-      expect(find.text('Google Calendar'), findsOneWidget);
+      expect(find.text('Appointments'), findsOneWidget);
     });
 
     testWidgets('Tapping the expanded rail again collapses it', (tester) async {
@@ -231,7 +231,7 @@ void main() {
       var tapped = false;
       await _pump(tester, onCalendar: () => tapped = true);
       await _hoverOverRail(tester);
-      await tester.tap(find.text('Google Calendar'));
+      await tester.tap(find.text('Appointments'));
       await tester.pump();
       expect(tapped, isTrue);
     });

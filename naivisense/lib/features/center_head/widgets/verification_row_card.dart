@@ -84,7 +84,7 @@ class _VerificationRowState extends ConsumerState<VerificationRowCard> {
     final evidence = detail['evidence_url'] as String?;
     return Card(
       child: ExpansionTile(
-        key: PageStorageKey(item.id),
+        key: PageStorageKey('verification-card/${item.id}'),
         title: Text(widget.childName),
         subtitle: Text(
           '${item.typeLabel} · ${detail['title'] ?? 'Submission details unavailable'}\n${detail['occurrence_date'] ?? item.createdAt.toIso8601String().split('T').first}',
@@ -126,6 +126,7 @@ class _VerificationRowState extends ConsumerState<VerificationRowCard> {
           if (item.isPending) ...[
             const SizedBox(height: 12),
             TextField(
+              key: PageStorageKey('verification-remarks/${item.id}'),
               controller: _remarks,
               enabled: !_saving,
               maxLength: 5000,

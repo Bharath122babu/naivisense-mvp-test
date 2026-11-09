@@ -1,3 +1,4 @@
+from calendar_fixtures import calendar_payload
 """Failure/replay/restart contracts for the code reliability release."""
 import asyncio
 import json
@@ -115,7 +116,7 @@ def test_false_email_delivery_is_retried_and_exhaustion_is_visible(client,family
     asyncio.run(jobs.run_once(ident))
     with SessionLocal() as db:assert db.get(models.Job,ident).status=='failed'
 
-def test_calendar_saved_intent_latest_state_and_failed_sync(client,family,monkeypatch):
+def test_calendar_saved_intent_latest_state_and_failed_sync(client,family,monkeypatch,calendar_remote):
     from app.services import google_calendar as google
     with SessionLocal() as db:
         p=db.get(models.CenterProfile,family['center']['id']);p.google_refresh_token_encrypted=encrypt_secret('synthetic');db.commit()
@@ -134,7 +135,7 @@ def test_calendar_saved_intent_latest_state_and_failed_sync(client,family,monkey
         s=db.get(models.Session,sid);assert s.calendar_sync_status=='synced' and s.meeting_link
     client.patch('/api/v1/sessions/'+sid,headers=family['T'],json={'scheduled_at':'2036-04-01T13:00:00Z'})
     def failure(*a,**kw):raise AppError(502,'GOOGLE_UNAVAILABLE','Retry',retryable=True)
-    monkeypatch.setattr(google,'create_event',failure)
+    monkeypatch.setattr(google,'get_event',failure)
     with SessionLocal() as db:
         row=db.get(models.Job,ident);row.attempts=4;db.commit()
     asyncio.run(jobs.run_once(ident))
@@ -209,7 +210,7 @@ def test_orphan_file_is_recovered_and_referenced_upload_is_preserved(client,fami
     jobs._sync_dispatch('file_orphan',{'path':path,'url':url})
     assert Path(path).exists()
 
-def test_stale_calendar_side_effect_forces_reconciliation(client,family,monkeypatch):
+def test_stale_calendar_side_effect_forces_reconciliation(client,family,monkeypatch,calendar_remote):
     from app.services import google_calendar as google
     import json
     with SessionLocal() as db:
@@ -225,10 +226,10 @@ def test_stale_calendar_side_effect_forces_reconciliation(client,family,monkeypa
             row.payload_encrypted=encrypt_secret(json.dumps({'session_id':sid,'version':2}));db.commit()
         return {'hangoutLink':'https://meet.google.com/synthetic'}
     monkeypatch.setattr(google,'update_event',new_edit_during_call)
-    jobs._calendar({'session_id':sid,'version':1})
+    jobs._calendar(calendar_payload(sid,1))
     with SessionLocal() as db:
         row=db.query(models.Job).filter_by(dedupe_key='calendar:'+sid).one();ident=row.id
-        assert row.status=='pending' and json.loads(decrypt_secret(row.payload_encrypted))['version']==2
+        assert row.status=='pending' and json.loads(decrypt_secret(row.payload_encrypted))['version']==db.get(models.Session,sid).calendar_version==3
         assert db.get(models.Session,sid).calendar_sync_status=='pending'
     monkeypatch.setattr(google,'update_event',lambda *a,**kw:{'hangoutLink':'https://meet.google.com/current'})
     asyncio.run(jobs.run_once(ident))

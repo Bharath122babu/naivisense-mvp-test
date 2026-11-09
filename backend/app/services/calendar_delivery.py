@@ -15,8 +15,12 @@ def queue(db,session,*,recheck=False):
     if session.mode!='online' or session.status=='cancelled':session.meeting_link=None
     wants=session.status=='scheduled' and (session.mode=='online' or bool(connection and connection.sync_offline))
     if not connection or connection.state!='active' or not connection.token_encrypted:
-        session.calendar_sync_status=('cleanup_required' if session.calendar_event_id and not wants else
+        session.calendar_sync_status=('cleanup_required' if session.calendar_event_id else
             'not_connected' if session.mode=='online' and session.status=='scheduled' else 'disabled')
+        if session.calendar_event_id:
+            session.calendar_version+=1
+            enqueue(db,'calendar',{'session_id':session.id,'version':session.calendar_version,
+                **({'connection_id':connection.id} if connection else {})},'calendar:'+session.id)
         return
     old=db.query(models.CalendarBinding).filter(models.CalendarBinding.session_id==session.id,
         models.CalendarBinding.connection_id!=connection.id,models.CalendarBinding.state.notin_(['removed','retained'])).first()
@@ -53,7 +57,11 @@ def deliver(payload,*,guard=None):
         session=db.get(models.Session,payload['session_id'])
         if not session or session.calendar_version!=payload['version']:return
         if not payload.get('connection_id'):
-            # Upgrade pre-migration queued work through the new ownership contract.
+            # Upgrade legacy work only after credentials can pin its ownership.
+            profile=db.get(models.CenterProfile,session.center_id)
+            connection=adopt_legacy(db,profile) if profile else None
+            if not connection or connection.state!='active' or not connection.token_encrypted:
+                raise AppError(409,'GOOGLE_NOT_CONNECTED','Reconnect the original centre Calendar to reconcile its saved event.')
             queue(db,session);db.commit();return
         connection=connection_snapshot(db,payload['connection_id'])
         binding=db.query(models.CalendarBinding).filter_by(session_id=session.id,connection_id=connection['id']).first()

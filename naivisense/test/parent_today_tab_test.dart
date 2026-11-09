@@ -81,8 +81,8 @@ final _plan = HomePlanModel(
   caregiverInstructions: null,
   safety: const [],
   notes: '',
-  startDate: DateTime(2026, 1, 1),
-  endDate: DateTime(2026, 2, 1),
+  startDate: DateTime.now().subtract(const Duration(days: 1)),
+  endDate: DateTime.now().add(const Duration(days: 1)),
   tasks: [
     HomePlanTask(
       taskId: 't1',

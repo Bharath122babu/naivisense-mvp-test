@@ -548,3 +548,37 @@ Resolution notifications identify resolution rather than assignment.
 Protected video playback disposes the old stream before refreshing and stops when
 the signed-in account changes. Requests and player initialization from an older
 account or load are ignored; the current account must obtain authorized media again.
+
+
+CI contract maintenance: historical migration fixtures must reproduce the schema at
+their stamped revision, excluding later tables and columns. The schema audit resolves
+both module-level and nested migration column helpers. Provider test doubles implement
+the pinned Calendar connection and event-lookup contract; delivery tests preserve
+attendee notifications, version reconciliation and no open database transaction during
+provider I/O. Online bookings remain durable without Google; a missing meeting link
+must never be fabricated. Adopted legacy Calendar ownership is committed before a
+provider read boundary releases its transaction. Disconnected existing events retain
+a durable desired revision for reconciliation after reconnecting.
+
+The verification queue retains child/activity search, type filters, sorting and pull
+to refresh, with grouped responsive Home Task, Diet and Attendance sections. Empty
+queues and empty search results have explicit messages. Reviewing requires expanding
+the submitted record and confirming the decision; failed writes retain remarks.
+Expansion state and the nested remarks scroll state use separate storage keys.
+
+The disposable capacity harness supplies AI provider provenance and reads/updates
+private draft revision tokens just as the supported app does. It does not treat
+unexpected draft conflicts or server errors as successful capacity responses.
+
+
+Schema `0016_calendar_status_width` widens `sessions.calendar_sync_status` from
+16 to 32 characters. PostgreSQL must accept descriptive states such as
+`cancellation_pending` and `connection_changed`; otherwise cancellation and clinician
+reassignment transactions roll back. Upgrade through the existing migration-owner
+workflow before starting this revision. Existing rows are preserved. Downgrade refuses
+to truncate longer states and requires reconciling them first.
+
+SQLite does not enforce VARCHAR bounds, so this migration preserves its existing
+session table instead of rebuilding a parent referenced by attendance and note rows.
+The SQLite regression enables foreign keys and preserves those references as well as
+checking that downgrade refuses to truncate a longer saved state.

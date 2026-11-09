@@ -1,3 +1,4 @@
+from calendar_fixtures import calendar_payload
 """Provider-free regression proof for scoped retrieval and durable integrations."""
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -92,25 +93,25 @@ def _scheduled(family):
         db.add(row);db.commit();return row.id
 
 
-def test_calendar_worker_resolves_live_attendees_without_holding_read_transaction(client,family,monkeypatch):
+def test_calendar_worker_resolves_live_attendees_without_holding_read_transaction(client,family,monkeypatch,calendar_remote):
     sid=_scheduled(family);calls=[]
     def create(db,*args,**kwargs):
         assert not db.in_transaction()
         calls.append(kwargs['attendees']);return {'id':kwargs['event_id']}
-    def update(db,cid,event_id,body):
+    def update(db,cid,event_id,body,**kwargs):
         assert not db.in_transaction()
         calls.append([row['email'] for row in body['attendees']])
         return {'hangoutLink':'https://meet.google.com/synthetic-test-link'}
     monkeypatch.setattr(google_calendar,'create_event',create)
     monkeypatch.setattr(google_calendar,'update_event',update)
-    jobs._calendar({'session_id':sid,'version':1})
+    jobs._calendar(calendar_payload(sid,1))
     expected=sorted([family['parent']['email'],family['therapist']['_id']+'@integration.example.test'])
     assert calls==[expected,expected]
     with SessionLocal() as db:
         db.query(models.ChildTherapist).filter_by(child_id=family['child']['_id']).delete()
         row=db.get(models.Session,sid);row.calendar_version=2;row.calendar_sync_status='pending';db.commit()
-    calls.clear();jobs._calendar({'session_id':sid,'version':2})
-    assert calls==[[family['parent']['email']],[family['parent']['email']]]
+    calls.clear();jobs._calendar(calendar_payload(sid,2))
+    assert calls==[[family['parent']['email']]]
 
 
 def test_google_mutations_request_attendee_notifications(client,family,monkeypatch):
@@ -118,17 +119,20 @@ def test_google_mutations_request_attendee_notifications(client,family,monkeypat
     class Provider:
         def __enter__(self):return self
         def __exit__(self,*args):pass
+        def request(self,method,url,**kwargs):
+            calls.append((method.lower(),kwargs));return httpx.Response(204) if method=='DELETE' else httpx.Response(200,json={'id':'synthetic'})
         def post(self,url,**kwargs):calls.append(('post',kwargs));return httpx.Response(200,json={'id':'synthetic'})
         def patch(self,url,**kwargs):calls.append(('patch',kwargs));return httpx.Response(200,json={'id':'synthetic'})
         def delete(self,url,**kwargs):calls.append(('delete',kwargs));return httpx.Response(204)
     monkeypatch.setattr(google_calendar.httpx,'Client',lambda **kwargs:Provider())
-    def access(profile):
+    def access(profile,connection=None):
         from sqlalchemy.orm import object_session
         from app.services.provider_boundary import release_read
         release_read(object_session(profile));return 'synthetic-access'
     monkeypatch.setattr(google_calendar,'_access_token',access)
     now=datetime.now(timezone.utc)
     with SessionLocal() as db:
+        db.get(models.CenterProfile,family['center']['id']).google_refresh_token_encrypted=encrypt_secret('synthetic-refresh');db.commit()
         google_calendar.create_event(db,family['center']['id'],summary='Therapy',start=now,end=now+timedelta(minutes=45),attendees=['parent@example.test'])
         google_calendar.update_event(db,family['center']['id'],'synthetic',{'summary':'Updated'})
         google_calendar.delete_event(db,family['center']['id'],'synthetic')
@@ -174,10 +178,10 @@ def test_legacy_media_types_require_their_own_magic_bytes(mime,head):
     assert not storage._signature_matches(other,head)
 
 
-def test_calendar_requeues_changed_audience_instead_of_marking_stale_guests_synced(client,family,monkeypatch):
+def test_calendar_requeues_changed_audience_instead_of_marking_stale_guests_synced(client,family,monkeypatch,calendar_remote):
     sid=_scheduled(family);calls=[]
     def create(db,*args,**kwargs):return {'id':kwargs['event_id']}
-    def update(db,cid,event_id,body):
+    def update(db,cid,event_id,body,**kwargs):
         calls.append(body['attendees'])
         if len(calls)==1:
             with SessionLocal() as other:
@@ -186,15 +190,15 @@ def test_calendar_requeues_changed_audience_instead_of_marking_stale_guests_sync
         return {'hangoutLink':'https://meet.google.com/synthetic-test-link'}
     monkeypatch.setattr(google_calendar,'create_event',create)
     monkeypatch.setattr(google_calendar,'update_event',update)
-    jobs._calendar({'session_id':sid,'version':1})
+    jobs._calendar(calendar_payload(sid,1))
     with SessionLocal() as db:
         session=db.get(models.Session,sid)
         assert session.calendar_version==2 and session.calendar_sync_status=='pending'
         queued=db.query(models.Job).filter_by(dedupe_key='calendar:'+sid).one()
         from app.security import decrypt_secret
         import json
-        assert json.loads(decrypt_secret(queued.payload_encrypted))=={'session_id':sid,'version':2}
-    jobs._calendar({'session_id':sid,'version':2})
+        assert json.loads(decrypt_secret(queued.payload_encrypted))==calendar_payload(sid,2)
+    jobs._calendar(calendar_payload(sid,2))
     assert {'email':family['parent']['_id']+'@current-family.example.test'} in calls[-1]
     assert {'email':family['parent']['email']} not in calls[-1]
     with SessionLocal() as db:assert db.get(models.Session,sid).calendar_sync_status=='synced'

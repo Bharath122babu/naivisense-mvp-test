@@ -188,7 +188,7 @@ void main() {
         );
         expect(open.onPressed, isNull);
         await tester.tap(
-          find.text(clinical ? 'Reviews & Feedback' : 'Feedback & Requests'),
+          find.text(clinical ? 'Reviews' : 'Feedback'),
         );
         await tester.pumpAndSettle();
         expect(
@@ -435,7 +435,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Feedback & Requests'));
+      await tester.tap(find.text('Feedback'));
       await tester.pumpAndSettle();
       expect(find.text('Retry loading'), findsOneWidget);
       api.fail = false;
@@ -467,7 +467,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Feedback & Requests'));
+    await tester.tap(find.text('Feedback'));
     await tester.pumpAndSettle();
     expect(find.text('Occupational Therapy'), findsOneWidget);
     expect(find.textContaining('Completed'), findsOneWidget);

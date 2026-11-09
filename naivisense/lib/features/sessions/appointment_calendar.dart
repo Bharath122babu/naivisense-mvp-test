@@ -491,11 +491,18 @@ class _AppointmentDetailState extends ConsumerState<AppointmentDetail> {
           '/sessions/${widget.sessionId}',
           ifMatch: _row?['updated_at'] as String?,
         );
-      } else {
+      } else if (action == 'retry') {
         await api.post(
-          '/sessions/${widget.sessionId}/calendar-$action',
+          '/sessions/${widget.sessionId}/calendar-retry',
           data: {},
         );
+      } else if (action == 'restore') {
+        await api.post(
+          '/sessions/${widget.sessionId}/calendar-restore',
+          data: {},
+        );
+      } else {
+        throw StateError('Unsupported calendar action');
       }
       await _load();
     } catch (error) {
