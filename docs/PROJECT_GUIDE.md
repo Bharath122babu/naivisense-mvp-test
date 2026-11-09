@@ -569,3 +569,11 @@ Expansion state and the nested remarks scroll state use separate storage keys.
 The disposable capacity harness supplies AI provider provenance and reads/updates
 private draft revision tokens just as the supported app does. It does not treat
 unexpected draft conflicts or server errors as successful capacity responses.
+
+
+Schema `0016_calendar_status_width` widens `sessions.calendar_sync_status` from
+16 to 32 characters. PostgreSQL must accept descriptive states such as
+`cancellation_pending` and `connection_changed`; otherwise cancellation and clinician
+reassignment transactions roll back. Upgrade through the existing migration-owner
+workflow before starting this revision. Existing rows are preserved. Downgrade refuses
+to truncate longer states and requires reconciling them first.

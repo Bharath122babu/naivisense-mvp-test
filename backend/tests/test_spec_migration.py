@@ -8,6 +8,15 @@ from alembic import command
 from app.db import Base
 from app.schema_version import CURRENT_REVISION
 
+
+def test_calendar_delivery_states_fit_the_migrated_column(client):
+    from app.db import engine
+    column=next(c for c in sa.inspect(engine).get_columns('sessions') if c['name']=='calendar_sync_status')
+    # SQLite does not enforce VARCHAR lengths; inspect it too so local checks
+    # catch this PostgreSQL write failure before cancellation reaches CI.
+    required={'cancellation_pending','connection_changed','cleanup_required','action_required'}
+    assert column['type'].length>=max(map(len,required))
+
 def legacy_schema(engine,create=True):
     metadata=sa.MetaData()
     added={'center_profiles':{'address','city','contact_phone','contact_email','timezone','geofence_m','centre_code','status','status_reason','reviewed_by','reviewed_at','registration_number','registration_doc_url'},'sessions':{'notes_published','outcome_reason','follow_up_owner','follow_up_due','follow_up_status','follow_up_resolution'},'users':{'must_change_password'},'home_task_logs':{'log_date'},'meal_logs':{'log_date'},'goals':{'version'},'reviews':{'version'},'home_plans':{'retired_at'},'diet_plans':{'retired_at'}}
