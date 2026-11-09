@@ -15,10 +15,23 @@ import prepare_android_ci as android
 import promote_production as promotion
 import stage_release
 import remote_release
-from verify_staging_capacity import response_allowed
+from verify_staging_capacity import response_allowed,virtual_action
 from app.schema_version import CURRENT_REVISION
 
 SHA='a'*40
+
+
+def test_capacity_draft_recovery_uses_a_paced_slot_without_reducing_writes():
+    from collections import Counter
+    # 250 users, six seconds per action, ten minutes: retain 1,000 staff
+    # writes and 25,000 paced actions. Recovery cannot add a startup burst.
+    staff=[virtual_action('therapist',turn) for turn in range(100)]
+    assert staff[0]=='restore_draft' and staff[1]=='write'
+    assert Counter(staff)=={'restore_draft':1,'write':20,'read':79}
+    parents=[virtual_action('parent',turn) for turn in range(100)]
+    assert Counter(parents)=={'read':100}
+    assert len(staff)*50+len(parents)*200==25000
+    assert staff.count('write')*50==1000
 
 
 @pytest.mark.parametrize('kind,status,error,accepted',[
@@ -32,6 +45,8 @@ SHA='a'*40
     ('ai',429,{'code':'AI_QUOTA_EXCEEDED','retryable':True},True),
     ('ai',503,{'code':'AI_CONTEXT_CHANGED','retryable':True},False),
     ('read',200,{},True),
+    ('read',503,{'code':'SERVER_BUSY','retryable':True},False),
+    ('write',503,{'code':'SERVER_BUSY','retryable':True},False),
 ])
 def test_capacity_allows_only_explicit_ai_safety_and_overload_contracts(kind,status,error,accepted):
     assert response_allowed(kind,status,error) is accepted

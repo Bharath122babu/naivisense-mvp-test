@@ -582,3 +582,13 @@ SQLite does not enforce VARCHAR bounds, so this migration preserves its existing
 session table instead of rebuilding a parent referenced by attendance and note rows.
 The SQLite regression enables foreign keys and preserves those references as well as
 checking that downgrade refuses to truncate a longer saved state.
+
+
+Capacity pacing keeps one normal action per virtual-user interval. A clinician's
+first read recovers the draft version; the first write uses the following interval,
+then repeats every five intervals. At 250 users over 600 seconds with six-second
+intervals this retains 25,000 scheduled user actions, including 1,000 staff writes,
+without an unintended immediate read/write startup burst. Failure evidence records
+elapsed time, method and a route with identifiers removed. Unexpected read/write
+503s remain failures; user counts, duration, latency limits and admission limits
+are unchanged.

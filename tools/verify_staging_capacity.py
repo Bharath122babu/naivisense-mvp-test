@@ -159,6 +159,14 @@ def response_allowed(kind,status,error):
             and status in expected and error.get('code')==expected[status])
 
 
+def virtual_action(role, turn):
+    """Keep one action per interval, including the initial private-draft read."""
+    if role=='therapist':
+        if turn==0:return 'restore_draft'
+        if turn%5==1:return 'write'
+    return 'read'
+
+
 async def workload(origin, actors, duration, interval):
     import socketio
     from app.db import SessionLocal
@@ -180,6 +188,8 @@ async def workload(origin, actors, duration, interval):
 
     async def request(client, kind, actor, method, path, **kwargs):
         before = time.monotonic()
+        route=re.sub(r'/(?:[0-9a-f]{24}|[0-9a-f]{32}\.mp4)(?=/|$)','/:id',path.split('?',1)[0])
+        diagnostic={'method':method,'route':route,'at_seconds':round(before-started,3)}
         try:
             # Distinct virtual users share bounded small pools, not one giant
             # pool whose bookkeeping can stall the generator's socket heartbeats.
@@ -192,17 +202,16 @@ async def workload(origin, actors, duration, interval):
             code=error.get('code')
             if not isinstance(code,str) or not re.fullmatch('[A-Z_]{1,64}',code):code=None
             if not response_allowed(kind,r.status_code,error):
-                failures.append({'kind':kind, 'status':r.status_code,'code':code})
+                failures.append({'kind':kind, 'status':r.status_code,'code':code,**diagnostic})
             elif r.status_code>=400:
                 expected_rejections[code]+=1
             return r
         except httpx.HTTPError as error:
             statuses[kind][type(error).__name__] += 1
-            failures.append({'kind':kind, 'error':type(error).__name__})
+            failures.append({'kind':kind, 'error':type(error).__name__,**diagnostic})
         finally:
             elapsed=(time.monotonic()-before)*1000
             latencies[kind].append(elapsed)
-            route=re.sub(r'/(?:[0-9a-f]{24}|[0-9a-f]{32}\.mp4)(?=/|$)','/:id',path.split('?',1)[0])
             route_latencies[method+' '+route].append(elapsed)
 
     async with AsyncExitStack() as stack:
@@ -250,13 +259,14 @@ async def workload(origin, actors, duration, interval):
             await asyncio.sleep(index*interval/len(actors))
             turn = 0
             draft_version = 'none'
-            if actor['role'] == 'therapist':
-                restored = await request(client,'read',actor,'GET',f"/api/v1/sessions/{actor['session']}/note-draft")
-                if restored is not None and restored.is_success:
-                    draft_version = restored.json()['draft_version']
             while time.monotonic()-started < duration:
                 target = time.monotonic()+interval
-                if actor['role'] == 'therapist' and turn % 5 == 0:
+                action=virtual_action(actor['role'],turn)
+                if action=='restore_draft':
+                    restored = await request(client,'read',actor,'GET',f"/api/v1/sessions/{actor['session']}/note-draft")
+                    if restored is not None and restored.is_success:
+                        draft_version = restored.json()['draft_version']
+                elif action=='write':
                     saved = await request(client,'write',actor,'PUT',f"/api/v1/sessions/{actor['session']}/note-draft", json={'notes':'Capacity synthetic draft','attention_score':None,'expected_draft_version':draft_version})
                     if saved is not None and saved.is_success:
                         draft_version = saved.json()['draft_version']
