@@ -1,100 +1,15 @@
-# OS / editor
-.DS_Store
-*.swp
-.idea/
-.vscode/
-
-# Secrets and local runtime configuration
 .env
 .env.*
 !.env.example
-backend/.env
-backend/.env.*
-!backend/.env.example
-!deploy/.env.production.example
-*.pem
-*.key
-credentials/
-
-# Python
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.venv/
-venv/
-coverage.xml
-.coverage
-htmlcov/
-backend/uploads/
-backend/*.db
-backend/*.sqlite*
-backend/*.log
-
-# Flutter / Dart
-naivisense/.dart_tool/
-naivisense/.flutter-plugins
-naivisense/.flutter-plugins-dependencies
-naivisense/.packages
-naivisense/build/
-naivisense/android/.gradle/
-naivisense/android/local.properties
-naivisense/android/key.properties
-naivisense/ios/.symlinks/
-naivisense/ios/Pods/
-naivisense/ios/Flutter/Flutter.framework
-naivisense/ios/Flutter/Flutter.podspec
-
-# Local tooling
-.claude/settings.local.json
-
-# One-command local launcher state
-.local/
-.team-test/
-.venv-local/
-backend/logs/
+!.env.template
 node_modules/
-
-# Distributables and machine-specific assistant configuration
-releases/
-.agents/
-.claude/
-skills-lock.json
-CLAUDE.md
-
-# Local planning, generated reviews and verification receipts
-docs/verification/
-docs/BACKEND_HARDENING.md
-docs/BACKEND_PLAN.md
-docs/FRONTEND_PLAN.md
-docs/*_EVIDENCE.json
-docs/*_INVENTORY.json
-docs/FRONTEND_API_AUDIT.json
-docs/DATABASE_DICTIONARY.*
-docs/ROUTE_ACCESS_INVENTORY.md
-
-# One-off local planning / historical handoff utilities
-tools/package_backend_handoff.py
-tools/validate_backend_plan.py
-tools/build_api_inventory.py
-tools/build_data_dictionary.py
-tools/build_route_access_inventory.py
-
-# Captures, exported documents and generated reports (app assets stay tracked)
-screenshots/
-captures/
-reports/
-artifacts/
-*.zip
-*.apk
-*.aab
-*.log
+.expo/
+dist-contracts/
+*.sqlite3
+*.sqlite
 *.db
-*.sqlite*
-*.jks
-*.keystore
-*.p12
-*.pfx
-*-results.xml
-*-results.json
+uploads/
+logs/
+__pycache__/
+.pytest_cache/
+*.pyc

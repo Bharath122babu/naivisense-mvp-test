@@ -2,7 +2,15 @@
 import hashlib
 import time
 from functools import lru_cache
-from redis import Redis, RedisError
+# Redis is an optional acceleration for isolated SQLite development. In any
+# configured Redis environment, missing the driver must fail closed rather
+# than silently resetting distributed rate-limit budgets.
+try:
+    from redis import Redis, RedisError
+except ImportError:
+    Redis = None
+    class RedisError(Exception):
+        pass
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from .. import models
@@ -11,6 +19,9 @@ from ..config import get_settings
 
 @lru_cache(maxsize=4)
 def _redis(url):
+    if Redis is None:
+        raise AppError(503, 'RATE_LIMIT_STORE_UNAVAILABLE',
+                       'Redis rate limiting is configured but its driver is unavailable', retryable=True)
     return Redis.from_url(url,socket_connect_timeout=1,socket_timeout=1,max_connections=32)
 
 def _redis_count(key,window,seconds,increment):

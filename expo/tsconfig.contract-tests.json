@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "strict": true,
+    "outDir": "dist-contracts",
+    "rootDir": "src",
+    "skipLibCheck": true
+  },
+  "include": [
+    "src/api/client.ts",
+    "src/api/connectivity.ts",
+    "src/api/operations.ts",
+    "src/data/domain.ts",
+    "src/data/paths.ts",
+    "src/lib/schedule.ts",
+    "src/lib/media.ts",
+    "src/api/workflows.ts",
+    "src/api/dietAuthoring.ts",
+    "src/api/assessmentAuthoring.ts",
+    "src/api/dietRequests.ts",
+    "src/data/assessmentCatalog.ts",
+    "src/lib/dataScope.ts",
+    "src/api/memberEnrollment.ts",
+    "src/api/childEnrollment.ts",
+    "src/api/privateDrafts.ts",
+    "src/api/progressReports.ts",
+    "src/api/referenceJobs.ts",
+    "src/auth/recoveryPolicy.ts",
+    "src/api/enrollmentDirectory.ts",
+    "src/api/childReport.ts",
+    "src/api/protectedVideo.ts"
+  ]
+}

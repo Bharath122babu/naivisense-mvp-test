@@ -9,7 +9,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from sqlalchemy import text, inspect
 from sqlalchemy.exc import DataError, IntegrityError, OperationalError, TimeoutError as DatabaseTimeoutError
 from starlette.exceptions import HTTPException
@@ -132,18 +132,9 @@ def _secure_response(response, request: Request):
     response.headers["Permissions-Policy"]="camera=(), microphone=(self), geolocation=(self)"
     if settings.secure_http:
         response.headers["Strict-Transport-Security"]="max-age=31536000; includeSubDomains"
-    # API responses can use a deny-all CSP. Do not attach that policy to the
-    # optional Flutter web shell: Flutter needs to execute its boot script and
-    # may use workers/WASM, so an API-only CSP would make the served UI blank.
-    if request.url.path.startswith("/api/") or request.url.path in {"/health", "/ready"}:
-        response.headers["Content-Security-Policy"]="default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
-    else:
-        from urllib.parse import urlsplit
-        origin=urlsplit(settings.public_app_url or str(request.base_url))
-        websocket_origin=("wss://" if origin.scheme=="https" else "ws://")+origin.netloc
-        response.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' "+websocket_origin+" https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-    response.headers["Cache-Control"]="no-store" if request.url.path.startswith("/api/") or response.status_code>=400 else "no-cache"
-    if request.url.path.startswith(('/assets/','/canvaskit/')) and response.status_code==200:response.headers['Cache-Control']='public, max-age=300'
+    # API-only service: never serve the former web shell or script assets.
+    response.headers["Content-Security-Policy"]="default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    response.headers["Cache-Control"]="no-store"
     return response
 
 async def _harden_request(request:Request,call_next):
@@ -267,30 +258,8 @@ def ready():
     except Exception:
         raise AppError(503,"DATABASE_UNAVAILABLE","Database is not ready or migrations are incomplete",retryable=True)
 
-# Optional one-origin Flutter web hosting. The local launcher builds Flutter
-# into FRONTEND_DIST and enables this so a single localhost/cloudflared URL
-# serves both the UI and API (including Socket.IO through the ASGI wrapper).
-if settings.serve_frontend and settings.frontend_dist:
-    _frontend_root=Path(settings.frontend_dist).expanduser().resolve()
-    _frontend_index=_frontend_root / "index.html"
-    if not _frontend_index.is_file():
-        raise RuntimeError(f"SERVE_FRONTEND is enabled but index.html is missing in {_frontend_root}")
-
-    @app.get("/{full_path:path}", include_in_schema=False)
-    async def frontend_spa(full_path:str):
-        if full_path.startswith("api/") or full_path in {"docs","openapi.json","ready","health"}:
-            return JSONResponse(status_code=404,content=error_payload("NOT_FOUND","Route not found"))
-        candidate=(_frontend_root / full_path).resolve()
-        try:
-            candidate.relative_to(_frontend_root)
-        except ValueError:
-            return JSONResponse(status_code=404,content=error_payload("NOT_FOUND","Route not found"))
-        if candidate.is_file():
-            return FileResponse(candidate)
-        # Asset requests should fail as assets, not receive HTML with the wrong MIME type.
-        if Path(full_path).suffix:
-            return JSONResponse(status_code=404,content=error_payload("NOT_FOUND","Asset not found"))
-        return FileResponse(_frontend_index)
+# This service is API-only. The mobile UI is built by Expo and communicates
+# using bearer-authenticated requests; no legacy compiled web application is served.
 
 # Uvicorn imports `asgi_app`; Socket.IO wraps FastAPI only when dependency is installed.
 if sio:

@@ -1,0 +1,9 @@
+Starting a disposable development API...
+PASS /health
+PASS /ready (DB and runtime service checks)
+PASS /auth/me denies anonymous
+PASS /children denies anonymous
+PASS invalid login denied
+PASS native API client login -> bearer /auth/me
+PASS authenticated logout through native API client
+SMOKE PASS: this is not a production/mobile-device certification.

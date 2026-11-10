@@ -1,0 +1,1748 @@
+{
+  "routers": [
+    {
+      "router": "router",
+      "file": "admin.py",
+      "method": "GET",
+      "relative_path": "/jobs",
+      "declared_prefix": "/admin"
+    },
+    {
+      "router": "router",
+      "file": "admin.py",
+      "method": "POST",
+      "relative_path": "/jobs/{job_id}/disposition",
+      "declared_prefix": "/admin"
+    },
+    {
+      "router": "router",
+      "file": "admin.py",
+      "method": "GET",
+      "relative_path": "/centres",
+      "declared_prefix": "/admin"
+    },
+    {
+      "router": "router",
+      "file": "admin.py",
+      "method": "POST",
+      "relative_path": "/centres/{centre_id}/approve",
+      "declared_prefix": "/admin"
+    },
+    {
+      "router": "router",
+      "file": "admin.py",
+      "method": "POST",
+      "relative_path": "/centres/{centre_id}/reject",
+      "declared_prefix": "/admin"
+    },
+    {
+      "router": "router",
+      "file": "admin.py",
+      "method": "POST",
+      "relative_path": "/centres/{centre_id}/suspend",
+      "declared_prefix": "/admin"
+    },
+    {
+      "router": "router",
+      "file": "admin.py",
+      "method": "POST",
+      "relative_path": "/centres/{centre_id}/reactivate",
+      "declared_prefix": "/admin"
+    },
+    {
+      "router": "rag_router",
+      "file": "ai_rag.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/rag"
+    },
+    {
+      "router": "rag_router",
+      "file": "ai_rag.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/rag"
+    },
+    {
+      "router": "rag_router",
+      "file": "ai_rag.py",
+      "method": "PUT",
+      "relative_path": "/{document_id}/publication",
+      "declared_prefix": "/rag"
+    },
+    {
+      "router": "rag_router",
+      "file": "ai_rag.py",
+      "method": "GET",
+      "relative_path": "/chunks",
+      "declared_prefix": "/rag"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "POST",
+      "relative_path": "/plan",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "POST",
+      "relative_path": "/plan/{draft_id}/approve",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "POST",
+      "relative_path": "/insights",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "GET",
+      "relative_path": "/drafts",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "PATCH",
+      "relative_path": "/drafts/{i}/approve",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "chat_router",
+      "file": "ai_rag.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/chatbot"
+    },
+    {
+      "router": "chat_router",
+      "file": "ai_rag.py",
+      "method": "POST",
+      "relative_path": "/thread",
+      "declared_prefix": "/chatbot"
+    },
+    {
+      "router": "chat_router",
+      "file": "ai_rag.py",
+      "method": "GET",
+      "relative_path": "/thread/{i}/messages",
+      "declared_prefix": "/chatbot"
+    },
+    {
+      "router": "chat_router",
+      "file": "ai_rag.py",
+      "method": "POST",
+      "relative_path": "/thread/{i}/messages",
+      "declared_prefix": "/chatbot"
+    },
+    {
+      "router": "chat_router",
+      "file": "ai_rag.py",
+      "method": "PATCH",
+      "relative_path": "/thread/{i}/close",
+      "declared_prefix": "/chatbot"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "GET",
+      "relative_path": "/status",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "GET",
+      "relative_path": "/children/resolve",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "ai_router",
+      "file": "ai_rag.py",
+      "method": "POST",
+      "relative_path": "/chat",
+      "declared_prefix": "/ai"
+    },
+    {
+      "router": "router",
+      "file": "assessments.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/assessments"
+    },
+    {
+      "router": "router",
+      "file": "assessments.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/assessments"
+    },
+    {
+      "router": "router",
+      "file": "assessments.py",
+      "method": "GET",
+      "relative_path": "/{assessment_id}",
+      "declared_prefix": "/assessments"
+    },
+    {
+      "router": "router",
+      "file": "assessments.py",
+      "method": "PATCH",
+      "relative_path": "/{child_id}/latest",
+      "declared_prefix": "/assessments"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/login",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/refresh",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/logout",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/logout-all",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "GET",
+      "relative_path": "/me",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/forgot-password",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/reset-password",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/verify-email",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/resend-verification",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/accept-invite",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "auth.py",
+      "method": "POST",
+      "relative_path": "/change-password",
+      "declared_prefix": "/auth"
+    },
+    {
+      "router": "router",
+      "file": "centre.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/centre"
+    },
+    {
+      "router": "router",
+      "file": "centre.py",
+      "method": "PATCH",
+      "relative_path": "",
+      "declared_prefix": "/centre"
+    },
+    {
+      "router": "router",
+      "file": "centre.py",
+      "method": "POST",
+      "relative_path": "/registration-doc",
+      "declared_prefix": "/centre"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "GET",
+      "relative_path": "/{child_id}/ai-consent",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "PUT",
+      "relative_path": "/{child_id}/ai-consent",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "GET",
+      "relative_path": "/{child_id}/consent-history",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "GET",
+      "relative_path": "/deleted",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "GET",
+      "relative_path": "/{child_id}",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "PATCH",
+      "relative_path": "/{child_id}",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "DELETE",
+      "relative_path": "/{child_id}",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "POST",
+      "relative_path": "/{child_id}/photo",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "POST",
+      "relative_path": "/{child_id}/restore",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "router",
+      "file": "children.py",
+      "method": "GET",
+      "relative_path": "/{child_id}/snapshot",
+      "declared_prefix": "/children"
+    },
+    {
+      "router": "goals_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/{i}/history",
+      "declared_prefix": "/goals"
+    },
+    {
+      "router": "reviews_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/{i}/history",
+      "declared_prefix": "/reviews"
+    },
+    {
+      "router": "alerts_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/alerts"
+    },
+    {
+      "router": "alerts_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/alerts"
+    },
+    {
+      "router": "alerts_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}",
+      "declared_prefix": "/alerts"
+    },
+    {
+      "router": "concerns_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/concerns"
+    },
+    {
+      "router": "concerns_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/concerns"
+    },
+    {
+      "router": "concerns_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}",
+      "declared_prefix": "/concerns"
+    },
+    {
+      "router": "goals_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/goals"
+    },
+    {
+      "router": "goals_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/goals"
+    },
+    {
+      "router": "goals_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}",
+      "declared_prefix": "/goals"
+    },
+    {
+      "router": "reviews_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/reviews"
+    },
+    {
+      "router": "reviews_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/reviews"
+    },
+    {
+      "router": "reviews_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}",
+      "declared_prefix": "/reviews"
+    },
+    {
+      "router": "notifications_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/notifications"
+    },
+    {
+      "router": "notifications_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/notifications"
+    },
+    {
+      "router": "notifications_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}/read",
+      "declared_prefix": "/notifications"
+    },
+    {
+      "router": "diet_requests_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/diet-requests"
+    },
+    {
+      "router": "diet_requests_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/diet-requests"
+    },
+    {
+      "router": "diet_requests_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}",
+      "declared_prefix": "/diet-requests"
+    },
+    {
+      "router": "payments_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/summary",
+      "declared_prefix": "/payments"
+    },
+    {
+      "router": "payments_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/payments"
+    },
+    {
+      "router": "payments_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/payments"
+    },
+    {
+      "router": "payments_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}/status",
+      "declared_prefix": "/payments"
+    },
+    {
+      "router": "verification_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/pending",
+      "declared_prefix": "/verification"
+    },
+    {
+      "router": "verification_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "/{log_id}",
+      "declared_prefix": "/verification"
+    },
+    {
+      "router": "verification_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/{log_id}/history",
+      "declared_prefix": "/verification"
+    },
+    {
+      "router": "attendance_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "/parent-checkin",
+      "declared_prefix": "/attendance"
+    },
+    {
+      "router": "attendance_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/update-status",
+      "declared_prefix": "/attendance"
+    },
+    {
+      "router": "attendance_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "/manual",
+      "declared_prefix": "/attendance"
+    },
+    {
+      "router": "attendance_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "/google-meet",
+      "declared_prefix": "/attendance"
+    },
+    {
+      "router": "attendance_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/attendance"
+    },
+    {
+      "router": "reports_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/progress",
+      "declared_prefix": "/reports"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/child/{cid}/progress",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/child/{cid}/sessions/upcoming",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/child/{cid}/sessions/pending-attendance",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/child/{cid}/sessions/history",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/child/{cid}/schedule",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/session/{sid}/notes",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/child/{cid}/homework",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "parent_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/dashboard",
+      "declared_prefix": "/parent"
+    },
+    {
+      "router": "settings_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/settings"
+    },
+    {
+      "router": "settings_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/{key}",
+      "declared_prefix": "/settings"
+    },
+    {
+      "router": "settings_router",
+      "file": "clinical.py",
+      "method": "PUT",
+      "relative_path": "/{key}",
+      "declared_prefix": "/settings"
+    },
+    {
+      "router": "settings_router",
+      "file": "clinical.py",
+      "method": "DELETE",
+      "relative_path": "/{key}",
+      "declared_prefix": "/settings"
+    },
+    {
+      "router": "videos_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/videos"
+    },
+    {
+      "router": "videos_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/videos"
+    },
+    {
+      "router": "videos_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/{i}",
+      "declared_prefix": "/videos"
+    },
+    {
+      "router": "videos_router",
+      "file": "clinical.py",
+      "method": "PATCH",
+      "relative_path": "/{i}",
+      "declared_prefix": "/videos"
+    },
+    {
+      "router": "videos_router",
+      "file": "clinical.py",
+      "method": "DELETE",
+      "relative_path": "/{i}",
+      "declared_prefix": "/videos"
+    },
+    {
+      "router": "videos_router",
+      "file": "clinical.py",
+      "method": "POST",
+      "relative_path": "/{i}/assign",
+      "declared_prefix": "/videos"
+    },
+    {
+      "router": "videos_router",
+      "file": "clinical.py",
+      "method": "DELETE",
+      "relative_path": "/{i}/assign/{cid}",
+      "declared_prefix": "/videos"
+    },
+    {
+      "router": "media_router",
+      "file": "clinical.py",
+      "method": "GET",
+      "relative_path": "/{category}/{key}",
+      "declared_prefix": "/media"
+    },
+    {
+      "router": "router",
+      "file": "form_drafts.py",
+      "method": "GET",
+      "relative_path": "/{key}",
+      "declared_prefix": "/form-drafts"
+    },
+    {
+      "router": "router",
+      "file": "form_drafts.py",
+      "method": "PUT",
+      "relative_path": "/{key}",
+      "declared_prefix": "/form-drafts"
+    },
+    {
+      "router": "router",
+      "file": "form_drafts.py",
+      "method": "DELETE",
+      "relative_path": "/{key}",
+      "declared_prefix": "/form-drafts"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "GET",
+      "relative_path": "/callback",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "GET",
+      "relative_path": "/auth",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "GET",
+      "relative_path": "/status",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "PUT",
+      "relative_path": "/preferences",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "DELETE",
+      "relative_path": "/connection",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "POST",
+      "relative_path": "/sync-upcoming",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "POST",
+      "relative_path": "/check-upcoming",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "POST",
+      "relative_path": "/retain-old-events",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "POST",
+      "relative_path": "/meet",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "POST",
+      "relative_path": "/calendar",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "PUT",
+      "relative_path": "/calendar",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "google.py",
+      "method": "DELETE",
+      "relative_path": "/calendar/{event_id}",
+      "declared_prefix": "/google"
+    },
+    {
+      "router": "router",
+      "file": "knowledge_jobs.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/rag/jobs"
+    },
+    {
+      "router": "router",
+      "file": "knowledge_jobs.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/rag/jobs"
+    },
+    {
+      "router": "router",
+      "file": "knowledge_jobs.py",
+      "method": "GET",
+      "relative_path": "/{jid}",
+      "declared_prefix": "/rag/jobs"
+    },
+    {
+      "router": "router",
+      "file": "knowledge_jobs.py",
+      "method": "POST",
+      "relative_path": "/{jid}/retry",
+      "declared_prefix": "/rag/jobs"
+    },
+    {
+      "router": "router",
+      "file": "membership.py",
+      "method": "POST",
+      "relative_path": "/auth/join-requests",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "membership.py",
+      "method": "POST",
+      "relative_path": "/auth/join-status",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "membership.py",
+      "method": "GET",
+      "relative_path": "/centre/join-requests",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "membership.py",
+      "method": "POST",
+      "relative_path": "/centre/join-requests/{ident}/decision",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "GET",
+      "relative_path": "/active",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "GET",
+      "relative_path": "/pending",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "/{child_id}/ai-draft",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "PATCH",
+      "relative_path": "/drafts/{draft_id}",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "/drafts/{draft_id}/approve",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "PATCH",
+      "relative_path": "/{plan_id}",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "/{plan_id}/tasks/{task_id}/log",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "DELETE",
+      "relative_path": "/{plan_id}/tasks/{task_id}/log",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "home_router",
+      "file": "plans.py",
+      "method": "GET",
+      "relative_path": "/{plan_id}/task-logs",
+      "declared_prefix": "/home-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "GET",
+      "relative_path": "/active",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "GET",
+      "relative_path": "/pending",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "/{child_id}/ai-draft",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "PATCH",
+      "relative_path": "/drafts/{draft_id}/update",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "PATCH",
+      "relative_path": "/drafts/{draft_id}",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "/drafts/{draft_id}/approve",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "PATCH",
+      "relative_path": "/{plan_id}",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "POST",
+      "relative_path": "/{plan_id}/meals/{meal_id}/log",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "diet_router",
+      "file": "plans.py",
+      "method": "GET",
+      "relative_path": "/{plan_id}/meal-logs",
+      "declared_prefix": "/diet-plans"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/sessions/{sid}",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/session-feedback/pending",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/sessions/{sid}/feedback",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "POST",
+      "relative_path": "/sessions/{sid}/feedback",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "PATCH",
+      "relative_path": "/sessions/{sid}/feedback",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/session-feedback",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/session-feedback/mine",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/session-feedback/summary",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "PATCH",
+      "relative_path": "/session-feedback/{fid}/reply",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/sessions/{sid}/note-draft",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "PUT",
+      "relative_path": "/sessions/{sid}/note-draft",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "DELETE",
+      "relative_path": "/sessions/{sid}/note-draft",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "POST",
+      "relative_path": "/sessions/{sid}/outcome",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/session-follow-ups",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/sessions/{sid}/follow-up-options",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "PATCH",
+      "relative_path": "/sessions/{sid}/follow-up",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "POST",
+      "relative_path": "/sessions/{sid}/change-requests",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "GET",
+      "relative_path": "/session-change-requests",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "session_workflows.py",
+      "method": "PATCH",
+      "relative_path": "/session-change-requests/{rid}",
+      "declared_prefix": "<see main.py>"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/calendar",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/calendar-context",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/calendar-booking-preview",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/{sid}/calendar-detail",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "POST",
+      "relative_path": "/{sid}/calendar-retry",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "POST",
+      "relative_path": "/{sid}/calendar-restore",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/upcoming",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/notes-owed-count",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/today",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/next",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/pending-attendance",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "POST",
+      "relative_path": "/{sid}/notes",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "PATCH",
+      "relative_path": "/{sid}",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "router",
+      "file": "sessions.py",
+      "method": "DELETE",
+      "relative_path": "/{sid}",
+      "declared_prefix": "/sessions"
+    },
+    {
+      "router": "notes_router",
+      "file": "sessions.py",
+      "method": "POST",
+      "relative_path": "/{sid}/notes",
+      "declared_prefix": "/session-notes"
+    },
+    {
+      "router": "notes_router",
+      "file": "sessions.py",
+      "method": "GET",
+      "relative_path": "/{sid}/notes",
+      "declared_prefix": "/session-notes"
+    },
+    {
+      "router": "notes_router",
+      "file": "sessions.py",
+      "method": "PATCH",
+      "relative_path": "/{sid}/notes",
+      "declared_prefix": "/session-notes"
+    },
+    {
+      "router": "timing_router",
+      "file": "sessions.py",
+      "method": "POST",
+      "relative_path": "",
+      "declared_prefix": "/session-timings"
+    },
+    {
+      "router": "timing_router",
+      "file": "sessions.py",
+      "method": "PATCH",
+      "relative_path": "/{tid}",
+      "declared_prefix": "/session-timings"
+    },
+    {
+      "router": "timing_router",
+      "file": "sessions.py",
+      "method": "DELETE",
+      "relative_path": "/{tid}",
+      "declared_prefix": "/session-timings"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/center-heads",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/therapists",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/parents",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/staff",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "GET",
+      "relative_path": "/therapists-overview",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "GET",
+      "relative_path": "/staff",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "GET",
+      "relative_path": "/deleted",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "GET",
+      "relative_path": "",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "GET",
+      "relative_path": "/me",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "PATCH",
+      "relative_path": "/me",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/me/photo",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/therapists/{user_id}/{doc_type}",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "GET",
+      "relative_path": "/{user_id}",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "PATCH",
+      "relative_path": "/{user_id}",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "DELETE",
+      "relative_path": "/{user_id}",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/{user_id}/restore",
+      "declared_prefix": "/users"
+    },
+    {
+      "router": "router",
+      "file": "users.py",
+      "method": "POST",
+      "relative_path": "/{user_id}/resend-invite",
+      "declared_prefix": "/users"
+    }
+  ],
+  "flutter_repositories": [
+    {
+      "file": "naivisense/lib/data/repositories/ai_repository.dart",
+      "endpoint_strings": [
+        "/ai/drafts",
+        "/ai/drafts/$draftId/approve",
+        "/ai/home-plan",
+        "/ai/insights-v2",
+        "/ai/reinforcement-activities",
+        "/ai/therapy-plan"
+      ],
+      "lines": 79
+    },
+    {
+      "file": "naivisense/lib/data/repositories/alerts_repository.dart",
+      "endpoint_strings": [
+        "/alerts",
+        "/alerts/$id"
+      ],
+      "lines": 49
+    },
+    {
+      "file": "naivisense/lib/data/repositories/assessments_repository.dart",
+      "endpoint_strings": [
+        "/assessments",
+        "/assessments/$id"
+      ],
+      "lines": 28
+    },
+    {
+      "file": "naivisense/lib/data/repositories/attendance_repository.dart",
+      "endpoint_strings": [
+        "/attendance",
+        "/attendance/parent-checkin"
+      ],
+      "lines": 55
+    },
+    {
+      "file": "naivisense/lib/data/repositories/auth_repository.dart",
+      "endpoint_strings": [
+        "/auth/accept-invite",
+        "/auth/change-password",
+        "/auth/forgot-password",
+        "/auth/login",
+        "/auth/logout",
+        "/auth/logout-all",
+        "/auth/me",
+        "/auth/resend-verification",
+        "/auth/reset-password",
+        "/auth/verify-email",
+        "/users/me"
+      ],
+      "lines": 155
+    },
+    {
+      "file": "naivisense/lib/data/repositories/chatbot_repository.dart",
+      "endpoint_strings": [
+        "/ai/chat",
+        "/ai/children/resolve",
+        "/ai/status",
+        "/chatbot",
+        "/chatbot/thread",
+        "/chatbot/thread/$id/close",
+        "/chatbot/thread/$threadId/messages"
+      ],
+      "lines": 127
+    },
+    {
+      "file": "naivisense/lib/data/repositories/children_repository.dart",
+      "endpoint_strings": [
+        "/children",
+        "/children/$id",
+        "/children/$id/restore",
+        "/children/deleted"
+      ],
+      "lines": 111
+    },
+    {
+      "file": "naivisense/lib/data/repositories/concerns_repository.dart",
+      "endpoint_strings": [
+        "/concerns",
+        "/concerns/$id"
+      ],
+      "lines": 46
+    },
+    {
+      "file": "naivisense/lib/data/repositories/diet_plans_repository.dart",
+      "endpoint_strings": [
+        "/diet-plans",
+        "/diet-plans/$childId/ai-draft",
+        "/diet-plans/$planId/meal-logs",
+        "/diet-plans/active",
+        "/diet-plans/drafts/$draftId/approve",
+        "/diet-plans/drafts/$draftId/update",
+        "/diet-plans/pending"
+      ],
+      "lines": 167
+    },
+    {
+      "file": "naivisense/lib/data/repositories/diet_requests_repository.dart",
+      "endpoint_strings": [
+        "/diet-requests",
+        "/diet-requests/$id"
+      ],
+      "lines": 45
+    },
+    {
+      "file": "naivisense/lib/data/repositories/goals_repository.dart",
+      "endpoint_strings": [
+        "/goals"
+      ],
+      "lines": 42
+    },
+    {
+      "file": "naivisense/lib/data/repositories/google_calendar_repository.dart",
+      "endpoint_strings": [
+        "/google/auth",
+        "/google/check-upcoming",
+        "/google/connection",
+        "/google/preferences",
+        "/google/retain-old-events",
+        "/google/status",
+        "/google/sync-upcoming"
+      ],
+      "lines": 48
+    },
+    {
+      "file": "naivisense/lib/data/repositories/home_plans_repository.dart",
+      "endpoint_strings": [
+        "/home-plans",
+        "/home-plans/$childId/ai-draft",
+        "/home-plans/$planId",
+        "/home-plans/$planId/task-logs",
+        "/home-plans/$planId/tasks/$taskId/log",
+        "/home-plans/active",
+        "/home-plans/drafts/$draftId",
+        "/home-plans/drafts/$draftId/approve",
+        "/parent/child/$childId/homework"
+      ],
+      "lines": 284
+    },
+    {
+      "file": "naivisense/lib/data/repositories/notifications_repository.dart",
+      "endpoint_strings": [
+        "/notifications",
+        "/notifications/$id/read"
+      ],
+      "lines": 47
+    },
+    {
+      "file": "naivisense/lib/data/repositories/payments_repository.dart",
+      "endpoint_strings": [
+        "/payments",
+        "/payments/$id/status",
+        "/payments/summary"
+      ],
+      "lines": 59
+    },
+    {
+      "file": "naivisense/lib/data/repositories/reports_repository.dart",
+      "endpoint_strings": [
+        "/reports/progress"
+      ],
+      "lines": 115
+    },
+    {
+      "file": "naivisense/lib/data/repositories/reviews_repository.dart",
+      "endpoint_strings": [
+        "/reviews"
+      ],
+      "lines": 42
+    },
+    {
+      "file": "naivisense/lib/data/repositories/sessions_repository.dart",
+      "endpoint_strings": [
+        "/parent/child/$childId/schedule",
+        "/parent/child/$childId/sessions/pending-attendance",
+        "/parent/child/$childId/sessions/upcoming",
+        "/session-notes/$sessionId/notes",
+        "/sessions",
+        "/sessions/$sessionId",
+        "/sessions/next",
+        "/sessions/upcoming"
+      ],
+      "lines": 197
+    },
+    {
+      "file": "naivisense/lib/data/repositories/users_repository.dart",
+      "endpoint_strings": [
+        "/users/$id",
+        "/users/$id/restore",
+        "/users/deleted"
+      ],
+      "lines": 73
+    },
+    {
+      "file": "naivisense/lib/data/repositories/verification_repository.dart",
+      "endpoint_strings": [
+        "/verification/$logId",
+        "/verification/pending"
+      ],
+      "lines": 113
+    },
+    {
+      "file": "naivisense/lib/data/repositories/videos_repository.dart",
+      "endpoint_strings": [
+        "/videos"
+      ],
+      "lines": 114
+    }
+  ],
+  "feature_sections": {
+    "parent": {
+      "file_count": 42,
+      "lines": 9106,
+      "screens": [
+        "naivisense/lib/features/parent/screens/raise_alert_screen.dart",
+        "naivisense/lib/features/parent/screens/parent_home_screen.dart",
+        "naivisense/lib/features/parent/screens/assessment_report_screen.dart",
+        "naivisense/lib/features/parent/screens/child_detail_screen.dart",
+        "naivisense/lib/features/parent/screens/chatbot_screen.dart",
+        "naivisense/lib/features/parent/screens/session_detail_screen.dart"
+      ]
+    },
+    "therapist": {
+      "file_count": 89,
+      "lines": 15007,
+      "screens": [
+        "naivisense/lib/features/therapist/screens/create_session_screen.dart",
+        "naivisense/lib/features/therapist/screens/therapist_profile_screen.dart",
+        "naivisense/lib/features/therapist/screens/edit_session_screen.dart",
+        "naivisense/lib/features/therapist/screens/therapist_child_profile_screen.dart",
+        "naivisense/lib/features/therapist/screens/therapist_home_screen.dart",
+        "naivisense/lib/features/therapist/screens/session_notes_screen.dart"
+      ]
+    },
+    "lead_therapist": {
+      "file_count": 2,
+      "lines": 499,
+      "screens": [
+        "naivisense/lib/features/lead_therapist/screens/lead_therapist_home_screen.dart"
+      ]
+    },
+    "dietician": {
+      "file_count": 4,
+      "lines": 1383,
+      "screens": [
+        "naivisense/lib/features/dietician/screens/dietician_child_profile_screen.dart",
+        "naivisense/lib/features/dietician/screens/dietician_home_screen.dart",
+        "naivisense/lib/features/dietician/screens/create_diet_chart_screen.dart"
+      ]
+    },
+    "clinical_psychologist": {
+      "file_count": 2,
+      "lines": 734,
+      "screens": [
+        "naivisense/lib/features/clinical_psychologist/screens/clinical_psychologist_home_screen.dart"
+      ]
+    },
+    "center_head": {
+      "file_count": 100,
+      "lines": 25404,
+      "screens": [
+        "naivisense/lib/features/center_head/screens/payments_screen.dart",
+        "naivisense/lib/features/center_head/screens/center_head_home_screen.dart",
+        "naivisense/lib/features/center_head/screens/verification_queue_screen.dart",
+        "naivisense/lib/features/center_head/screens/reference_jobs_screen.dart",
+        "naivisense/lib/features/center_head/screens/settings_screen.dart",
+        "naivisense/lib/features/center_head/screens/centre_overview_screen.dart",
+        "naivisense/lib/features/center_head/screens/admin_child_report_screen.dart",
+        "naivisense/lib/features/center_head/screens/centre_profile_screen.dart",
+        "naivisense/lib/features/center_head/screens/notifications_screen.dart",
+        "naivisense/lib/features/center_head/screens/enrollment_wizard_screen.dart",
+        "naivisense/lib/features/center_head/screens/join_requests_screen.dart",
+        "naivisense/lib/features/center_head/screens/profile_screen.dart",
+        "naivisense/lib/features/center_head/screens/parent_enrollment_screen.dart",
+        "naivisense/lib/features/center_head/screens/centre_workspace_pages.dart",
+        "naivisense/lib/features/center_head/screens/therapist_enrollment_wizard_screen.dart"
+      ]
+    },
+    "platform_admin": {
+      "file_count": 2,
+      "lines": 517,
+      "screens": [
+        "naivisense/lib/features/platform_admin/screens/platform_admin_screen.dart"
+      ]
+    }
+  }
+}

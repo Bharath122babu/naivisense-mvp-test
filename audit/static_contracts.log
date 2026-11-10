@@ -1,0 +1,37 @@
+
+> naivisense-expo@0.1.0 test:static
+> node ../migration/verify_static.cjs && node ../migration/verify_method_contracts.cjs
+
+{
+  "stage": "static_only",
+  "checkedSourceModules": 81,
+  "sourceRoutes": 44,
+  "apiCallPaths": 62,
+  "backendRouteDecorators": 208,
+  "routeNavigationReferences": 28,
+  "missingImports": [],
+  "syntaxErrors": [],
+  "missingRoutes": [],
+  "unmatchedAPIs": [],
+  "warning": "No npm install, Android/iOS build, emulator, actual API contract test, media/permission test or screenshot comparison performed."
+}
+{
+  "stage": "static_method_contract",
+  "checked": 105,
+  "unresolved": 12,
+  "missing": [],
+  "unresolvedExamples": [
+    "expo/app/(app)/child/new.tsx:79",
+    "expo/app/(app)/child/new.tsx:97",
+    "expo/app/(app)/child/new.tsx:114",
+    "expo/app/(app)/child/new.tsx:125",
+    "expo/app/(app)/diet/requests.tsx:42",
+    "expo/app/(app)/enrollments.tsx:17",
+    "expo/app/(app)/members/index.tsx:47",
+    "expo/app/(app)/members/new.tsx:63",
+    "expo/app/(app)/reference-jobs.tsx:48",
+    "expo/app/(auth)/join-centre.tsx:20",
+    "expo/src/api/workflows.ts:172 (administrative action is a typed enum; requires runtime test)",
+    "expo/src/data/repositories.ts:8"
+  ]
+}

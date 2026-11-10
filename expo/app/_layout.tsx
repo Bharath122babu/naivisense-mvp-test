@@ -1,0 +1,7 @@
+import React from 'react';
+import { Stack } from 'expo-router';
+import { AuthProvider } from '../src/auth/AuthProvider';
+import { color } from '../src/theme/tokens';
+export default function RootLayout() {
+  return <AuthProvider><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} /></AuthProvider>;
+}

@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "NaiviSense",
+    "slug": "naivisense-native",
+    "scheme": "naivisense",
+    "version": "1.0.4",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/brand/naivisense-logo.png",
+    "newArchEnabled": true,
+    "plugins": ["expo-router", "expo-secure-store"],
+    "ios": {
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": {
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/naivisense-logo.png",
+        "backgroundColor": "#EDF5FA"
+      }
+    },
+    "experiments": { "typedRoutes": true }
+  }
+}

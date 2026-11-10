@@ -87,8 +87,6 @@ class Settings:
     google_oauth_state_secret: str = field(default_factory=lambda: os.getenv("GOOGLE_OAUTH_STATE_SECRET", "dev-google-state-change-me-use-32bytes"))
     trust_proxy: bool = field(default_factory=lambda: _bool("TRUST_PROXY", False))
     auto_create_schema: bool = field(default_factory=lambda: _bool("AUTO_CREATE_SCHEMA", True))
-    serve_frontend: bool = field(default_factory=lambda: _bool("SERVE_FRONTEND", False))
-    frontend_dist: str = field(default_factory=lambda: os.getenv("FRONTEND_DIST", ""))
     tunnel_mode: bool = field(default_factory=lambda: _bool("TUNNEL_MODE", False))
     public_app_url: str = field(default_factory=lambda: os.getenv("PUBLIC_APP_URL", ""))
     redis_url: str = field(default_factory=lambda: os.getenv("REDIS_URL", ""))

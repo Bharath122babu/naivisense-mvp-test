@@ -1,0 +1,24 @@
+{
+  "audit_date": "2026-11-10",
+  "result": "DEVELOPMENT_INTEGRATED_NOT_PRODUCTION_VERIFIED",
+  "backend_app_python_files_parsed": 82,
+  "mobile_contracts_passed": 73,
+  "targeted_backend_pytest_passed": 6,
+  "http_integration": "PASS SQLite disposable HTTP + compiled native ApiClient bearer login/me/logout",
+  "static_source": "PASS",
+  "api_literal_method_paths_matched": 105,
+  "dynamic_api_calls_unresolved": 12,
+  "flutter_dart_files_in_release": 0,
+  "compose_spec": "YAML parsed; Docker runtime not available",
+  "parity_ledger": {
+    "in_progress": 57,
+    "not_started": 89
+  },
+  "not_verified": [
+    "npm package installation / full TypeScript compile",
+    "Android/iOS builds",
+    "PostgreSQL+Redis Docker runtime",
+    "complete clinical feature parity",
+    "production security and data isolation on real services"
+  ]
+}

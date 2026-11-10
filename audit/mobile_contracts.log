@@ -1,0 +1,452 @@
+
+> naivisense-expo@0.1.0 test:contracts
+> tsc -p tsconfig.contract-tests.json && node --test tests/*.test.cjs
+
+TAP version 13
+# Subtest: URL builder rejects traversal, external paths and incorrect backend root
+ok 1 - URL builder rejects traversal, external paths and incorrect backend root
+  ---
+  duration_ms: 3.525089
+  type: 'test'
+  ...
+# Subtest: session persisted before exposure and bearer authorization is attached
+ok 2 - session persisted before exposure and bearer authorization is attached
+  ---
+  duration_ms: 26.933966
+  type: 'test'
+  ...
+# Subtest: single-flight token refresh across simultaneous expired requests
+ok 3 - single-flight token refresh across simultaneous expired requests
+  ---
+  duration_ms: 22.962279
+  type: 'test'
+  ...
+# Subtest: a transient refresh network failure does not erase offline credentials
+ok 4 - a transient refresh network failure does not erase offline credentials
+  ---
+  duration_ms: 1.703988
+  type: 'test'
+  ...
+# Subtest: revoked refresh token clears session and triggers signed-out callback
+ok 5 - revoked refresh token clears session and triggers signed-out callback
+  ---
+  duration_ms: 1.428106
+  type: 'test'
+  ...
+# Subtest: pending sign-out stops all reads and reauthentication
+ok 6 - pending sign-out stops all reads and reauthentication
+  ---
+  duration_ms: 0.50936
+  type: 'test'
+  ...
+# Subtest: changing account invalidates any in-flight results
+ok 7 - changing account invalidates any in-flight results
+  ---
+  duration_ms: 2.572327
+  type: 'test'
+  ...
+# Subtest: pagination follows X-Next-Offset without dropping records
+ok 8 - pagination follows X-Next-Offset without dropping records
+  ---
+  duration_ms: 1.885916
+  type: 'test'
+  ...
+# Subtest: persisted operation token survives ambiguous network error then clears on success
+ok 9 - persisted operation token survives ambiguous network error then clears on success
+  ---
+  duration_ms: 2.585896
+  type: 'test'
+  ...
+# Subtest: canonical payload hashing is insensitive to object key order
+ok 10 - canonical payload hashing is insensitive to object key order
+  ---
+  duration_ms: 13.669368
+  type: 'test'
+  ...
+# Subtest: weekly schedule uses centre calendar and consistent completion occurrence
+ok 11 - weekly schedule uses centre calendar and consistent completion occurrence
+  ---
+  duration_ms: 0.640524
+  type: 'test'
+  ...
+# Subtest: pre-aborted request cannot dispatch a network request
+ok 12 - pre-aborted request cannot dispatch a network request
+  ---
+  duration_ms: 0.341792
+  type: 'test'
+  ...
+# Subtest: already-aborted signal cannot dispatch after request asynchronously checks logout state
+ok 13 - already-aborted signal cannot dispatch after request asynchronously checks logout state
+  ---
+  duration_ms: 2.262895
+  type: 'test'
+  ...
+# Subtest: abort during request produces CANCELLED, not a timeout
+ok 14 - abort during request produces CANCELLED, not a timeout
+  ---
+  duration_ms: 2.505333
+  type: 'test'
+  ...
+# Subtest: HTTP is denied by default, allowed only by an explicit developer option
+ok 15 - HTTP is denied by default, allowed only by an explicit developer option
+  ---
+  duration_ms: 0.321564
+  type: 'test'
+  ...
+# Subtest: API GET deduplication does not combine requests with independent cancellation signals
+ok 16 - API GET deduplication does not combine requests with independent cancellation signals
+  ---
+  duration_ms: 0.673123
+  type: 'test'
+  ...
+# Subtest: centre scheduled date remains centre-local irrespective of the device timezone
+ok 17 - centre scheduled date remains centre-local irrespective of the device timezone
+  ---
+  duration_ms: 5.404785
+  type: 'test'
+  ...
+# Subtest: account identity response is validated at the network boundary
+ok 18 - account identity response is validated at the network boundary
+  ---
+  duration_ms: 1.452322
+  type: 'test'
+  ...
+# Subtest: clinical signed media cannot redirect outside the configured API origin
+ok 19 - clinical signed media cannot redirect outside the configured API origin
+  ---
+  duration_ms: 1.227659
+  type: 'test'
+  ...
+# Subtest: assessment catalog mirrors fifteen Flutter domains with unique item keys
+ok 20 - assessment catalog mirrors fifteen Flutter domains with unique item keys
+  ---
+  duration_ms: 1.438551
+  type: 'test'
+  ...
+# Subtest: assessment sends original Flutter nested shape and separates zero from unanswered
+ok 21 - assessment sends original Flutter nested shape and separates zero from unanswered
+  ---
+  duration_ms: 1.762401
+  type: 'test'
+  ...
+# Subtest: assessment rejects unsupported items, score overflow and empty submissions
+ok 22 - assessment rejects unsupported items, score overflow and empty submissions
+  ---
+  duration_ms: 0.637284
+  type: 'test'
+  ...
+# Subtest: valid child create includes required care contexts and verified consent
+ok 23 - valid child create includes required care contexts and verified consent
+  ---
+  duration_ms: 2.233381
+  type: 'test'
+  ...
+# Subtest: editing requires revision, preserves guardian consent and refuses blind overwrites
+ok 24 - editing requires revision, preserves guardian consent and refuses blind overwrites
+  ---
+  duration_ms: 1.394173
+  type: 'test'
+  ...
+# Subtest: reject missing consent for create, missing assignments, invalid time and duplicate
+ok 25 - reject missing consent for create, missing assignments, invalid time and duplicate
+  ---
+  duration_ms: 0.470111
+  type: 'test'
+  ...
+# Subtest: validating dates rejects impossible and future dates
+ok 26 - validating dates rejects impossible and future dates
+  ---
+  duration_ms: 0.154967
+  type: 'test'
+  ...
+# Subtest: child report counts server-authoritative records without guessing clinical outcome
+ok 27 - child report counts server-authoritative records without guessing clinical outcome
+  ---
+  duration_ms: 3.748198
+  type: 'test'
+  ...
+# Subtest: child report rejects malformed clinical API responses
+ok 28 - child report rejects malformed clinical API responses
+  ---
+  duration_ms: 0.316996
+  type: 'test'
+  ...
+# Subtest: backend health: checks /ready on exact configured origin without auth
+ok 29 - backend health: checks /ready on exact configured origin without auth
+  ---
+  duration_ms: 2.914688
+  type: 'test'
+  ...
+# Subtest: backend health: rejects not-ready status and malformed JSON
+ok 30 - backend health: rejects not-ready status and malformed JSON
+  ---
+  duration_ms: 3.105572
+  type: 'test'
+  ...
+# Subtest: server-bound view data is scoped to account, centre, role, and signed-in status
+ok 31 - server-bound view data is scoped to account, centre, role, and signed-in status
+  ---
+  duration_ms: 1.12268
+  type: 'test'
+  ...
+# Subtest: diet authoring sends exact FastAPI create schema
+ok 32 - diet authoring sends exact FastAPI create schema
+  ---
+  duration_ms: 3.237576
+  type: 'test'
+  ...
+# Subtest: diet form rejects calendar invalidity and reversal
+ok 33 - diet form rejects calendar invalidity and reversal
+  ---
+  duration_ms: 1.020468
+  type: 'test'
+  ...
+# Subtest: diet rejects duplicate meal ids, invalid weekly recurrence and oversized payload
+ok 34 - diet rejects duplicate meal ids, invalid weekly recurrence and oversized payload
+  ---
+  duration_ms: 1.132192
+  type: 'test'
+  ...
+# Subtest: diet request emits FastAPI child_id and non-empty clinical reason
+ok 35 - diet request emits FastAPI child_id and non-empty clinical reason
+  ---
+  duration_ms: 2.933449
+  type: 'test'
+  ...
+# Subtest: dietician request transitions reject invalid sequence
+ok 36 - dietician request transitions reject invalid sequence
+  ---
+  duration_ms: 0.324907
+  type: 'test'
+  ...
+# Subtest: enrolment directory validates server record identifiers and kind
+ok 37 - enrolment directory validates server record identifiers and kind
+  ---
+  duration_ms: 1.886653
+  type: 'test'
+  ...
+# Subtest: filtered enrolments retain kind isolation and case-insensitive search
+ok 38 - filtered enrolments retain kind isolation and case-insensitive search
+  ---
+  duration_ms: 9.059936
+  type: 'test'
+  ...
+# Subtest: parent enrollment matches server contract with no password, Indian phone normalized
+ok 39 - parent enrollment matches server contract with no password, Indian phone normalized
+  ---
+  duration_ms: 2.476177
+  type: 'test'
+  ...
+# Subtest: staff role routes to staff endpoint; exact slot shape and bounded experience
+ok 40 - staff role routes to staff endpoint; exact slot shape and bounded experience
+  ---
+  duration_ms: 1.250925
+  type: 'test'
+  ...
+# Subtest: reject invalid slot, phone, duplicate, and non-integer numeric fields
+ok 41 - reject invalid slot, phone, duplicate, and non-integer numeric fields
+  ---
+  duration_ms: 0.68996
+  type: 'test'
+  ...
+# Subtest: private invitation URL must be HTTPS
+ok 42 - private invitation URL must be HTTPS
+  ---
+  duration_ms: 0.435662
+  type: 'test'
+  ...
+# Subtest: private child draft is scoped by new child or opaque child ID
+ok 43 - private child draft is scoped by new child or opaque child ID
+  ---
+  duration_ms: 1.824871
+  type: 'test'
+  ...
+# Subtest: private draft envelope validates revision and object payload
+ok 44 - private draft envelope validates revision and object payload
+  ---
+  duration_ms: 0.836356
+  type: 'test'
+  ...
+# Subtest: incomplete draft can be restored, with unknown unsafe fields discarded
+ok 45 - incomplete draft can be restored, with unknown unsafe fields discarded
+  ---
+  duration_ms: 0.685674
+  type: 'test'
+  ...
+# Subtest: invalid draft types are rejected before filling UI
+ok 46 - invalid draft types are rejected before filling UI
+  ---
+  duration_ms: 1.812698
+  type: 'test'
+  ...
+# Subtest: progress report correctly aggregates weekly sessions and domain means
+ok 47 - progress report correctly aggregates weekly sessions and domain means
+  ---
+  duration_ms: 1.003238
+  type: 'test'
+  ...
+# Subtest: progress report rejects cross-child or implausible clinical data
+ok 48 - progress report rejects cross-child or implausible clinical data
+  ---
+  duration_ms: 0.344877
+  type: 'test'
+  ...
+# Subtest: progress range is stable around the supplied local day
+ok 49 - progress range is stable around the supplied local day
+  ---
+  duration_ms: 1.008138
+  type: 'test'
+  ...
+# Subtest: protected videos accept only direct same-origin video paths
+ok 50 - protected videos accept only direct same-origin video paths
+  ---
+  duration_ms: 1.575305
+  type: 'test'
+  ...
+# Subtest: protected video identity must match server metadata
+ok 51 - protected video identity must match server metadata
+  ---
+  duration_ms: 0.420851
+  type: 'test'
+  ...
+# Subtest: reference-job requests include exact backend audience/category and reject unsafe input
+ok 52 - reference-job requests include exact backend audience/category and reject unsafe input
+  ---
+  duration_ms: 1.911281
+  type: 'test'
+  ...
+# Subtest: reference jobs parse server response and validate retry identifiers
+ok 53 - reference jobs parse server response and validate retry identifiers
+  ---
+  duration_ms: 0.842011
+  type: 'test'
+  ...
+# Subtest: reference-page cursor is monotonic and bounded
+ok 54 - reference-page cursor is monotonic and bounded
+  ---
+  duration_ms: 0.311474
+  type: 'test'
+  ...
+# Subtest: unverified account remains masked and allows retry or secure logout
+ok 55 - unverified account remains masked and allows retry or secure logout
+  ---
+  duration_ms: 1.367802
+  type: 'test'
+  ...
+# Subtest: pending sign-out never allows re-entry or duplicate sign-out initiation
+ok 56 - pending sign-out never allows re-entry or duplicate sign-out initiation
+  ---
+  duration_ms: 0.214316
+  type: 'test'
+  ...
+# Subtest: during boot or authenticated state recovery displays no account details
+ok 57 - during boot or authenticated state recovery displays no account details
+  ---
+  duration_ms: 0.789116
+  type: 'test'
+  ...
+# Subtest: session note draft edit uses exact server revision, not guessed optimistic update
+ok 58 - session note draft edit uses exact server revision, not guessed optimistic update
+  ---
+  duration_ms: 5.619194
+  type: 'test'
+  ...
+# Subtest: read and delete drafts preserve server If-Match
+ok 59 - read and delete drafts preserve server If-Match
+  ---
+  duration_ms: 0.622178
+  type: 'test'
+  ...
+# Subtest: note submit and edit both use draft and session revisions
+ok 60 - note submit and edit both use draft and session revisions
+  ---
+  duration_ms: 1.946108
+  type: 'test'
+  ...
+# Subtest: clinical notes reject invalid values before request
+ok 61 - clinical notes reject invalid values before request
+  ---
+  duration_ms: 1.011848
+  type: 'test'
+  ...
+# Subtest: outcome requires reason and a server revision
+ok 62 - outcome requires reason and a server revision
+  ---
+  duration_ms: 0.412346
+  type: 'test'
+  ...
+# Subtest: parent change request preserves centre-local time and reason
+ok 63 - parent change request preserves centre-local time and reason
+  ---
+  duration_ms: 0.678036
+  type: 'test'
+  ...
+# Subtest: staff change decisions are validated and use exact paths
+ok 64 - staff change decisions are validated and use exact paths
+  ---
+  duration_ms: 0.351183
+  type: 'test'
+  ...
+# Subtest: staff reply contract uses reply, not therapist_reply
+ok 65 - staff reply contract uses reply, not therapist_reply
+  ---
+  duration_ms: 0.285271
+  type: 'test'
+  ...
+# Subtest: membership requires identity confirmation and role before approving
+ok 66 - membership requires identity confirmation and role before approving
+  ---
+  duration_ms: 0.762162
+  type: 'test'
+  ...
+# Subtest: centre transitions enforce reason on rejection/suspension
+ok 67 - centre transitions enforce reason on rejection/suspension
+  ---
+  duration_ms: 0.745296
+  type: 'test'
+  ...
+# Subtest: client rejects malformed external or path-injection identifiers
+ok 68 - client rejects malformed external or path-injection identifiers
+  ---
+  duration_ms: 0.358732
+  type: 'test'
+  ...
+# Subtest: diet meal logging sends server-approved completion payload and avoids local state guessing
+ok 69 - diet meal logging sends server-approved completion payload and avoids local state guessing
+  ---
+  duration_ms: 0.266098
+  type: 'test'
+  ...
+# Subtest: clinician appointment edits and cancellation require current server revision
+ok 70 - clinician appointment edits and cancellation require current server revision
+  ---
+  duration_ms: 0.504978
+  type: 'test'
+  ...
+# Subtest: payment creation preserves amount precision and starts pending
+ok 71 - payment creation preserves amount precision and starts pending
+  ---
+  duration_ms: 0.680409
+  type: 'test'
+  ...
+# Subtest: manual payment status limits match FastAPI transitions
+ok 72 - manual payment status limits match FastAPI transitions
+  ---
+  duration_ms: 0.335583
+  type: 'test'
+  ...
+# Subtest: verification writes use originating log ID, not verification row ID
+ok 73 - verification writes use originating log ID, not verification row ID
+  ---
+  duration_ms: 0.270601
+  type: 'test'
+  ...
+1..73
+# tests 73
+# suites 0
+# pass 73
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 490.806822
