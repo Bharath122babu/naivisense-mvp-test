@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
   type KeyboardTypeOptions,
+  type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
@@ -25,7 +26,7 @@ export function Screen({
   children: React.ReactNode;
   refreshControl?: React.ReactElement;
   inset?: boolean;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
     <SafeAreaView style={[styles.root, style]} edges={inset ? ['top', 'left', 'right'] : ['left', 'right']}>
@@ -120,7 +121,7 @@ export function SectionHeading({
   count?: number;
   actionLabel?: string;
   onAction?: () => void;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
     <View style={[styles.sectionHeading, style]}>
@@ -156,7 +157,7 @@ export function Panel({
   variant = 'default',
 }: {
   children: React.ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
   onPress?: () => void;
   variant?: 'default' | 'elevated' | 'subtle' | 'primary';
 }) {
@@ -292,7 +293,7 @@ export function Action({
   outline?: boolean;
   compact?: boolean;
   icon?: IconName;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) {
   const inactive = disabled || busy;
 

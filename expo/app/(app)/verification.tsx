@@ -1,88 +1,339 @@
-import React, {useState} from 'react';
-import {Alert, Pressable, Text, View, Image} from 'react-native';
-import {useAuth} from '../../src/auth/AuthProvider';
-import {asMessage} from '../../src/api/client';
-import {workflows} from '../../src/api/workflowRuntime';
-import {data} from '../../src/data/repositories';
-import {api} from '../../src/api/session';
-import {backendMediaUri} from '../../src/lib/media';
-import {recordId} from '../../src/data/domain';
-import {useRemote} from '../../src/hooks/useRemote';
-import {Action, Empty, Heading, InlineError, Input, Labeled, LoadState, Panel, Screen, SectionHeading, Tag, styles} from '../../src/components/Ui';
+import React, { useState } from 'react';
+import { Alert, Pressable, Text, View, Image, RefreshControl, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useAuth } from '../../src/auth/AuthProvider';
+import { asMessage } from '../../src/api/client';
+import { workflows } from '../../src/api/workflowRuntime';
+import { data } from '../../src/data/repositories';
+import { api } from '../../src/api/session';
+import { backendMediaUri } from '../../src/lib/media';
+import { recordId } from '../../src/data/domain';
+import { useRemote } from '../../src/hooks/useRemote';
+import {
+  Action,
+  AppHeader,
+  Empty,
+  InlineError,
+  Input,
+  Labeled,
+  LoadState,
+  Panel,
+  Screen,
+  SearchField,
+  SectionHeading,
+  Tag,
+  styles,
+} from '../../src/components/Ui';
+import { Icon } from '../../src/components/Icons';
+import { color, round, space, typography } from '../../src/theme/tokens';
 
-type Review=Record<string,unknown>;
-function VerificationRow({row,onReviewed}:{row:Review;onReviewed:()=>Promise<void>}) {
-  const detail=(row.submission && typeof row.submission==='object' && !Array.isArray(row.submission)) ? row.submission as Review : {};
-  const [remarks,setRemarks]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState<string|null>(null);
-  const [evidenceAcknowledged,setEvidenceAcknowledged]=useState(false);
-  const [evidenceOpen,setEvidenceOpen]=useState(false);
-  const [evidenceLoaded,setEvidenceLoaded]=useState(false);
-  const logId=String(row.log_id??'');
-  const title=String(detail.title??'Submitted care record');
-  const hasEvidence=typeof detail.evidence_url==='string' && detail.evidence_url.length>0;
-  const evidenceUri=hasEvidence?backendMediaUri(api.baseUrl,detail.evidence_url):null;
-  const hasDetail=Object.keys(detail).length>0;
-  async function decide(status:'approved'|'rejected'){
-    setBusy(true);setError(null);
-    try{await workflows.reviewVerification(logId,status,remarks);await onReviewed();
-      Alert.alert('Decision saved','The clinical verification decision was recorded by the backend.');}
-    catch(e){setError(asMessage(e));}finally{setBusy(false);}
+type Review = Record<string, unknown>;
+
+function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => Promise<void> }) {
+  const detail =
+    row.submission && typeof row.submission === 'object' && !Array.isArray(row.submission)
+      ? (row.submission as Review)
+      : {};
+  const [remarks, setRemarks] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [evidenceAcknowledged, setEvidenceAcknowledged] = useState(false);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [evidenceLoaded, setEvidenceLoaded] = useState(false);
+  const logId = String(row.log_id ?? '');
+  const title = String(detail.title ?? 'Submitted care record');
+  const hasEvidence = typeof detail.evidence_url === 'string' && detail.evidence_url.length > 0;
+  const evidenceUri = hasEvidence ? backendMediaUri(api.baseUrl, detail.evidence_url) : null;
+  const hasDetail = Object.keys(detail).length > 0;
+
+  async function decide(status: 'approved' | 'rejected') {
+    setBusy(true);
+    setError(null);
+    try {
+      await workflows.reviewVerification(logId, status, remarks);
+      await onReviewed();
+      Alert.alert('Decision Saved', 'The clinical verification decision has been recorded.');
+    } catch (e) {
+      setError(asMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
-  return <Panel><Tag tone="amber">{String(row.log_type??'Care submission')} · pending</Tag>
-    <Text style={[styles.sectionTitle,{marginVertical:9}]}>{title}</Text>
-    <Labeled label="Child" value={String(row.child_name??String(row.child_id??'Unknown'))}/>
-    {detail.occurrence_date?<Labeled label="Occurrence" value={String(detail.occurrence_date)}/>:null}
-    {detail.status?<Labeled label="Reported status" value={String(detail.status)}/>:null}
-    {detail.notes?<Labeled label="Caregiver note" value={String(detail.notes)}/>:null}
-    {Array.isArray(detail.instructions)?detail.instructions.map((ins,i)=><Text key={i} style={styles.body}>• {String(ins)}</Text>):null}
-    {!hasDetail?<Text style={styles.body}>No supporting submission was returned. Refresh before reviewing.</Text>:null}
-    {hasEvidence?<>
-      {!evidenceUri?<Text style={styles.body}>Evidence URL could not be validated. Approval is blocked. Refresh or use the original reviewed workflow.</Text>:<>
-        <Action label={evidenceOpen?'Hide evidence':'Open submitted evidence'} secondary onPress={()=>{
-          setEvidenceOpen(value=>!value);setEvidenceLoaded(false);setEvidenceAcknowledged(false);
-        }}/>
-        {evidenceOpen?<Image source={{uri:evidenceUri}} accessibilityLabel="Submitted care evidence for clinical verification"
-          onLoad={()=>setEvidenceLoaded(true)} onError={()=>{setEvidenceLoaded(false);setError('Could not load evidence. Refresh the queue for a fresh access link.');}}
-          resizeMode="contain" style={{width:'100%',height:240,marginVertical:10}}/>:null}
-        {evidenceLoaded?<Pressable accessibilityRole="checkbox" accessibilityState={{checked:evidenceAcknowledged}}
-          onPress={()=>setEvidenceAcknowledged(value=>!value)} style={{paddingVertical:12}}>
-          <Text style={styles.body}>{evidenceAcknowledged?'☑':'☐'} I reviewed the displayed submission evidence</Text>
-        </Pressable>:null}
-      </>}
-    </>:null}
-    <Input label="Review remarks" value={remarks} onChange={setRemarks} multiline/>
-    <InlineError message={error}/>
-    <Action secondary danger label="Reject submission" busy={busy} disabled={!hasDetail||!logId||remarks.trim().length===0}
-      onPress={()=>Alert.alert('Reject submitted record?',`Review: ${title}. Rejection will be recorded.`,[
-        {text:'Cancel',style:'cancel'},{text:'Reject',style:'destructive',onPress:()=>void decide('rejected')},
-      ])}/>
-    <Action label="Approve submission" busy={busy} disabled={!hasDetail||!logId||(hasEvidence&&(!evidenceUri||!evidenceLoaded||!evidenceAcknowledged))}
-      onPress={()=>Alert.alert('Approve submitted record?',`Confirm you have reviewed the clinical evidence for ${title}.`,[
-        {text:'Cancel',style:'cancel'},{text:'Approve',onPress:()=>void decide('approved')},
-      ])}/>
-  </Panel>;
-}
-export default function Verification(){
-  const {state}=useAuth();const permitted=['center_head','therapist','lead_therapist'].includes(state.user?.role??'');
-  const pending=useRemote(()=>permitted?data.utility.verification():Promise.resolve([]),[state.user?._id,permitted]);
-  const [query,setQuery]=useState('');const [kind,setKind]=useState('all');
-  const filtered=(pending.data??[]).filter(item=>(kind==='all'||String(item.log_type)===kind)&&
-    `${String(item.child_name??'')} ${String((item.submission as Review|undefined)?.title??'')} ${String(item.log_type??'')}`.toLowerCase().includes(query.trim().toLowerCase()));
-  return <Screen><Heading title="Verification queue" eyebrow="Clinical oversight"
-    description="Review the original clinical submissions before approving. Server records every decision and enforces centre permissions."/>
-    {!permitted?<Empty title="Your role cannot review clinical submissions"/>:<>
-      <Input label="Search by child or activity" value={query} onChange={setQuery}/>
-      <View style={{flexDirection:'row',flexWrap:'wrap',gap:10,marginBottom:12}}>
-        {['all','home','diet','attendance'].map(value=><Pressable key={value} onPress={()=>setKind(value)}
-          accessibilityRole="radio" accessibilityState={{checked:kind===value}} style={{padding:8}}>
-          <Text style={styles.body}>{kind===value?'◉':'○'} {value}</Text>
-        </Pressable>)}
+
+  return (
+    <Panel>
+      <View style={vStyles.cardHeaderRow}>
+        <Tag tone="amber" size="compact">
+          {String(row.log_type ?? 'Care submission')} · Pending
+        </Tag>
       </View>
-      <SectionHeading count={pending.data?.length}>Awaiting verification</SectionHeading>
-      <LoadState loading={pending.loading} error={pending.error} retry={()=>void pending.reload()}>
-        {filtered.length?filtered.map((row,i)=><VerificationRow key={recordId(row)||String(i)} row={row} onReviewed={pending.reload}/>):
-          <Empty title={query||kind!=='all'?'No matching submissions':'No pending reviews'}/>}
-      </LoadState>
-    </>}
-  </Screen>;
+      <Text style={[styles.sectionTitle, { marginVertical: 8 }]}>{title}</Text>
+      <Labeled label="Child" value={String(row.child_name ?? String(row.child_id ?? 'Unknown'))} icon="users" />
+      {detail.occurrence_date ? (
+        <Labeled label="Occurrence" value={String(detail.occurrence_date)} icon="calendar" />
+      ) : null}
+      {detail.status ? <Labeled label="Reported status" value={String(detail.status)} /> : null}
+      {detail.notes ? <Labeled label="Caregiver note" value={String(detail.notes)} /> : null}
+      {Array.isArray(detail.instructions)
+        ? detail.instructions.map((ins, i) => (
+            <Text key={i} style={styles.body}>
+              • {String(ins)}
+            </Text>
+          ))
+        : null}
+      {!hasDetail ? (
+        <Text style={styles.body}>No supporting submission was returned. Refresh before reviewing.</Text>
+      ) : null}
+
+      {hasEvidence ? (
+        <>
+          {!evidenceUri ? (
+            <Text style={styles.body}>
+              Evidence URL could not be validated. Approval is blocked. Refresh for a fresh link.
+            </Text>
+          ) : (
+            <View style={{ marginVertical: space.sm }}>
+              <Action
+                label={evidenceOpen ? 'Hide evidence photo' : 'Open submitted evidence photo'}
+                icon="video"
+                secondary
+                compact
+                onPress={() => {
+                  setEvidenceOpen((value) => !value);
+                  setEvidenceLoaded(false);
+                  setEvidenceAcknowledged(false);
+                }}
+              />
+              {evidenceOpen ? (
+                <Image
+                  source={{ uri: evidenceUri }}
+                  accessibilityLabel="Submitted care evidence for clinical verification"
+                  onLoad={() => setEvidenceLoaded(true)}
+                  onError={() => {
+                    setEvidenceLoaded(false);
+                    setError('Could not load evidence. Refresh the queue for a fresh access link.');
+                  }}
+                  resizeMode="contain"
+                  style={vStyles.evidenceImage}
+                />
+              ) : null}
+              {evidenceLoaded ? (
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: evidenceAcknowledged }}
+                  onPress={() => setEvidenceAcknowledged((value) => !value)}
+                  style={vStyles.ackCheckboxRow}
+                >
+                  <Icon
+                    name={evidenceAcknowledged ? 'check-circle' : 'clock'}
+                    size={20}
+                    color={evidenceAcknowledged ? color.teal : color.inkMuted}
+                  />
+                  <Text style={vStyles.ackText}>I have reviewed the displayed clinical evidence</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
+        </>
+      ) : null}
+
+      <Input label="Review remarks" placeholder="Add clinical justification..." value={remarks} onChange={setRemarks} multiline />
+      <InlineError message={error} />
+      <View style={vStyles.buttonRow}>
+        <View style={{ flex: 1 }}>
+          <Action
+            secondary
+            danger
+            compact
+            label="Reject submission"
+            busy={busy}
+            disabled={!hasDetail || !logId || remarks.trim().length === 0}
+            onPress={() =>
+              Alert.alert('Reject Submission?', `Review: ${title}. Rejection will be recorded.`, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Reject', style: 'destructive', onPress: () => void decide('rejected') },
+              ])
+            }
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Action
+            compact
+            label="Approve submission"
+            icon="check"
+            busy={busy}
+            disabled={
+              !hasDetail ||
+              !logId ||
+              (hasEvidence && (!evidenceUri || !evidenceLoaded || !evidenceAcknowledged))
+            }
+            onPress={() =>
+              Alert.alert('Approve Submission?', `Confirm you have verified the record for ${title}.`, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Approve', onPress: () => void decide('approved') },
+              ])
+            }
+          />
+        </View>
+      </View>
+    </Panel>
+  );
 }
+
+export default function Verification() {
+  const router = useRouter();
+  const { state } = useAuth();
+  const permitted = ['center_head', 'therapist', 'lead_therapist'].includes(state.user?.role ?? '');
+  const pending = useRemote(
+    () => (permitted ? data.utility.verification() : Promise.resolve([])),
+    [state.user?._id, permitted]
+  );
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState('all');
+
+  const filtered = (pending.data ?? []).filter(
+    (item) =>
+      (kind === 'all' || String(item.log_type) === kind) &&
+      `${String(item.child_name ?? '')} ${String((item.submission as Review | undefined)?.title ?? '')} ${String(
+        item.log_type ?? ''
+      )}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase())
+  );
+
+  return (
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={pending.loading}
+          onRefresh={() => void pending.reload()}
+          tintColor={color.primary}
+        />
+      }
+    >
+      <AppHeader
+        title="Clinical Verification"
+        subtitle="Supervisory Sign-Off Queue"
+        onBack={() => router.back()}
+      />
+
+      {!permitted ? (
+        <Empty
+          title="Clinical Authorization Required"
+          detail="Your account role does not have supervisory verification permissions."
+          icon="shield"
+        />
+      ) : (
+        <>
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Search by child name or submission title…"
+          />
+
+          {/* Filter Pills */}
+          <View style={vStyles.filterStrip}>
+            {(['all', 'home', 'diet', 'attendance'] as const).map((value) => {
+              const active = kind === value;
+              return (
+                <Pressable
+                  key={value}
+                  onPress={() => setKind(value)}
+                  accessibilityRole="button"
+                  style={[vStyles.filterPill, active && vStyles.filterPillActive]}
+                >
+                  <Text style={[vStyles.filterPillText, active && vStyles.filterPillTextActive]}>
+                    {value === 'all' ? 'All Records' : value.toUpperCase()}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <SectionHeading count={filtered.length}>Awaiting Verification</SectionHeading>
+          <LoadState loading={pending.loading} error={pending.error} retry={() => void pending.reload()}>
+            {filtered.length ? (
+              filtered.map((row, i) => (
+                <VerificationRow
+                  key={recordId(row) || String(i)}
+                  row={row}
+                  onReviewed={pending.reload}
+                />
+              ))
+            ) : (
+              <Empty
+                title={query || kind !== 'all' ? 'No matching submissions found' : 'All submissions verified'}
+                detail={
+                  query || kind !== 'all'
+                    ? 'Try adjusting your search query or category filter.'
+                    : 'No pending therapy logs currently require supervisor sign-off.'
+                }
+                icon="check-circle"
+              />
+            )}
+          </LoadState>
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const vStyles = StyleSheet.create({
+  cardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: space.xs,
+  },
+  evidenceImage: {
+    width: '100%',
+    height: 240,
+    borderRadius: round.md,
+    marginVertical: space.sm,
+    backgroundColor: color.bgSubtle,
+  },
+  ackCheckboxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.sm,
+  },
+  ackText: {
+    fontSize: typography.size.body,
+    color: color.ink,
+    fontWeight: typography.weight.medium,
+    flex: 1,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    gap: space.sm,
+    marginTop: space.xs,
+  },
+  filterStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
+    marginBottom: space.md,
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: round.full,
+    backgroundColor: color.bgSubtle,
+    borderWidth: 1,
+    borderColor: color.divider,
+  },
+  filterPillActive: {
+    backgroundColor: color.primaryPale,
+    borderColor: color.primary,
+  },
+  filterPillText: {
+    color: color.inkSecondary,
+    fontSize: typography.size.small,
+    fontWeight: typography.weight.medium,
+  },
+  filterPillTextActive: {
+    color: color.primary,
+    fontWeight: typography.weight.bold,
+  },
+});
