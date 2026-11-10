@@ -1,14 +1,93 @@
 import React from 'react';
-import {useRouter} from 'expo-router';
-import {useAuth} from '../../src/auth/AuthProvider';
+import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useAuth } from '../../src/auth/AuthProvider';
 import { data } from '../../src/data/repositories';
 import { ResourceList } from '../../src/components/ResourceList';
-import { Action, Heading, Screen } from '../../src/components/Ui';
+import {
+  Action,
+  AppHeader,
+  Heading,
+  Panel,
+  Screen,
+  SectionHeading,
+  Tag,
+  styles,
+} from '../../src/components/Ui';
+import { color, radius, typography } from '../../src/theme/tokens';
+import { Icon } from '../../src/components/Icons';
+
 export default function Team() {
-  const router=useRouter(); const {state}=useAuth();
-  return <Screen><Heading title="Clinical team" eyebrow="Centre directory" description="Staff records are scoped by the backend to your centre."/>
-    {state.user?.role==='center_head'&&<><Action label="Enroll parent" onPress={()=>router.push({pathname:'/(app)/members/new',params:{role:'parent'}})}/><Action label="Enroll clinical staff" secondary onPress={()=>router.push({pathname:'/(app)/members/new',params:{role:'therapist'}})}/></>}
-    <Action label="Manage parents and clinical staff" secondary onPress={()=>router.push('/(app)/members')}/>
-    <ResourceList title="Staff" loader={() => data.users.staff().then(rows => rows.map(row => ({ ...row } as Record<string,unknown>)))} titleKeys={['name','role']} descriptionKeys={['role','email','phone']}/>
-  </Screen>;
+  const router = useRouter();
+  const { state } = useAuth();
+  const isHead = state.user?.role === 'center_head';
+
+  return (
+    <Screen>
+      <AppHeader
+        title="Clinical Team"
+        subtitle="Centre Staff Directory"
+        onBack={() => router.back()}
+      />
+
+      <Heading
+        eyebrow="Centre Directory"
+        title="Multidisciplinary Care Team"
+        description="Certified therapists, dieticians, psychologists and staff authorized to deliver care at this facility."
+      />
+
+      {isHead && (
+        <Panel style={localStyles.actionsPanel}>
+          <SectionHeading>Staff & Family Enrolment</SectionHeading>
+          <View style={localStyles.actionGrid}>
+            <View style={{ flex: 1 }}>
+              <Action
+                label="Enrol Parent"
+                onPress={() =>
+                  router.push({ pathname: '/(app)/members/new', params: { role: 'parent' } })
+                }
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Action
+                label="Enrol Clinician"
+                secondary
+                onPress={() =>
+                  router.push({ pathname: '/(app)/members/new', params: { role: 'therapist' } })
+                }
+              />
+            </View>
+          </View>
+          <Action
+            label="Open Complete Member Directory"
+            secondary
+            onPress={() => router.push('/(app)/members')}
+          />
+        </Panel>
+      )}
+
+      <ResourceList
+        title="Active Clinicians & Specialists"
+        loader={() =>
+          data.users.staff().then((rows) =>
+            rows.map((row) => ({ ...row } as Record<string, unknown>))
+          )
+        }
+        titleKeys={['name', 'role']}
+        descriptionKeys={['role', 'email', 'phone']}
+      />
+    </Screen>
+  );
 }
+
+const localStyles = StyleSheet.create({
+  actionsPanel: {
+    padding: 16,
+    gap: 12,
+    marginBottom: 12,
+  },
+  actionGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+});

@@ -28,13 +28,15 @@ def run() -> int:
             'AUTO_CREATE_SCHEMA': 'true', 'REQUIRE_POSTGRES': 'false',
             'REDIS_URL': '', 'JOBS_ENABLED': 'false',
             'UPLOAD_DIR': (work/'uploads').as_posix(), 'LOG_DIR': (work/'logs').as_posix(),
-            'SERVE_FRONTEND': 'false', 'API_WORKERS': '1',
+            'SERVE_FRONTEND': 'false', 'API_WORKERS': '1', 'UPLOAD_CONCURRENCY': '2', 'MAX_REQUEST_BYTES': '10485760',
             'JWT_ACCESS_SECRET': secrets.token_urlsafe(36),
             'JWT_REFRESH_SECRET': secrets.token_urlsafe(36),
             'GOOGLE_OAUTH_STATE_SECRET': secrets.token_urlsafe(36),
             'FIELD_ENCRYPTION_KEY': secrets.token_urlsafe(36),
         })
-        phone = '+919000000003'
+        (work / 'uploads' / '.request-spool').mkdir(parents=True, exist_ok=True)
+        (work / 'logs').mkdir(parents=True, exist_ok=True)
+        phone = '+919000000003' 
         password = secrets.token_urlsafe(28)
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))
@@ -67,7 +69,8 @@ with SessionLocal() as db:
             subprocess.run([sys.executable,'-c',seed],cwd=API,env=env,check=True,
                 stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=15)
             # Compiler uses the installed TypeScript from the project or developer machine.
-            subprocess.run(['tsc','-p','tsconfig.contract-tests.json'],cwd=CLIENT,env=env,check=True,timeout=40)
+            tsc_bin = str(CLIENT / 'node_modules/.bin/tsc.cmd') if (CLIENT / 'node_modules/.bin/tsc.cmd').exists() else 'tsc'
+            subprocess.run([tsc_bin,'-p','tsconfig.contract-tests.json'],cwd=CLIENT,env=env,check=True,timeout=40,shell=sys.platform.startswith('win'))
             result=subprocess.run(['node',str(ROOT/'tools/live_mobile_backend_smoke.cjs')],cwd=ROOT,
                                   env=env,timeout=45,check=False)
             return result.returncode

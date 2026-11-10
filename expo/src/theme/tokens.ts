@@ -57,6 +57,10 @@ export const color = {
   // Compatibility aliases
   accent: '#0D8275',
   muted: '#6B8299',
+  amber: '#B45309',
+  slate50: '#F8FAFC',
+  slate100: '#F1F5F9',
+  slate300: '#CBD5E1',
 } as const;
 
 export const space = {
@@ -81,6 +85,8 @@ export const round = {
   xl: 22,
   full: 9999,
 } as const;
+
+export const radius = round;
 
 export const shadow = {
   none: {
@@ -114,6 +120,7 @@ export const shadow = {
 } as const;
 
 export const typography = {
+  font: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   fontFamily: {
     base: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     medium: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
