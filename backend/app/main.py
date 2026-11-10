@@ -214,7 +214,7 @@ async def hardening(request:Request,call_next):
         return _secure_response(await app_error_handler(request,error),request)
 
 # CORS wraps admission, CSRF and body-limit rejections as well as routes.
-app.add_middleware(CORSMiddleware,allow_origins=settings.origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type","Accept","X-Request-ID","X-Naivisense-Client","Idempotency-Key","If-Match"],expose_headers=["X-Request-ID","Retry-After","Idempotency-Replayed","X-Next-Offset","X-Page-Size"])
+app.add_middleware(CORSMiddleware,allow_origins=settings.origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type","Accept","X-Request-ID","X-Naivisense-Client","Idempotency-Key","If-Match"],expose_headers=["X-Request-ID","Retry-After","Idempotency-Replayed","X-Next-Offset","X-Page-Size"],allow_private_network=True)
 
 prefix=settings.api_prefix
 app.include_router(centre_router,prefix=prefix)

@@ -94,9 +94,9 @@ export const operations = new PersistentOperations({ read, write, remove }, {
 });
 
 const isDev = typeof __DEV__ !== 'undefined' ? Boolean(__DEV__) : process.env.NODE_ENV !== 'production';
-const configured = (process.env.EXPO_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1').trim();
+const configured = (process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1').trim();
 let configurationError: string | null = null;
-let safeUrl = 'http://127.0.0.1:8000/api/v1';
+let safeUrl = 'http://localhost:8000/api/v1';
 
 try {
   if (!configured) throw new ApiError('CONFIG_ERROR', 'EXPO_PUBLIC_API_BASE_URL must be configured.');
@@ -108,6 +108,15 @@ try {
 } catch (e) {
   configurationError = e instanceof Error ? e.message : 'Invalid API configuration.';
   safeUrl = 'https://unconfigured.invalid/api/v1';
+}
+
+// In web browsers, ensure loopback origin matches the window's exact hostname
+if (isWeb && typeof window !== 'undefined' && window.location?.hostname) {
+  const browserHost = window.location.hostname;
+  if ((browserHost === 'localhost' || browserHost === '127.0.0.1') &&
+      (safeUrl.includes('localhost') || safeUrl.includes('127.0.0.1'))) {
+    safeUrl = safeUrl.replace(/localhost|127\.0\.0\.1/, browserHost);
+  }
 }
 
 const isLocalhost = safeUrl.startsWith('http://localhost') || safeUrl.startsWith('http://127.0.0.1') || safeUrl.startsWith('http://10.0.2.2');

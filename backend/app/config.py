@@ -47,7 +47,7 @@ class Settings:
     access_ttl_minutes: int = field(default_factory=lambda: int(os.getenv("ACCESS_TTL_MINUTES", "30")))
     refresh_ttl_days: int = field(default_factory=lambda: int(os.getenv("REFRESH_TTL_DAYS", "30")))
     field_encryption_key: str = field(default_factory=lambda: os.getenv("FIELD_ENCRYPTION_KEY", ""))
-    allowed_origins: str = field(default_factory=lambda: os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:8080"))
+    allowed_origins: str = field(default_factory=lambda: os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:8080,http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006,http://127.0.0.1:19006"))
     max_request_bytes: int = field(default_factory=lambda: int(os.getenv("MAX_REQUEST_BYTES", str(160*1024*1024))))
     rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_MINUTE", "180")))
     user_rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("USER_RATE_LIMIT_PER_MINUTE", "600")))
