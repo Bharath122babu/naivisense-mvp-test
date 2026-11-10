@@ -2,6 +2,8 @@
 import os
 import sys
 from pathlib import Path
+import socket
+import asyncio
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'backend'
@@ -57,7 +59,23 @@ fastapi_app.middleware_stack = fastapi_app.build_middleware_stack()
 import uvicorn
 
 if __name__ == '__main__':
-    print('Starting NaiviSense FastAPI Backend on http://127.0.0.1:8000 ...')
+    print('Starting NaiviSense FastAPI Backend on http://127.0.0.1:8000 and http://localhost:8000 ...')
     print('Ready check: http://127.0.0.1:8000/ready')
     print('API Docs:    http://127.0.0.1:8000/docs')
-    uvicorn.run(fastapi_app, host='0.0.0.0', port=8000, access_log=True)
+    
+    sock = None
+    try:
+        sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        sock.bind(('::', 8000))
+        sock.listen(128)
+    except Exception as e:
+        print('Dual stack note:', e)
+        sock = None
+
+    if sock:
+        config = uvicorn.Config(fastapi_app, access_log=True)
+        server = uvicorn.Server(config)
+        asyncio.run(server.serve(sockets=[sock]))
+    else:
+        uvicorn.run(fastapi_app, host='0.0.0.0', port=8000, access_log=True)
