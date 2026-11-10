@@ -24,8 +24,8 @@ router=APIRouter(prefix="/users",tags=["users"],route_class=OperationRoute)
 
 def _check_unique(db,phone,email,exclude=None):
     q=db.query(models.User).filter(models.User.id!=exclude) if exclude else db.query(models.User)
-    if q.filter(models.User.phone==phone).first(): raise AppError(409,"CONFLICT","Phone number already registered")
-    if email and q.filter(models.User.email==email).first(): raise AppError(409,"CONFLICT","Email already registered")
+    if q.filter(models.User.phone==phone).first(): raise AppError(409,"CONFLICT","Phone number already registered",details=[{"loc":["body","phone"],"type":"unique","msg":"Please check this field"}])
+    if email and q.filter(models.User.email==email).first(): raise AppError(409,"CONFLICT","Email already registered",details=[{"loc":["body","email"],"type":"unique","msg":"Please check this field"}])
 
 
 def _reconcile_member_calendar(db,actor,member_id):
@@ -86,7 +86,9 @@ def _enroll_staff(db,actor,data,role,request,commit=True):
     # The approval caller reserves budgets before locking its transaction.
     # Database counter commits must never release those locks mid-approval.
     if commit:_enrollment_limit(db,actor)
-    if data.get('password') is not None and (settings.production_like or settings.public_test_mode):
+    # The centre head can issue an initial therapist password. First login
+    # still requires the therapist to replace it; other roles retain invitations.
+    if role!='therapist' and data.get('password') is not None and (settings.production_like or settings.public_test_mode):
         raise AppError(422,'INVITATION_REQUIRED','Invite this member so they can choose their own password')
     name=req_str(data,"name",2,100); phone=ensure_phone(data.get("phone")); email=ensure_email(data.get("email")); password=_enrollment_password(data) if data.get("password") is not None else None; _check_unique(db,phone,email)
     u=models.User(id=new_id(),name=name,phone=phone,email=email,password_hash=hash_password(password) if password else "!invite",must_change_password=bool(password),role=role,is_verified=bool(password),center_id=actor.id); db.add(u); db.flush()
@@ -169,7 +171,7 @@ def enroll_staff(request:Request,data:StaffEnrollment=Body(...),actor=Depends(re
 @router.get("/therapists-overview")
 def overview(actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     out=[]
-    users=page.rows(db.query(models.User).filter(models.User.center_id==actor.id,models.User.role=="therapist",models.User.deleted_at.is_(None)).order_by(models.User.name))
+    users=page.rows(db.query(models.User).filter(models.User.center_id==actor.id,models.User.role.in_({"therapist","lead_therapist"}),models.User.deleted_at.is_(None)).order_by(models.User.name))
     ids=[u.id for u in users]
     profiles={p.user_id:p for p in db.query(models.TherapistProfile).filter(models.TherapistProfile.user_id.in_(ids)).all()}
     ratings={tid:(round(float(average),2),count) for tid,average,count in db.query(

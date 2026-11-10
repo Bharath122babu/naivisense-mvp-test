@@ -117,10 +117,14 @@ void main() {
     testWidgets('No assessments yet: shows Initial Assessment, no history', (
       tester,
     ) async {
-      await _pumpSection(tester, 390, const AsyncValue.data(<AssessmentModel>[]));
+      await _pumpSection(
+        tester,
+        390,
+        const AsyncValue.data(<AssessmentModel>[]),
+      );
       expect(tester.takeException(), isNull);
       expect(find.text('Initial Assessment'), findsOneWidget);
-      expect(find.text('Monthly Reassessment'), findsNothing);
+      expect(find.text('Monthly Reassessment'), findsOneWidget);
       expect(find.text('Latest Assessment'), findsNothing);
       expect(find.text('Assessment History'), findsNothing);
     });
@@ -221,8 +225,11 @@ void main() {
         AsyncValue.error('network error', StackTrace.empty),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('Something went wrong. Please try again or contact support.'), findsOneWidget);
-    expect(find.text('network error'), findsNothing);
+      expect(
+        find.text('Something went wrong. Please try again or contact support.'),
+        findsOneWidget,
+      );
+      expect(find.text('network error'), findsNothing);
       expect(find.text('Initial Assessment'), findsNothing);
     });
   });

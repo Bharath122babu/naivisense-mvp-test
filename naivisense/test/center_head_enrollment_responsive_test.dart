@@ -30,6 +30,7 @@ import 'package:naivisense/features/center_head/screens/enrollment_wizard_screen
 import 'package:naivisense/features/center_head/screens/parent_enrollment_screen.dart';
 import 'package:naivisense/features/center_head/screens/therapist_enrollment_wizard_screen.dart';
 import 'package:naivisense/features/center_head/widgets/step1.dart';
+import 'package:naivisense/features/center_head/widgets/step6_documents.dart';
 import 'package:naivisense/features/center_head/widgets/two_column_row.dart';
 
 // -- Fake notifiers (mirrors the pattern already established in
@@ -47,6 +48,8 @@ class _FakeParentEnrollmentNotifier extends ParentEnrollmentNotifier {
 }
 
 class _FakeTherapistEnrollmentNotifier extends TherapistEnrollmentNotifier {
+  void setSaving(bool value) => state = state.copyWith(loading: value);
+
   Map<String, dynamic>? lastPayload;
 
   @override
@@ -91,6 +94,10 @@ Future<void> _fillThroughSpecialization(WidgetTester tester) async {
     find.widgetWithText(TextFormField, 'Phone Number *'),
     '9876543210',
   );
+  await tester.enterText(
+    find.widgetWithText(TextFormField, 'Initial password *'),
+    'synthetic-initial-123',
+  );
   await tester.tap(find.text('Next'));
   await tester.pumpAndSettle();
 
@@ -103,6 +110,8 @@ Future<void> _fillThroughSpecialization(WidgetTester tester) async {
 
   await tester.tap(find.text('Speech Therapy'));
   await tester.tap(find.text('Next'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text("Add a time slot"));
   await tester.pumpAndSettle();
 }
 
@@ -159,6 +168,7 @@ void main() {
                   phoneController: phoneCtrl,
                   onPhoneChanged: (_) {},
                   emailController: emailCtrl,
+                  passwordController: TextEditingController(),
                   dob: null,
                   onDobChanged: (_) {},
                   gender: 'male',
@@ -177,20 +187,20 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets(
-      'Enrollment offers member-owned password activation instead of a password field',
-      (tester) async {
-        await pumpStep1(tester);
-        expect(
-          find.textContaining('clinician chooses their own password'),
-          findsOneWidget,
-        );
-        expect(
-          find.widgetWithText(TextFormField, 'Temporary password (optional)'),
-          findsNothing,
-        );
-      },
-    );
+    testWidgets('Enrollment requires a centre-head-set initial password', (
+      tester,
+    ) async {
+      await pumpStep1(tester);
+      expect(
+        find.widgetWithText(TextFormField, 'Initial password *'),
+        findsOneWidget,
+      );
+      expect(find.text('Use 12–128 characters'), findsOneWidget);
+      expect(
+        find.textContaining('clinician chooses their own password'),
+        findsNothing,
+      );
+    });
 
     testWidgets('Shows the "Personal Details" section card', (tester) async {
       await _pumpAt(
@@ -203,6 +213,7 @@ void main() {
               phoneController: TextEditingController(),
               onPhoneChanged: (_) {},
               emailController: TextEditingController(),
+              passwordController: TextEditingController(),
               dob: null,
               onDobChanged: (_) {},
               gender: 'male',
@@ -221,6 +232,29 @@ void main() {
   // -- Therapist full wizard --------------------------------------------------
 
   group('TherapistEnrollmentWizardScreen', () {
+    testWidgets('name and optional email errors stay on the identity step', (
+      tester,
+    ) async {
+      await _pumpAt(tester, 390, const TherapistEnrollmentWizardScreen());
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Full Name *'),
+        'A',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Phone Number *'),
+        '9876543210',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email (optional)'),
+        'invalid-email',
+      );
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter at least 2 characters'), findsOneWidget);
+      expect(find.text('Enter a valid email address'), findsOneWidget);
+      expect(find.text('Personal Details'), findsOneWidget);
+    });
+
     for (final width in [390.0, 768.0, 1280.0]) {
       testWidgets('Renders without overflow at ${width.toInt()}px', (
         tester,
@@ -244,6 +278,10 @@ void main() {
           find.widgetWithText(TextFormField, 'Phone Number *'),
           '9876543210',
         );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Initial password *'),
+          'synthetic-initial-123',
+        );
 
         await tester.tap(find.text('Next'));
         await tester.pumpAndSettle();
@@ -264,7 +302,10 @@ void main() {
       testWidgets(
         'Navigating all 5 steps renders without overflow at ${width.toInt()}px',
         (tester) async {
-          await _pumpAt(tester, width, const TherapistEnrollmentWizardScreen());
+          final fake = _FakeTherapistEnrollmentNotifier();
+          await _pumpAt(tester, width, const TherapistEnrollmentWizardScreen(),
+            overrides: [therapistEnrollmentProvider.overrideWith(() => fake)],
+          );
 
           await _fillThroughSpecialization(tester);
           expect(tester.takeException(), isNull);
@@ -275,6 +316,16 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.text('Documents'), findsOneWidget);
+          final documents = tester.widget<Step6Documents>(find.byType(Step6Documents));
+          expect(documents.onProfileRemove, isNotNull);
+          expect(documents.onDegreeRemove, isNotNull);
+          expect(documents.onIdentityRemove, isNotNull);
+          expect(documents.enabled, isTrue);
+          fake.setSaving(true);
+          await tester.pump();
+          expect(tester.widget<Step6Documents>(find.byType(Step6Documents)).enabled, isFalse);
+          fake.setSaving(false);
+          await tester.pump();
         },
       );
     }
@@ -288,8 +339,8 @@ void main() {
       expect(find.text('MON'), findsOneWidget); // the seeded default slot
       expect(
         find.byTooltip('Remove slot'),
-        findsNothing,
-      ); // hidden with only 1 slot
+        findsOneWidget,
+      ); // even the final slot can be explicitly removed
 
       await tester.tap(find.text('Add a time slot'));
       await tester.pumpAndSettle();
@@ -299,8 +350,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.byTooltip('Remove slot'),
-        findsNothing,
-      ); // back to 1, hidden again
+        findsOneWidget,
+      ); // one explicit remaining slot
     });
 
     testWidgets(
@@ -315,6 +366,19 @@ void main() {
         );
 
         await _fillThroughSpecialization(tester);
+        await tester.tap(find.text('Add a time slot'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(PopupMenuButton<int>).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sunday').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<String>).last,
+        );
+        await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Online / Google Meet').last);
+        await tester.pumpAndSettle();
 
         await tester.tap(
           find.text('Next'),
@@ -327,7 +391,16 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(fake.lastPayload?['available_slots'], [
           {'day': 1, 'from_time': '09:00', 'to_time': '17:00'},
+          {
+            'day': 0,
+            'mode': 'online',
+            'from_time': '09:00',
+            'to_time': '17:00',
+          },
         ]);
+        expect(fake.lastPayload?['password'], 'synthetic-initial-123');
+        expect(fake.lastPayload?['available_days'], [0, 1]);
+        expect(fake.lastPayload?['session_modes'], ['offline', 'online']);
         expect(fake.lastPayload?.containsKey('mail_credentials'), isFalse);
       },
     );

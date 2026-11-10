@@ -111,6 +111,7 @@ class ChildModel {
   final String? parentPhone;
   final String? avatarUrl;
   final Map<String, dynamic>? homeContext;
+  final Map<String, dynamic>? medical;
 
   // Additive, same "null unless present" pattern as UserModel.deletedAt —
   // Manage Enrollments' 30-day Recycle Bin countdown.
@@ -140,6 +141,7 @@ class ChildModel {
     this.parentPhone,
     this.avatarUrl,
     this.homeContext,
+    this.medical,
     this.deletedAt,
   });
 
@@ -222,6 +224,7 @@ class ChildModel {
       parentPhone: _extractPhone(parentRaw),
       avatarUrl: (j['avatar_url_signed'] ?? j['avatar_url']) as String?,
       homeContext: j['home_context'] as Map<String, dynamic>?,
+      medical: j['medical'] as Map<String, dynamic>?,
     );
   }
 }

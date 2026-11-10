@@ -72,43 +72,48 @@ class SchedulePicker extends StatelessWidget {
             children: List.generate(dayLabels.length, (i) {
               final selected = days.contains(i);
 
-              return GestureDetector(
-                onTap: () {
-                  final updated = List<int>.from(days);
+              return Semantics(
+                button: true,
+                selected: selected,
+                label: dayFullNames[i],
+                child: InkWell(
+                  onTap: () {
+                    final updated = List<int>.from(days);
 
-                  if (selected) {
-                    updated.remove(i);
-                  } else {
-                    updated.add(i);
-                  }
+                    if (selected) {
+                      updated.remove(i);
+                    } else {
+                      updated.add(i);
+                    }
 
-                  updated.sort();
+                    updated.sort();
 
-                  onChanged(updated, fromTime ?? '09:00', toTime ?? '10:00');
-                },
-                child: Container(
-                  width: r.value(mobile: 32, tablet: 36, desktop: 40),
-                  height: r.value(mobile: 32, tablet: 36, desktop: 40),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: selected
-                        ? AppColors.primaryBlue
-                        : AppColors.background,
-                    border: Border.all(
+                    onChanged(updated, fromTime ?? '09:00', toTime ?? '10:00');
+                  },
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
                       color: selected
                           ? AppColors.primaryBlue
-                          : AppColors.divider,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      dayLabels[i],
-                      style: TextStyle(
-                        fontSize: r.font(11, tablet: 12, desktop: 13),
-                        fontWeight: FontWeight.w600,
+                          : AppColors.background,
+                      border: Border.all(
                         color: selected
-                            ? Colors.white
-                            : AppColors.textSecondary,
+                            ? AppColors.primaryBlue
+                            : AppColors.divider,
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        dayLabels[i],
+                        style: TextStyle(
+                          fontSize: r.font(11, tablet: 12, desktop: 13),
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? Colors.white
+                              : AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),

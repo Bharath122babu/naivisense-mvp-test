@@ -8,6 +8,10 @@ Future<bool> confirmAppointmentSave(
   required String mode,
   String? therapistId,
   String? location,
+  String? therapyType,
+  String? scheduledLocal,
+  int? durationMin,
+  String? sessionId,
   bool changesMode = false,
 }) async {
   final response = await api.get(
@@ -15,6 +19,10 @@ Future<bool> confirmAppointmentSave(
     params: {
       'child_id': childId,
       'mode': mode,
+      if (therapyType != null) 'therapy_type': therapyType,
+      if (scheduledLocal != null) 'scheduled_local': scheduledLocal,
+      if (durationMin != null) 'duration_min': durationMin,
+      if (sessionId != null) 'session_id': sessionId,
       if (therapistId != null) 'therapist_id': therapistId,
     },
   );

@@ -274,6 +274,10 @@ class _EditSessionScreenState extends ConsumerState<EditSessionScreen> {
         mode: _mode,
         therapistId: widget.session.therapistId,
         location: _location.text.trim(),
+        therapyType: payload['type'] as String,
+        scheduledLocal: payload['scheduled_local'] as String,
+        durationMin: _durationMin,
+        sessionId: widget.session.id,
         changesMode: _mode != widget.session.mode,
       ))
         return;

@@ -1,3 +1,5 @@
+import 'package:naivisense/features/assessments/providers/assessment_provider.dart';
+import '../assessment_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -75,6 +77,30 @@ class TherapistTodayTab extends ConsumerWidget {
 
         r.gapH(16),
 
+        OutlinedButton.icon(
+          icon: const Icon(Icons.assignment_outlined),
+          label: const Text('Monthly assessments & history'),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('Assessments')),
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Consumer(
+                    builder: (context, ref, _) => AssessmentSection(
+                      child: child,
+                      assessments: ref.watch(
+                        childAssessmentsProvider(child.id),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         AddSessionButton(child: child),
       ],
     );

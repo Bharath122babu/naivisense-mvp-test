@@ -1,3 +1,6 @@
+import 'package:naivisense/features/auth/providers/auth_provider.dart';
+import 'package:naivisense/data/models/user.dart';
+import 'package:naivisense/features/therapist/widgets/session_type_selector.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 // Coverage for the redesigned Add Session form: same 5 fields
 // (Select Child, Session Type, Date & Time, Duration, Session Mode) now
@@ -24,6 +27,19 @@ import 'package:naivisense/features/therapist/providers/therapist_provider.dart'
 import 'package:naivisense/features/therapist/screens/create_session_screen.dart';
 import 'package:naivisense/shared/widgets/app_button.dart';
 
+class _SessionAuth extends AuthNotifier {
+  @override
+  Future<AuthState> build() async => const AuthState(
+    status: AuthStatus.authenticated,
+    user: UserModel(
+      id: 't1',
+      name: 'Test therapist',
+      phone: '+919000000001',
+      role: 'therapist',
+    ),
+  );
+}
+
 final _children = [
   ChildModel(
     id: 'c1',
@@ -32,7 +48,10 @@ final _children = [
     diagnosis: const ['Speech Delay'],
     severity: 'mild',
     centerId: 'center1',
-    therapists: const [],
+    therapists: const [
+      TherapistAssignmentModel(therapistId: 't1', therapyType: 'speech'),
+      TherapistAssignmentModel(therapistId: 't1', therapyType: 'ot'),
+    ],
     parentId: 'p1',
   ),
   ChildModel(
@@ -42,12 +61,19 @@ final _children = [
     diagnosis: const ['ASD'],
     severity: 'moderate',
     centerId: 'center1',
-    therapists: const [],
+    therapists: const [
+      TherapistAssignmentModel(therapistId: 't1', therapyType: 'ot'),
+      TherapistAssignmentModel(therapistId: 'other', therapyType: 'speech'),
+    ],
     parentId: 'p2',
   ),
 ];
 
-Future<void> _pumpAt(WidgetTester tester, double width, {ChildModel? preselected}) async {
+Future<void> _pumpAt(
+  WidgetTester tester,
+  double width, {
+  ChildModel? preselected,
+}) async {
   tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -56,7 +82,8 @@ Future<void> _pumpAt(WidgetTester tester, double width, {ChildModel? preselected
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-            apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
+        authProvider.overrideWith(_SessionAuth.new),
+        apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
         therapistChildrenProvider.overrideWith((ref) async => _children),
       ],
       child: MaterialApp(
@@ -68,6 +95,54 @@ Future<void> _pumpAt(WidgetTester tester, double width, {ChildModel? preselected
 }
 
 void main() {
+  testWidgets(
+    'switching children removes the previous child’s therapy selection',
+    (tester) async {
+      await _pumpAt(tester, 390, preselected: _children.first);
+      expect(
+        tester
+            .widget<SessionTypeSelector>(find.byType(SessionTypeSelector))
+            .selectedType,
+        'speech',
+      );
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Meera Krishnan').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SessionTypeSelector>(find.byType(SessionTypeSelector))
+            .selectedType,
+        'ot',
+      );
+      expect(find.text('Speech Therapy'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'defaults to the clinician’s assigned therapy, not another clinician’s speech assignment',
+    (tester) async {
+      await _pumpAt(tester, 390, preselected: _children[1]);
+      final selector = tester.widget<SessionTypeSelector>(
+        find.byType(SessionTypeSelector),
+      );
+      expect(selector.selectedType, 'ot');
+      expect(selector.sessionTypes.map((type) => type['key']), ['ot']);
+      expect(find.text('Speech Therapy'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('without an assignment scheduling is blocked before a request', (
+    tester,
+  ) async {
+    await _pumpAt(tester, 390);
+    expect(tester.widget<AppButton>(find.byType(AppButton)).onPressed, isNull);
+    expect(
+      find.textContaining('Select a child to see assigned therapies'),
+      findsOneWidget,
+    );
+  });
+
   for (final width in [390.0, 768.0, 1280.0]) {
     testWidgets('Renders without error at ${width.toInt()}px', (tester) async {
       await _pumpAt(tester, width, preselected: _children.first);
@@ -138,7 +213,9 @@ void main() {
     },
   );
 
-  testWidgets('Mobile keeps a single column (original field order)', (tester) async {
+  testWidgets('Mobile keeps a single column (original field order)', (
+    tester,
+  ) async {
     await _pumpAt(tester, 390, preselected: _children.first);
     expect(tester.takeException(), isNull);
     final selectChildY = tester.getTopLeft(find.text('Select Child')).dy;
@@ -162,7 +239,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-            apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
+          authProvider.overrideWith(_SessionAuth.new),
+          apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
           therapistChildrenProvider.overrideWith((ref) async => _children),
         ],
         child: MaterialApp(
@@ -173,12 +251,14 @@ void main() {
                   onPressed: () async {
                     final result = await Navigator.push<bool>(
                       context,
-                      MaterialPageRoute(builder: (_) => const CreateSessionScreen()),
+                      MaterialPageRoute(
+                        builder: (_) => const CreateSessionScreen(),
+                      ),
                     );
                     // ignore: use_build_context_synchronously
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('popped:$result')),
-                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text('popped:$result')));
                   },
                   child: const Text('open'),
                 ),
@@ -204,24 +284,21 @@ void main() {
 
   for (final width in [390.0, 768.0, 1280.0]) {
     testWidgets(
-      'All 4 session types are fully readable (no ellipsis) at ${width.toInt()}px',
+      'Assigned session types are fully readable (no ellipsis) at ${width.toInt()}px',
       (tester) async {
         await _pumpAt(tester, width, preselected: _children.first);
         expect(tester.takeException(), isNull);
 
         // Each session type label is present as its own Text widget and
         // none of them are configured to ellipsize (2-line wrap instead).
-        for (final label in const [
-          'Speech Therapy',
-          'Occupational Therapy',
-          'Behavioral Therapy',
-          'Special Education',
-        ]) {
+        for (final label in const ['Speech Therapy', 'Occupational Therapy']) {
           final finder = find.text(label);
           expect(finder, findsOneWidget);
           final textWidget = tester.widget<Text>(finder);
           expect(textWidget.overflow, isNot(TextOverflow.ellipsis));
         }
+        expect(find.text('Behavioral Therapy'), findsNothing);
+        expect(find.text('Special Education'), findsNothing);
       },
     );
   }
@@ -241,6 +318,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authProvider.overrideWith(_SessionAuth.new),
             apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
             therapistChildrenProvider.overrideWith((ref) async => _children),
             sessionsRepositoryProvider.overrideWithValue(fakeRepo),
@@ -268,7 +346,9 @@ void main() {
       // never overlapping it.
       final errorY = tester
           .getBottomLeft(
-            find.textContaining('Something went wrong scheduling this session.'),
+            find.textContaining(
+              'Something went wrong scheduling this session.',
+            ),
           )
           .dy;
       final buttonY = tester.getTopLeft(find.byType(AppButton)).dy;
@@ -291,6 +371,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authProvider.overrideWith(_SessionAuth.new),
             apiServiceProvider.overrideWithValue(WorkflowApiFixture()),
             therapistChildrenProvider.overrideWith((ref) async => _children),
             sessionsRepositoryProvider.overrideWithValue(fakeRepo),
@@ -304,14 +385,15 @@ void main() {
                       final result = await Navigator.push<bool>(
                         context,
                         MaterialPageRoute(
-                          builder: (_) =>
-                              CreateSessionScreen(preselectedChild: _children.first),
+                          builder: (_) => CreateSessionScreen(
+                            preselectedChild: _children.first,
+                          ),
                         ),
                       );
                       // ignore: use_build_context_synchronously
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('popped:$result')),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('popped:$result')));
                     },
                     child: const Text('open'),
                   ),

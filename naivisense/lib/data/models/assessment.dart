@@ -152,10 +152,15 @@ class AssessmentModel {
     return AssessmentModel(
       id: j['_id'] ?? '',
       childId: j['child_id'] ?? '',
-      initial: j['initial'] != null
+      initial:
+          j['initial'] == null && j['type'] == 'initial' && j['date'] != null
+          ? AssessmentSnapshot.fromJson(j)
+          : j['initial'] != null
           ? AssessmentSnapshot.fromJson(Map<String, dynamic>.from(j['initial']))
           : null,
-      latest: j['latest'] != null
+      latest: j['latest'] == null && j['date'] != null
+          ? AssessmentSnapshot.fromJson(j)
+          : j['latest'] != null
           ? AssessmentSnapshot.fromJson(Map<String, dynamic>.from(j['latest']))
           : null,
       previous: j['previous'] != null

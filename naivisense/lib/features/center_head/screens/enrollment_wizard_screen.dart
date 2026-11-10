@@ -1,9 +1,12 @@
+import '../../../shared/widgets/form_error_summary.dart';
+import '../../../data/models/user.dart';
 import 'package:naivisense/shared/widgets/form_draft_guard.dart';
 import 'package:naivisense/core/utils/calendar_date.dart';
 import 'package:naivisense/shared/widgets/date_form_field.dart';
 import 'parent_enrollment_screen.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'package:flutter/material.dart';
+import '../widgets/child_assignments_editor.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/data/models/schedule_entry.dart';
@@ -84,6 +87,11 @@ class _EnrollmentWizardScreenState
     '_therapyTargets': _therapyTargets.toList(),
     '_goalPriorities': _goalPriorities.toList(),
     '_medications': _medications.toList(),
+    '_originalAssignments': _originalAssignments,
+    '_originalMedical': _originalMedical,
+    '_safety': _safety,
+    '_allergies': _allergies,
+    '_allergyText': _allergyCtr.text,
     '_assignments': _therapistAssignments,
     '_schedules': {
       for (final e in _therapistSchedules.entries)
@@ -167,6 +175,15 @@ class _EnrollmentWizardScreenState
           ),
         );
 
+      _originalAssignments = (data['_originalAssignments'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      _originalMedical = Map<String, dynamic>.from(
+        data['_originalMedical'] as Map? ?? {},
+      );
+      _safety = Map<String, dynamic>.from(data['_safety'] as Map? ?? {});
+      _allergies = (data['_allergies'] as List?)?.cast<String>();
+      _allergyCtr.text = data['_allergyText'] as String? ?? '';
       _therapistAssignments
         ..clear()
         ..addAll(Map<String, String?>.from(data['_assignments'] as Map? ?? {}));
@@ -222,6 +239,11 @@ class _EnrollmentWizardScreenState
   String _parentInv = 'medium';
 
   final _therapyTargets = <String>{};
+  List<Map<String, dynamic>> _originalAssignments = [];
+  Map<String, dynamic> _originalMedical = {};
+  Map<String, dynamic> _safety = {};
+  List<String>? _allergies;
+  final _allergyCtr = TextEditingController();
   final _therapistAssignments = <String, String?>{};
   final _therapistSchedules = <String, ScheduleEntry?>{};
   final _goalPriorities = <String>{};
@@ -360,6 +382,12 @@ class _EnrollmentWizardScreenState
       final medical = (raw['medical'] as Map<String, dynamic>?) ?? const {};
       _birthHistory = medical['birth_history'] as String? ?? 'normal';
       _milestonesDelay = medical['milestones_delay'] as bool? ?? false;
+      _originalMedical = Map<String, dynamic>.from(medical);
+      _safety = {
+        for (final key in ['seizures', 'choking_risk', 'behavioural_risk'])
+          if (medical[key] is bool) key: medical[key],
+      };
+      _allergies = (medical['allergies'] as List?)?.cast<String>();
       _hearingIssues = medical['hearing_issues'] as bool? ?? false;
       _visionIssues = medical['vision_issues'] as bool? ?? false;
       _medications
@@ -412,8 +440,11 @@ class _EnrollmentWizardScreenState
 
       _therapistAssignments.clear();
       _therapistSchedules.clear();
-      for (final t in (raw['therapists'] as List? ?? const [])) {
-        final m = t as Map<String, dynamic>;
+      _originalAssignments = (raw['therapists'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      for (final t in _originalAssignments) {
+        final m = t;
         final slug = m['therapy_type'] as String? ?? '';
         final label = _therapyTypeToLabel[slug];
         if (label == null) continue;
@@ -421,6 +452,8 @@ class _EnrollmentWizardScreenState
         final therapistId = therapistIdRaw is Map
             ? therapistIdRaw['_id'] as String?
             : therapistIdRaw as String?;
+        m['therapist_id'] = therapistId;
+        if (_therapistAssignments.containsKey(label)) continue;
         _therapistAssignments[label] = therapistId;
         _therapyTargets.add(label);
 
@@ -458,6 +491,7 @@ class _EnrollmentWizardScreenState
     _nameCtr.dispose();
     _nicknameCtr.dispose();
     _medCtr.dispose();
+    _allergyCtr.dispose();
     _progressCtr.dispose();
     _caregiverCtr.dispose();
     _consentByCtr.dispose();
@@ -492,6 +526,128 @@ class _EnrollmentWizardScreenState
     final target = _formKeys[_step].currentContext;
     if (target != null) Scrollable.ensureVisible(target, alignment: 0);
   });
+
+  List<Map<String, dynamic>> _assignmentPayload() {
+    final result = <Map<String, dynamic>>[];
+    for (final entry in _therapistAssignments.entries) {
+      if (!_therapyTypeMap.containsKey(entry.key)) continue;
+      final type = _therapyTypeMap[entry.key]!;
+      final originals = _originalAssignments
+          .where((row) => row['therapy_type'] == type)
+          .toList();
+      if (entry.value == null) {
+        for (final extra in originals.skip(1)) {
+          result.add({
+            'therapist_id': extra['therapist_id'],
+            'therapy_type': type,
+            'schedule': extra['schedule'],
+          });
+        }
+        continue;
+      }
+      final schedule = _therapistSchedules[entry.key];
+      if (schedule == null) continue;
+      result.add({
+        'therapist_id': entry.value,
+        'therapy_type': type,
+        'schedule': [
+          {
+            'enrollment_mode': schedule.enrollmentMode,
+            'days': schedule.days,
+            'from_time': schedule.fromTime,
+            'to_time': schedule.toTime,
+          },
+          ...originals.isEmpty
+              ? <dynamic>[]
+              : (originals.first['schedule'] as List? ?? []).skip(1),
+        ],
+      });
+      for (final extra in originals.skip(1)) {
+        if (extra['therapist_id'] == entry.value) {
+          final primary = result.firstWhere(
+            (row) =>
+                row['therapy_type'] == type &&
+                row['therapist_id'] == entry.value,
+          );
+          (primary['schedule'] as List).addAll(
+            extra['schedule'] as List? ?? [],
+          );
+          continue;
+        }
+        result.add({
+          'therapist_id': extra['therapist_id'],
+          'therapy_type': type,
+          'schedule': extra['schedule'],
+        });
+      }
+    }
+    result.addAll(
+      _originalAssignments.where(
+        (row) => !_therapyTypeToLabel.containsKey(row['therapy_type']),
+      ),
+    );
+    return result;
+  }
+
+  Future<void> _manageAssignments(List<UserModel> clinicians) async {
+    final edited = await editChildAssignments(
+      context,
+      _assignmentPayload(),
+      clinicians,
+      _therapyTypeToLabel,
+    );
+    if (edited == null || !mounted) return;
+    setState(() {
+      _originalAssignments = edited;
+      _therapistAssignments.clear();
+      _therapistSchedules.clear();
+      for (final row in edited) {
+        final label = _therapyTypeToLabel[row['therapy_type']];
+        if (label == null || _therapistAssignments.containsKey(label)) continue;
+        _therapyTargets.add(label);
+        _therapistAssignments[label] = row['therapist_id'] as String;
+        final slot = (row['schedule'] as List).first as Map;
+        _therapistSchedules[label] = ScheduleEntry(
+          enrollmentMode: slot['enrollment_mode'] as String,
+          days: (slot['days'] as List).cast<int>(),
+          fromTime: slot['from_time'] as String,
+          toTime: slot['to_time'] as String,
+        );
+      }
+    });
+  }
+
+  void _reviewServerFields() {
+    final fields =
+        (ref.read(enrollmentProvider).errorDetails?['validation_fields']
+                    as List? ??
+                [])
+            .cast<String>();
+    final steps = {
+      'name': 0,
+      'dob': 0,
+      'gender': 0,
+      'parent_id': 0,
+      'diagnosis': 1,
+      'medical': 2,
+      'previous_therapy': 2,
+      'functional_baseline': 3,
+      'home_context': 3,
+      'therapists': 4,
+      'therapy_targets': 4,
+      'consent_record': 5,
+      'goals': 5,
+    };
+    final step = fields
+        .map((field) => steps[field])
+        .whereType<int>()
+        .firstOrNull;
+    if (step != null) setState(() => _step = step);
+    _scrollToStep();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _formKeys[_step].currentState?.validate();
+    });
+  }
 
   Future<void> _submit() async {
     if (!_consentGiven || _consentByCtr.text.trim().isEmpty) {
@@ -537,28 +693,7 @@ class _EnrollmentWizardScreenState
       'gender': _gender,
       'parent_id': _parentId,
 
-      'therapists': _therapistAssignments.entries
-          .where((e) => e.value != null && _therapyTypeMap.containsKey(e.key))
-          .map((e) {
-            final sched = _therapistSchedules[e.key];
-
-            return {
-              'therapist_id': e.value!,
-              'therapy_type': _therapyTypeMap[e.key]!,
-
-              // Backend now expects an ARRAY of schedules
-              'schedule': [
-                {
-                  'enrollment_mode': sched!.enrollmentMode,
-
-                  'days': sched.days,
-                  'from_time': sched.fromTime,
-                  'to_time': sched.toTime,
-                },
-              ],
-            };
-          })
-          .toList(),
+      'therapists': _assignmentPayload(),
 
       'diagnosis': _diagnoses.toList(),
 
@@ -569,6 +704,9 @@ class _EnrollmentWizardScreenState
       'therapy_targets': _therapyTargets.toList(),
 
       'medical': {
+        ..._originalMedical,
+        ..._safety,
+        if (_allergies != null) 'allergies': _allergies,
         'birth_history': _birthHistory,
         'milestones_delay': _milestonesDelay,
         'hearing_issues': _hearingIssues,
@@ -619,6 +757,7 @@ class _EnrollmentWizardScreenState
         ? await notifier.update(widget.existingChildId!, payload)
         : await notifier.submit(payload);
 
+    if (!ok && mounted) _reviewServerFields();
     if (ok && mounted) {
       final warning = ref.read(enrollmentProvider).recurrenceWarning;
       if (warning != null) {
@@ -627,6 +766,7 @@ class _EnrollmentWizardScreenState
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
             title: const Text('Child saved — booking needs attention'),
+            scrollable: true,
             content: Text(warning),
             actions: [
               TextButton(
@@ -745,7 +885,7 @@ class _EnrollmentWizardScreenState
                               'Family Background',
                               'Medical History',
                               'Functional Assessment',
-                              'Home Context',
+                              'Therapy & Schedule',
                               'Goals & Consent',
                             ],
                           ),
@@ -759,28 +899,25 @@ class _EnrollmentWizardScreenState
                                       _attemptedSteps.contains(_step)
                                       ? AutovalidateMode.onUserInteraction
                                       : AutovalidateMode.disabled,
-                                  child: _buildCurrentStep(),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (state.error != null)
+                                        FormErrorSummary(
+                                          message: _formatEnrollmentError(
+                                            state.error!,
+                                            state.errorDetails,
+                                          ),
+                                          onReview: _reviewServerFields,
+                                        ),
+                                      _buildCurrentStep(),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                          if (state.error != null)
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 20 * scale,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                _formatEnrollmentError(
-                                  state.error!,
-                                  state.errorDetails,
-                                ),
-                                style: TextStyle(
-                                  color: AppColors.softCoral,
-                                  fontSize: 13 * scale,
-                                ),
-                              ),
-                            ),
                           StepNavigationButtons(
                             currentStep: _step,
                             loading: state.loading,
@@ -1178,6 +1315,91 @@ class _EnrollmentWizardScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          const Text(
+            'Optional safety information. Not recorded is different from No.',
+          ),
+          for (final entry in const {
+            'seizures': 'Seizures',
+            'choking_risk': 'Choking / swallowing difficulty',
+            'behavioural_risk': 'Runs away, self-injury or aggression',
+          }.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('${entry.key}/${_safety[entry.key]}'),
+                initialValue: !_safety.containsKey(entry.key)
+                    ? 'unknown'
+                    : _safety[entry.key] == true
+                    ? 'yes'
+                    : 'no',
+                decoration: InputDecoration(labelText: entry.value),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'unknown',
+                    child: Text('Not recorded'),
+                  ),
+                  DropdownMenuItem(value: 'yes', child: Text('Yes')),
+                  DropdownMenuItem(value: 'no', child: Text('No')),
+                ],
+                onChanged: (value) => setState(() {
+                  if (value == 'unknown') {
+                    _safety.remove(entry.key);
+                    _originalMedical.remove(entry.key);
+                  } else {
+                    _safety[entry.key] = value == 'yes';
+                  }
+                }),
+              ),
+            ),
+          Material(
+            color: Colors.transparent,
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Allergy information recorded'),
+              subtitle: const Text(
+                'Leave unchecked if unknown. A recorded empty list means no known allergies were reported.',
+              ),
+              value: _allergies != null,
+              onChanged: (value) => setState(() {
+                _allergies = value == true ? <String>[] : null;
+                if (value != true) _originalMedical.remove('allergies');
+              }),
+            ),
+          ),
+          if (_allergies != null) ...[
+            TextFormField(
+              controller: _allergyCtr,
+              maxLength: 1000,
+              decoration: InputDecoration(
+                labelText: 'Allergy (food, latex, play materials)',
+                suffixIcon: IconButton(
+                  tooltip: 'Add allergy',
+                  icon: const Icon(Icons.add),
+                  onPressed: () => setState(() {
+                    final value = _allergyCtr.text.trim();
+                    if (value.isNotEmpty &&
+                        _allergies!.length < 100 &&
+                        !_allergies!.contains(value))
+                      _allergies!.add(value);
+                    _allergyCtr.clear();
+                  }),
+                ),
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final allergy in _allergies!)
+                  InputChip(
+                    label: Text(allergy),
+                    onDeleted: () =>
+                        setState(() => _allergies!.remove(allergy)),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+
           TwoColumnRow(
             left: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1883,7 +2105,32 @@ class _EnrollmentWizardScreenState
             validator: _therapyTargets.isEmpty
                 ? 'Select at least one therapy focus area'
                 : null,
-            onTap: (v) {
+            onTap: (v) async {
+              if (_therapyTargets.contains(v) &&
+                  _originalAssignments.any(
+                    (row) => row['therapy_type'] == _therapyTypeMap[v],
+                  )) {
+                final remove = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: Text('Remove $v?'),
+                    content: const Text(
+                      'This removes all clinicians and routine schedules for this therapy when you save.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('Keep therapy'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('Remove therapy'),
+                      ),
+                    ],
+                  ),
+                );
+                if (remove != true || !mounted) return;
+              }
               setState(() {
                 if (_therapyTargets.contains(v)) {
                   _therapyTargets.remove(v);
@@ -1899,6 +2146,16 @@ class _EnrollmentWizardScreenState
           SizedBox(height: gap),
 
           if (_assignableTherapyTargets.isNotEmpty) ...[
+            TextButton.icon(
+              onPressed: therapists.valueOrNull == null
+                  ? null
+                  : () => _manageAssignments(therapists.valueOrNull!),
+              icon: const Icon(Icons.edit_calendar_outlined),
+              label: const Text('Manage all clinicians and schedules'),
+            ),
+            const Text(
+              'Additional clinicians and routine times are preserved when you edit the primary fields below. Use Manage all to review or change every entry.',
+            ),
             const SectionTitle(
               text: 'Assign Therapists',
               icon: Icons.psychology_outlined,
@@ -2089,10 +2346,8 @@ class _EnrollmentWizardScreenState
               final available = therapists.asData?.value;
               if (therapists.isLoading) return 'Wait for therapists to load';
               if (available == null) return 'Load therapists before submitting';
-              if (!_therapistAssignments.entries.any(
-                (entry) =>
-                    _therapyTypeMap.containsKey(entry.key) &&
-                    available.any((u) => u.id == entry.value),
+              if (!_assignmentPayload().any(
+                (row) => available.any((u) => u.id == row['therapist_id']),
               )) {
                 return 'Assign at least one therapist to a therapy focus area';
               }

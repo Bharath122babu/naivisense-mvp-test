@@ -171,6 +171,7 @@ def calendar_context(user=Depends(get_current_user),db:Session=Depends(get_db,sc
 
 @router.get('/calendar-booking-preview')
 def calendar_booking_preview(child_id:str,mode:str,therapist_id:str|None=None,
+        therapy_type:str|None=None,scheduled_local:str|None=None,duration_min:int|None=Query(None,ge=15,le=240),session_id:str|None=None,
         user=Depends(require_roles('center_head','therapist')),db:Session=Depends(get_db,scope='function')):
     child=get_child(db,user,child_id)
     therapist_id=user.id if user.role=='therapist' else therapist_id
@@ -179,6 +180,24 @@ def calendar_booking_preview(child_id:str,mode:str,therapist_id:str|None=None,
     if not db.query(models.ChildTherapist.id).filter_by(child_id=child.id,therapist_id=therapist_id).first():
         raise AppError(422,'THERAPY_NOT_ASSIGNED','Choose a clinician assigned to this child.')
     if mode not in {'online','offline'}:raise AppError(422,'VALIDATION_ERROR','Invalid appointment mode')
+    # Legacy callers may request only sharing information. Current forms supply
+    # all booking fields; partial booking preflights are never treated as valid.
+    if any(value is not None for value in (therapy_type,scheduled_local,duration_min,session_id)):
+        if therapy_type is None or scheduled_local is None or duration_min is None:
+            raise AppError(422,'VALIDATION_ERROR','Provide therapy, date/time and duration for booking validation')
+        if therapy_type not in THERAPY_TYPES:raise AppError(422,'VALIDATION_ERROR','Invalid therapy type')
+        existing=_ensure_session(db,user,session_id) if session_id else None
+        if existing:
+            _scheduled(existing)
+            if existing.child_id!=child.id or existing.therapist_id!=therapist_id:
+                raise AppError(422,'VALIDATION_ERROR','The child and clinician cannot be changed on an existing booking')
+            if user.role=='therapist' and existing.therapist_id!=user.id:raise AppError(403,'FORBIDDEN','This is not your session')
+        _assigned_therapy(db,child.id,therapist_id,therapy_type)
+        start=booking_start(db,user,{'scheduled_local':scheduled_local})
+        end=_session_end(start,duration_min)
+        if start<datetime.now(timezone.utc)-timedelta(minutes=15):raise AppError(422,'SESSION_IN_PAST','A session cannot be scheduled in the past')
+        _availability(db,user,therapist_id,start,end,mode=mode)
+        _validate_conflict(db,therapist_id,child.id,start,end,exclude=session_id)
     from ..services.calendar_state import current_connection
     from ..services.jobs import _calendar_audience
     profile=db.get(models.CenterProfile,child.center_id)
