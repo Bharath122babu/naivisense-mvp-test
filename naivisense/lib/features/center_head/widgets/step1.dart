@@ -82,8 +82,11 @@ class TherapistStep1 extends StatelessWidget {
                 labelText: 'Full Name *',
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+              validator: (v) => (v == null || v.trim().length < 2)
+                  ? 'Enter at least 2 characters'
+                  : v.trim().length > 100
+                  ? 'Maximum 100 characters'
+                  : null,
             ),
             right: IntlPhoneField(
               autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -115,6 +118,14 @@ class TherapistStep1 extends StatelessWidget {
           TwoColumnRow(
             left: TextFormField(
               controller: emailController,
+              validator: (value) {
+                final email = value?.trim() ?? '';
+                if (email.isEmpty) return null;
+                return email.length <= 254 &&
+                        RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
+                    ? null
+                    : 'Enter a valid email address';
+              },
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
                 labelText: 'Email (optional)',

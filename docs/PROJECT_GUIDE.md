@@ -300,6 +300,15 @@ generated credentials stay private. Synthetic expansions/score proxies are test 
 not measured outcomes. `tools/migrate_sqlite_to_postgres.py` is the separate guarded
 migration utility: inspect `--help`, back up and rehearse on isolated copies first.
 
+Therapist enrollment submits weekday numbers (Sunday = 0) and canonical
+`offline`/`online` session modes. The form validates names and optional email
+before proceeding. Optional enrollment files are checked before account creation:
+JPG, PNG or WebP photos; PDF/JPG/PNG/WebP certificates and identity documents;
+maximum 10 MB per file, matching the server. Multipart types come from file
+signatures rather than gallery filenames. Unsupported formats are rejected with
+conversion guidance; server signature checks remain enforced. If a network upload
+fails after creation, the account remains visible in Manage Enrollments for retry.
+
 ## Verification and releases
 
 Run in the configured Python environment, from the repository root:

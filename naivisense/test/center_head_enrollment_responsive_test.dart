@@ -1,20 +1,20 @@
 // Coverage for the Centre Head Enrollment Wizards' responsive redesign
-// (Therapist 5-step, Parent 1-step, Child 6-step) — bordered section
+// (Therapist 5-step, Parent 1-step, Child 6-step) â€” bordered section
 // cards, tablet/desktop 2-column field pairing via the new shared
 // `TwoColumnRow`/`EnrollmentSectionCard` widgets, and the confirmed
 // real password-length validator fix (was "< 6", backend requires
-// min(8) — `EnrollTherapistSchema`/`EnrollParentSchema`). No submission
+// min(8) â€” `EnrollTherapistSchema`/`EnrollParentSchema`). No submission
 // payload, provider, or backend file is touched by this task; these
 // tests exercise the real screens against fake notifiers/providers, no
 // network.
 //
 // Therapist went from 4 to 5 steps in a later pass: `EnrollTherapistSchema`
 // required `available_slots` (min 1) that the wizard never collected at
-// all — see step4_availability.dart's own doc comment. That pass's tests
+// all â€” see step4_availability.dart's own doc comment. That pass's tests
 // are below, in their own group.
 //
 // A `mail_credentials` field/step briefly existed too (a "Mail Setup"
-// step 5 of 6), also added to satisfy the schema — then removed again,
+// step 5 of 6), also added to satisfy the schema â€” then removed again,
 // backend and frontend both, once tracing mail.service.ts confirmed
 // nothing ever read it. Real SMTP is set up once per Centre at Centre
 // Head enrollment time (CenterProfileModel.smtp_credentials), not per
@@ -221,6 +221,29 @@ void main() {
   // -- Therapist full wizard --------------------------------------------------
 
   group('TherapistEnrollmentWizardScreen', () {
+    testWidgets('name and optional email errors stay on the identity step', (
+      tester,
+    ) async {
+      await _pumpAt(tester, 390, const TherapistEnrollmentWizardScreen());
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Full Name *'),
+        'A',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Phone Number *'),
+        '9876543210',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email (optional)'),
+        'invalid-email',
+      );
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter at least 2 characters'), findsOneWidget);
+      expect(find.text('Enter a valid email address'), findsOneWidget);
+      expect(find.text('Personal Details'), findsOneWidget);
+    });
+
     for (final width in [390.0, 768.0, 1280.0]) {
       testWidgets('Renders without overflow at ${width.toInt()}px', (
         tester,
@@ -250,8 +273,8 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('Professional Details'), findsOneWidget);
-        // 5 steps now — Availability split out as its own step (with the
-        // required available_slots field) — see step4_availability.dart.
+        // 5 steps now â€” Availability split out as its own step (with the
+        // required available_slots field) â€” see step4_availability.dart.
         expect(find.textContaining('Step 2 of 5'), findsOneWidget);
       },
     );
@@ -259,7 +282,7 @@ void main() {
 
   // -- Therapist wizard: Availability step -------------------------------------
 
-  group('TherapistEnrollmentWizardScreen — Availability', () {
+  group('TherapistEnrollmentWizardScreen â€” Availability', () {
     for (final width in [390.0, 768.0, 1280.0]) {
       testWidgets(
         'Navigating all 5 steps renders without overflow at ${width.toInt()}px',
@@ -315,6 +338,11 @@ void main() {
         );
 
         await _fillThroughSpecialization(tester);
+        await tester.tap(find.text('Mon'));
+        await tester.tap(find.text('Sun'));
+        await tester.ensureVisible(find.text('In-person'));
+        await tester.tap(find.text('In-person'));
+        await tester.tap(find.text('Online'));
 
         await tester.tap(
           find.text('Next'),
@@ -328,6 +356,8 @@ void main() {
         expect(fake.lastPayload?['available_slots'], [
           {'day': 1, 'from_time': '09:00', 'to_time': '17:00'},
         ]);
+        expect(fake.lastPayload?['available_days'], [0, 1]);
+        expect(fake.lastPayload?['session_modes'], ['offline', 'online']);
         expect(fake.lastPayload?.containsKey('mail_credentials'), isFalse);
       },
     );
@@ -343,7 +373,7 @@ void main() {
         await _pumpAt(tester, width, const ParentEnrollmentScreen());
         expect(tester.takeException(), isNull);
         // One full-width section card (name/phone/email/password paired
-        // via `TwoColumnRow`) — matches the Therapist/Child wizards'
+        // via `TwoColumnRow`) â€” matches the Therapist/Child wizards'
         // single-card-per-step shape, not the old two-cards-side-by-side
         // layout (`Parent Details` + `Contact Details`) that squeezed
         // each card to roughly half the already-narrow form width.
@@ -388,7 +418,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(fake.lastPayload?['name'], 'Priya Sharma');
         // IntlPhoneField (same widget Login uses) prefixes the selected
-        // country's dial code — matches how phone numbers are actually
+        // country's dial code â€” matches how phone numbers are actually
         // stored (and how Login itself submits them).
         expect(fake.lastPayload?['phone'], '+919876543210');
         expect(fake.lastPayload?.containsKey('password'), isFalse);
@@ -424,7 +454,7 @@ void main() {
       (tester) async {
         // Was previously two side-by-side cards ("Child Information" /
         // "Parent") on desktop, each squeezed to roughly half the wizard's
-        // own width — now always one full-width card, matching every other
+        // own width â€” now always one full-width card, matching every other
         // step in this wizard and giving each field real room. See
         // enrollment_wizard_screen.dart's own doc comment on this.
         await _pumpAt(

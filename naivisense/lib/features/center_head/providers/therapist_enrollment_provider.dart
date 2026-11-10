@@ -1,10 +1,10 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/services/error_handler_service.dart';
 import 'center_head_provider.dart';
+import '../../../data/services/therapist_document.dart';
 
 class TherapistEnrollmentState {
   final String? inviteUrl;
@@ -44,6 +44,31 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
     state = const TherapistEnrollmentState(loading: true);
     bool accountCreated = false;
     try {
+      // Validate all files before creating/updating an account.
+      final documents = <(String, MultipartFile)>[
+        if (profilePhoto != null)
+          (
+            'photo',
+            (await prepareTherapistDocument(
+              profilePhoto,
+              photo: true,
+            )).multipart(profilePhoto.name),
+          ),
+        if (degreeCert != null)
+          (
+            'degree',
+            (await prepareTherapistDocument(
+              degreeCert,
+            )).multipart(degreeCert.name),
+          ),
+        if (identityProof != null)
+          (
+            'identity',
+            (await prepareTherapistDocument(
+              identityProof,
+            )).multipart(identityProof.name),
+          ),
+      ];
       final api = ref.read(apiServiceProvider);
 
       // Create therapist account + profile
@@ -58,11 +83,11 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
 
       // Upload documents in parallel
       await Future.wait([
-        if (profilePhoto != null)
-          _upload(api, therapistId, 'photo', profilePhoto),
-        if (degreeCert != null) _upload(api, therapistId, 'degree', degreeCert),
-        if (identityProof != null)
-          _upload(api, therapistId, 'identity', identityProof),
+        for (final (kind, document) in documents)
+          api.postForm(
+            '/users/therapists/$therapistId/$kind',
+            FormData.fromMap({'file': document}),
+          ),
       ]);
 
       ref.invalidate(therapistsOverviewProvider);
@@ -98,16 +123,44 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
     XFile? degreeCert,
     XFile? identityProof,
   }) async {
+    if (state.loading) return false;
     state = const TherapistEnrollmentState(loading: true);
     try {
+      // Validate all files before creating/updating an account.
+      final documents = <(String, MultipartFile)>[
+        if (profilePhoto != null)
+          (
+            'photo',
+            (await prepareTherapistDocument(
+              profilePhoto,
+              photo: true,
+            )).multipart(profilePhoto.name),
+          ),
+        if (degreeCert != null)
+          (
+            'degree',
+            (await prepareTherapistDocument(
+              degreeCert,
+            )).multipart(degreeCert.name),
+          ),
+        if (identityProof != null)
+          (
+            'identity',
+            (await prepareTherapistDocument(
+              identityProof,
+            )).multipart(identityProof.name),
+          ),
+      ];
       final api = ref.read(apiServiceProvider);
 
       await api.patch<Map<String, dynamic>>('/users/$id', data: data);
 
       await Future.wait([
-        if (profilePhoto != null) _upload(api, id, 'photo', profilePhoto),
-        if (degreeCert != null) _upload(api, id, 'degree', degreeCert),
-        if (identityProof != null) _upload(api, id, 'identity', identityProof),
+        for (final (kind, document) in documents)
+          api.postForm(
+            '/users/therapists/$id/$kind',
+            FormData.fromMap({'file': document}),
+          ),
       ]);
 
       ref.invalidate(therapistsOverviewProvider);
@@ -120,38 +173,6 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
       );
       return false;
     }
-  }
-
-  Future<void> _upload(
-    ApiService api,
-    String id,
-    String docType,
-    XFile file,
-  ) async {
-    if (await file.length() > 25 * 1024 * 1024)
-      throw const AppException(
-        'Document must be at most 25 MB.',
-        code: 'FILE_TOO_LARGE',
-      );
-    final ext = file.name.split('.').last.toLowerCase();
-    final mime = ext == 'pdf'
-        ? 'application/pdf'
-        : ext == 'png'
-        ? 'image/png'
-        : 'image/jpeg';
-    final document = kIsWeb
-        ? MultipartFile.fromBytes(
-            await file.readAsBytes(),
-            filename: file.name,
-            contentType: DioMediaType.parse(mime),
-          )
-        : await MultipartFile.fromFile(
-            file.path,
-            filename: file.name,
-            contentType: DioMediaType.parse(mime),
-          );
-    final formData = FormData.fromMap({'file': document});
-    await api.postForm('/users/therapists/$id/$docType', formData);
   }
 }
 

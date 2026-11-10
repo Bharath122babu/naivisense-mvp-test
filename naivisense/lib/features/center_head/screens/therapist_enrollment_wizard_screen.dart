@@ -3,9 +3,12 @@ import 'package:naivisense/shared/widgets/invitation_link_dialog.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:naivisense/core/utils/calendar_date.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import '../../../data/services/therapist_document.dart';
 import 'package:naivisense/core/utils/responsive.dart';
 import 'package:naivisense/features/center_head/widgets/compact_enrollment_field_theme.dart';
 import 'package:naivisense/features/center_head/widgets/step1.dart';
@@ -278,13 +281,17 @@ class _TherapistEnrollmentWizardScreenState
       _availableDays
         ..clear()
         ..addAll(
-          (profile['available_days'] as List?)?.map((e) => e.toString()) ??
-              const [],
+          ((profile['booking_availability'] ?? profile['available_slots'])
+                      as List? ??
+                  const [])
+              .map((slot) => _dayOpts[((slot['day'] as num).toInt() + 6) % 7]),
         );
       _sessionModes
         ..clear()
         ..addAll(
-          (profile['session_modes'] as List?)?.map((e) => e.toString()) ??
+          (profile['session_modes'] as List?)?.map(
+                (e) => e == 'online' ? 'Online' : 'In-person',
+              ) ??
               const [],
         );
 
@@ -352,7 +359,7 @@ class _TherapistEnrollmentWizardScreenState
   ];
 
   static const _dayOpts = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _modeOpts = ['In-person', 'Online', 'Home Visit'];
+  static const _modeOpts = ['In-person', 'Online'];
   static const _workplaceOpts = ['clinic', 'hospital', 'freelance', 'ngo'];
   static const _proofTypeOpts = [
     'aadhar',
@@ -385,6 +392,21 @@ class _TherapistEnrollmentWizardScreenState
     final invalid = _formKeys[_step].currentState?.validateGranularly();
     if (invalid != null && invalid.isNotEmpty) {
       Scrollable.ensureVisible(invalid.first.context, alignment: .1);
+      return;
+    }
+    if (_step == 3 &&
+        _availableSlots.any(
+          (slot) =>
+              slot.fromTime.hour * 60 + slot.fromTime.minute >=
+              slot.toTime.hour * 60 + slot.toTime.minute,
+        )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Each availability slot must end after its start time.',
+          ),
+        ),
+      );
       return;
     }
     FocusScope.of(context).unfocus();
@@ -463,8 +485,13 @@ class _TherapistEnrollmentWizardScreenState
       'conditions_handled': _conditionsHandled.toList(),
       'therapy_methods': _therapyMethods.toList(),
       'age_groups': _ageGroups.toList(),
-      'available_days': _availableDays.toList(),
-      'session_modes': _sessionModes.toList(),
+      'available_days':
+          _availableDays.map((day) => (_dayOpts.indexOf(day) + 1) % 7).toList()
+            ..sort(),
+      'session_modes': _sessionModes
+          .map((mode) => mode == 'Online' ? 'online' : 'offline')
+          .toSet()
+          .toList(),
       'session_duration': _sessionDuration.round(),
       'identity_proof_type': _identityProofType,
       // Real backend-required field the wizard used to omit entirely —
@@ -536,26 +563,54 @@ class _TherapistEnrollmentWizardScreenState
   }
 
   Future<void> _pickImage(String field) async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    setState(() {
-      switch (field) {
-        case 'photo':
-          _profilePhoto = file;
-          _profileBytes = bytes;
-        case 'degree':
-          _degreeCert = file;
-          _degreeBytes = bytes;
-        case 'identity':
-          _identityProof = file;
-          _identityBytes = bytes;
+    try {
+      XFile? file;
+      if (field == 'photo') {
+        file = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 85,
+        );
+      } else {
+        final selected = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+          withData: kIsWeb,
+        );
+        if (selected != null) {
+          if (selected.files.single.size > 10 * 1024 * 1024) {
+            throw const AppException(
+              'Each document must be at most 10 MB.',
+              code: 'FILE_TOO_LARGE',
+            );
+          }
+          file = selected.xFiles.single;
+        }
       }
-    });
+      if (file == null) return;
+      final document = await prepareTherapistDocument(
+        file,
+        photo: field == 'photo',
+      );
+      if (!mounted) return;
+      setState(() {
+        switch (field) {
+          case 'photo':
+            _profilePhoto = file;
+            _profileBytes = document.bytes;
+          case 'degree':
+            _degreeCert = file;
+            _degreeBytes = document.bytes;
+          case 'identity':
+            _identityProof = file;
+            _identityBytes = document.bytes;
+        }
+      });
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ErrorHandlerService.handle(error).message)),
+        );
+    }
   }
 
   @override

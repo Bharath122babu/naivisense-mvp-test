@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,18 @@ import 'package:naivisense/features/center_head/providers/therapist_enrollment_p
 
 class EnrollmentApi implements ApiService {
   int calls = 0;
+  bool failUpload = false;
+  final uploads = <FormData>[];
+  @override
+  Future<Response<T>> postForm<T>(String path, FormData data) async {
+    uploads.add(data);
+    if (failUpload) throw Exception("Synthetic network failure");
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      statusCode: 200,
+    );
+  }
+
   @override
   Future<Response<T>> post<T>(String path, {dynamic data}) async {
     calls++;
@@ -53,6 +66,7 @@ void main() {
     'failed therapist document does not report an already-created account as failed',
     () async {
       final api = EnrollmentApi();
+      api.failUpload = true;
       final container = ProviderContainer(
         overrides: [apiServiceProvider.overrideWithValue(api)],
       );
@@ -61,7 +75,10 @@ void main() {
           .read(therapistEnrollmentProvider.notifier)
           .submit(
             data: {'name': 'Invited'},
-            degreeCert: XFile('/missing-synthetic-document.jpg'),
+            degreeCert: XFile.fromData(
+              Uint8List.fromList('%PDF-1.7'.codeUnits),
+              name: 'degree.pdf',
+            ),
           );
       expect(result, isTrue);
       final state = container.read(therapistEnrollmentProvider);
@@ -75,6 +92,50 @@ void main() {
       expect(api.calls, 1);
     },
   );
+  test('invalid file is rejected before creating the therapist', () async {
+    final api = EnrollmentApi();
+    final container = ProviderContainer(
+      overrides: [apiServiceProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    final result = await container
+        .read(therapistEnrollmentProvider.notifier)
+        .submit(
+          data: {'name': 'Invited'},
+          degreeCert: XFile.fromData(
+            Uint8List.fromList('not a PDF'.codeUnits),
+            name: 'degree.pdf',
+          ),
+        );
+    expect(result, isFalse);
+    expect(api.calls, 0);
+    expect(
+      container.read(therapistEnrollmentProvider).error,
+      contains('PDF, JPG, PNG or WebP'),
+    );
+  });
+  test('gallery WebP with a JPEG filename is sent as WebP', () async {
+    final api = EnrollmentApi();
+    final container = ProviderContainer(
+      overrides: [apiServiceProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    final result = await container
+        .read(therapistEnrollmentProvider.notifier)
+        .submit(
+          data: {'name': 'Invited'},
+          profilePhoto: XFile.fromData(
+            Uint8List.fromList('RIFFxxxxWEBPVP8 '.codeUnits),
+            name: 'gallery.jpg',
+          ),
+        );
+    expect(result, isTrue);
+    expect(api.calls, 1);
+    expect(
+      api.uploads.single.files.single.value.contentType.toString(),
+      'image/webp',
+    );
+  });
   test(
     'a later temporary-password enrollment cannot reuse a previous invitation',
     () async {

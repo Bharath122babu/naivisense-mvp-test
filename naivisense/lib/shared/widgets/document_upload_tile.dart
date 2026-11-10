@@ -50,7 +50,22 @@ class DocumentUploadTile extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.memory(bytes!, fit: BoxFit.cover),
+                      if (bytes!.length >= 5 &&
+                          String.fromCharCodes(bytes!.take(5)) == '%PDF-')
+                        const Center(
+                          child: Icon(Icons.picture_as_pdf, size: 48),
+                        )
+                      else
+                        Image.memory(
+                          bytes!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: Icon(
+                              Icons.insert_drive_file_outlined,
+                              size: 48,
+                            ),
+                          ),
+                        ),
 
                       Positioned(
                         top: r.h(8),

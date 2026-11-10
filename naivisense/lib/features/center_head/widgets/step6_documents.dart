@@ -54,7 +54,7 @@ class Step6Documents extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'All documents are optional. Photos are stored securely.',
+            'All documents are optional. Maximum 10 MB each. Photo: JPG, PNG or WebP. Certificate and identity: PDF, JPG, PNG or WebP.',
             style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: r.sp(13, tablet: 14, desktop: 15),
