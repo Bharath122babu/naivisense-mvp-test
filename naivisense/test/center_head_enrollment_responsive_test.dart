@@ -30,6 +30,7 @@ import 'package:naivisense/features/center_head/screens/enrollment_wizard_screen
 import 'package:naivisense/features/center_head/screens/parent_enrollment_screen.dart';
 import 'package:naivisense/features/center_head/screens/therapist_enrollment_wizard_screen.dart';
 import 'package:naivisense/features/center_head/widgets/step1.dart';
+import 'package:naivisense/features/center_head/widgets/step6_documents.dart';
 import 'package:naivisense/features/center_head/widgets/two_column_row.dart';
 
 // -- Fake notifiers (mirrors the pattern already established in
@@ -47,6 +48,8 @@ class _FakeParentEnrollmentNotifier extends ParentEnrollmentNotifier {
 }
 
 class _FakeTherapistEnrollmentNotifier extends TherapistEnrollmentNotifier {
+  void setSaving(bool value) => state = state.copyWith(loading: value);
+
   Map<String, dynamic>? lastPayload;
 
   @override
@@ -299,7 +302,10 @@ void main() {
       testWidgets(
         'Navigating all 5 steps renders without overflow at ${width.toInt()}px',
         (tester) async {
-          await _pumpAt(tester, width, const TherapistEnrollmentWizardScreen());
+          final fake = _FakeTherapistEnrollmentNotifier();
+          await _pumpAt(tester, width, const TherapistEnrollmentWizardScreen(),
+            overrides: [therapistEnrollmentProvider.overrideWith(() => fake)],
+          );
 
           await _fillThroughSpecialization(tester);
           expect(tester.takeException(), isNull);
@@ -310,6 +316,16 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.text('Documents'), findsOneWidget);
+          final documents = tester.widget<Step6Documents>(find.byType(Step6Documents));
+          expect(documents.onProfileRemove, isNotNull);
+          expect(documents.onDegreeRemove, isNotNull);
+          expect(documents.onIdentityRemove, isNotNull);
+          expect(documents.enabled, isTrue);
+          fake.setSaving(true);
+          await tester.pump();
+          expect(tester.widget<Step6Documents>(find.byType(Step6Documents)).enabled, isFalse);
+          fake.setSaving(false);
+          await tester.pump();
         },
       );
     }

@@ -784,6 +784,7 @@ class _TherapistEnrollmentWizardScreenState
   }
 
   Widget _buildCurrentStep() {
+    final state = ref.watch(therapistEnrollmentProvider);
     return switch (_step) {
       0 => TherapistStep1(
         nameController: _nameCtr,
@@ -886,6 +887,15 @@ class _TherapistEnrollmentWizardScreenState
         onDurationChanged: (v) => setState(() => _sessionDuration = v),
       ),
       _ => Step6Documents(
+        enabled: !state.loading,
+        pendingDocumentTypes: state.pendingDocumentTypes,
+        editing: widget.isEditing,
+        profileName: _profilePhoto?.name,
+        degreeName: _degreeCert?.name,
+        identityName: _identityProof?.name,
+        onProfileRemove: () => _removeDocument('photo'),
+        onDegreeRemove: () => _removeDocument('degree'),
+        onIdentityRemove: () => _removeDocument('identity'),
         profileBytes: _profileBytes,
         degreeBytes: _degreeBytes,
         identityBytes: _identityBytes,
