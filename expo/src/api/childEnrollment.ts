@@ -42,7 +42,10 @@ const integer=(value:string,label:string,lo:number,hi:number):number=>{
 };
 export function validateChildDate(value:string,now=new Date()):string{
   if(!/^\d{4}-\d\d-\d\d$/.test(value))throw new Error('Date of birth must be YYYY-MM-DD.');
-  const [year,month,day]=value.split('-').map(Number);
+  const parts = value.split('-').map(Number);
+  const year = parts[0] ?? 0;
+  const month = parts[1] ?? 0;
+  const day = parts[2] ?? 0;
   const millis=Date.UTC(year,month-1,day);
   const parsed=new Date(millis);
   if(parsed.getUTCFullYear()!==year||parsed.getUTCMonth()!==month-1||parsed.getUTCDate()!==day||

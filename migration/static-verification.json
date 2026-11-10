@@ -1,10 +1,10 @@
 {
   "stage": "static_only",
-  "checkedSourceModules": 81,
+  "checkedSourceModules": 84,
   "sourceRoutes": 44,
   "apiCallPaths": 62,
   "backendRouteDecorators": 208,
-  "routeNavigationReferences": 28,
+  "routeNavigationReferences": 31,
   "missingImports": [],
   "syntaxErrors": [],
   "missingRoutes": [],

@@ -64,6 +64,18 @@ export function personName(raw: unknown): string {
   return '';
 }
 export function firstName(name: string): string { return name.trim().split(/\s+/)[0] ?? name; }
+export function roleTitle(role?: Role | string): string {
+  switch (role) {
+    case 'parent': return 'Parent';
+    case 'therapist': return 'Therapist';
+    case 'lead_therapist': return 'Lead Therapist';
+    case 'center_head': return 'Centre Head';
+    case 'dietician': return 'Dietician';
+    case 'clinical_psychologist': return 'Clinical Psychologist';
+    case 'platform_admin': return 'Platform Administrator';
+    default: return 'User';
+  }
+}
 export function prettyDate(raw?: string): string {
   if (!raw) return 'Not scheduled';
   const date = new Date(raw);

@@ -21,7 +21,10 @@ function field(s:string,max:number,label:string,required=true){
 }
 function day(value:string,label:string){
   if(!DATE.test(value))throw Error(`${label} must be YYYY-MM-DD.`);
-  const [y,m,d]=value.split('-').map(Number);
+  const parts = value.split('-').map(Number);
+  const y = parts[0] ?? 0;
+  const m = parts[1] ?? 0;
+  const d = parts[2] ?? 0;
   const date=new Date(Date.UTC(y,m-1,d));
   if(y<2020||y>2100||date.getUTCFullYear()!==y||date.getUTCMonth()+1!==m||date.getUTCDate()!==d)throw Error(`${label} is not a valid date.`);
   // Explicit timestamp; FastAPI normalizes timezone-aware values to UTC.

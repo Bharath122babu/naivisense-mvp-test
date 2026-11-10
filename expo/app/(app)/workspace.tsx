@@ -17,7 +17,7 @@ export default function Workspace() {
   const role = state.user?.role;
   const allowed = ['center_head','therapist','lead_therapist','dietician','clinical_psychologist'].includes(role ?? '');
   const children = useRemote(() => allowed ? data.children.list() : Promise.resolve([]), [state.user?._id, allowed]);
-  const aiStatus = useRemote(() => allowed ? data.chat.status() : Promise.resolve({}), [state.user?._id, allowed]);
+  const aiStatus = useRemote(() => allowed ? data.chat.status() : Promise.resolve({} as Record<string, unknown>), [state.user?._id, allowed]);
   const [selected, setSelected] = useState<Child|null>(null);
   const [message, setMessage] = useState(''); const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string|null>(null);

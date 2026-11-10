@@ -32,7 +32,7 @@ export default function AssessmentNew(){
       return {...prev,[domainKey]:section};
     });setError(null);
   }
-  function selected(key:string):AssessmentAnswer|undefined{return answers[domain.key]?.[key];}
+  function selected(key:string):AssessmentAnswer|undefined{return domain ? answers[domain.key]?.[key] : undefined;}
   async function submit(){
     let payload:ReturnType<typeof buildAssessment>;
     try{payload=buildAssessment(child,type,answers,notes);}catch(e){setError(asMessage(e));return;}

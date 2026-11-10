@@ -36,7 +36,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error: apiConfigError || 'Set EXPO_PUBLIC_API_BASE_URL to your reachable FastAPI /api/v1 URL.' });
       return;
     }
-    if (!__DEV__ && !api.baseUrl.startsWith('https://')) {
+    const isDev = typeof __DEV__ !== 'undefined' ? Boolean(__DEV__) : process.env.NODE_ENV !== 'production';
+    const isLocal = api.baseUrl.startsWith('http://localhost') || api.baseUrl.startsWith('http://127.0.0.1') || api.baseUrl.startsWith('http://10.0.2.2');
+    if (!isDev && !isLocal && !api.baseUrl.startsWith('https://')) {
       setState({ status: 'unavailable', user: null, busy: false,
         error: 'Mobile release builds require an HTTPS backend URL.' });
       return;

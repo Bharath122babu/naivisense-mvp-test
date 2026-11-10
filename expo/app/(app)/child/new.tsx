@@ -226,7 +226,7 @@ export default function ChildEnrollment(){
       </Panel>}
       {step===5&&<Panel><SectionHeading>Review before writing clinical data</SectionHeading>
         <Text style={styles.value}>Child: {draft.name}</Text><Text style={styles.value}>DOB: {draft.dob} · {draft.gender}</Text>
-        <Text style={styles.value}>Parent: {parents.data?.find(r=>recordId(r)===draft.parentId)?.name??'Not selected'}</Text>
+        <Text style={styles.value}>Parent: {String(parents.data?.find(r=>recordId(r)===draft.parentId)?.name ?? 'Not selected')}</Text>
         <Text style={styles.value}>Diagnosis: {draft.diagnosis}</Text><Text style={styles.value}>Targets: {draft.targets}</Text>
         <Text style={styles.value}>Therapist assignments: {draft.assignments.length}</Text>
         <Text style={styles.value}>Consent: {editId?'Existing consent unchanged':draft.guardianConfirmed?'Recorded':'Missing'}</Text>

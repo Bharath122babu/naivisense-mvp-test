@@ -11,7 +11,7 @@ const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'source-contract
 const checked = [];
 const missingImports = [], syntaxErrors = [], missingRoutes = [], unmatchedAPIs = [];
 const apiCalls = new Set(), frontendPaths = new Set();
-const readDir = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory()
+const readDir = dir => fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.name !== 'node_modules' && d.name !== '.git').flatMap(d => d.isDirectory()
   ? readDir(path.join(dir, d.name)) : [path.join(dir, d.name)]);
 const files = readDir(expo).filter(f => /\.(ts|tsx)$/.test(f) && !f.includes('dist-contracts'));
 const sourceRoutes = new Set(readDir(path.join(expo, 'app')).filter(f=>f.endsWith('.tsx'))

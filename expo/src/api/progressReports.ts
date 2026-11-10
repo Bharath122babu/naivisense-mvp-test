@@ -59,8 +59,8 @@ export function parseProgressReport(response: unknown, expectedChildId: string):
     return {
       year, week: number, label: typeof week.week_label === 'string'
         && /^\d{4}-W\d{2}$/.test(week.week_label) ? week.week_label : `${year}-W${String(number).padStart(2,'0')}`,
-      total, completed, avgAttention: vals[0], avgCommunication: vals[1],
-      avgMotor: vals[2], avgBehavior: vals[3],
+      total, completed, avgAttention: vals[0] ?? null, avgCommunication: vals[1] ?? null,
+      avgMotor: vals[2] ?? null, avgBehavior: vals[3] ?? null,
       avgOverall: available.length ? available.reduce((a,b)=>a+b,0)/available.length : null,
     };
   });
