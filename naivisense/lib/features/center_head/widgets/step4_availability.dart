@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:naivisense/features/center_head/widgets/chip_group.dart';
 import 'package:naivisense/features/center_head/widgets/enrollment_section_card.dart';
 import 'package:naivisense/features/center_head/widgets/form_label.dart';
 
@@ -26,12 +25,13 @@ class TherapistSlotDraft {
 
   TherapistSlotDraft copyWith({
     int? day,
+    String? mode,
     TimeOfDay? fromTime,
     TimeOfDay? toTime,
   }) {
     return TherapistSlotDraft(
       day: day ?? this.day,
-      mode: mode,
+      mode: mode ?? this.mode,
       fromTime: fromTime ?? this.fromTime,
       toTime: toTime ?? this.toTime,
     );
@@ -56,48 +56,30 @@ const List<String> kSlotDayNames = [
   'Saturday',
 ];
 
-/// New step, real backend field: `available_slots` — the current wizard
-/// never collected this at all, even though `EnrollTherapistSchema`
-/// requires at least one entry and `sessions.service.ts`'s actual
-/// booking check reads it directly. `available_days` (simple day-name
-/// list) is a separate, already-working, optional field — kept as-is
-/// alongside the new slot builder, not replaced by it: they answer
-/// different questions ("which days, roughly" vs. "which exact hours").
+/// Each row is actual bookable weekly availability, including its mode.
 class Step4Availability extends StatelessWidget {
-  final List<String> dayOptions;
-  final Set<String> availableDays;
-  final ValueChanged<String> onDayTap;
-
   final List<TherapistSlotDraft> slots;
   final VoidCallback onAddSlot;
   final ValueChanged<int> onRemoveSlot;
   final void Function(int index, int day) onSlotDayChanged;
+  final void Function(int index, String mode) onSlotModeChanged;
   final void Function(int index, TimeOfDay time) onSlotFromTimeChanged;
   final void Function(int index, TimeOfDay time) onSlotToTimeChanged;
   final String? slotsError;
-
-  final List<String> modeOptions;
-  final Set<String> sessionModes;
-  final ValueChanged<String> onModeTap;
 
   final double sessionDuration;
   final ValueChanged<double> onDurationChanged;
 
   const Step4Availability({
     super.key,
-    required this.dayOptions,
-    required this.availableDays,
-    required this.onDayTap,
     required this.slots,
     required this.onAddSlot,
     required this.onRemoveSlot,
     required this.onSlotDayChanged,
+    required this.onSlotModeChanged,
     required this.onSlotFromTimeChanged,
     required this.onSlotToTimeChanged,
     this.slotsError,
-    required this.modeOptions,
-    required this.sessionModes,
-    required this.onModeTap,
     required this.sessionDuration,
     required this.onDurationChanged,
   });
@@ -122,26 +104,21 @@ class Step4Availability extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const FormLabel(text: 'Available Days'),
-          r.gapH(8, tablet: 10, desktop: 12),
-          ChipGroup(
-            options: dayOptions,
-            selected: availableDays,
-            onTap: onDayTap,
+          const Text(
+            'Add the days, times and online/offline mode when this clinician can take appointments.',
           ),
-
-          r.gapH(22, tablet: 24, desktop: 26),
-
-          FormLabel(
-            text:
-                'Time Slots * (at least one — this is what sessions get booked against)',
-          ),
-          r.gapH(10, tablet: 12, desktop: 14),
-
+          if (slots.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'No availability configured. Add a slot when the clinician’s working hours are confirmed.',
+              ),
+            ),
           for (var i = 0; i < slots.length; i++) ...[
             _SlotRow(
               slot: slots[i],
               onDayChanged: (day) => onSlotDayChanged(i, day),
+              onModeChanged: (mode) => onSlotModeChanged(i, mode),
               onFromTap: () => _pickTime(
                 context,
                 slots[i].fromTime,
@@ -152,7 +129,7 @@ class Step4Availability extends StatelessWidget {
                 slots[i].toTime,
                 (t) => onSlotToTimeChanged(i, t),
               ),
-              onRemove: slots.length > 1 ? () => onRemoveSlot(i) : null,
+              onRemove: () => onRemoveSlot(i),
             ),
             r.gapH(8, tablet: 10, desktop: 12),
           ],
@@ -210,16 +187,6 @@ class Step4Availability extends StatelessWidget {
 
           r.gapH(22, tablet: 24, desktop: 26),
 
-          const FormLabel(text: 'Session Modes'),
-          r.gapH(8, tablet: 10, desktop: 12),
-          ChipGroup(
-            options: modeOptions,
-            selected: sessionModes,
-            onTap: onModeTap,
-          ),
-
-          r.gapH(22, tablet: 24, desktop: 26),
-
           FormLabel(
             text: 'Session Duration: ${sessionDuration.round()} minutes',
           ),
@@ -240,6 +207,7 @@ class Step4Availability extends StatelessWidget {
 class _SlotRow extends StatelessWidget {
   final TherapistSlotDraft slot;
   final ValueChanged<int> onDayChanged;
+  final ValueChanged<String> onModeChanged;
   final VoidCallback onFromTap;
   final VoidCallback onToTap;
   final VoidCallback? onRemove;
@@ -247,6 +215,7 @@ class _SlotRow extends StatelessWidget {
   const _SlotRow({
     required this.slot,
     required this.onDayChanged,
+    required this.onModeChanged,
     required this.onFromTap,
     required this.onToTap,
     required this.onRemove,
@@ -264,7 +233,7 @@ class _SlotRow extends StatelessWidget {
           PopupMenuItem(value: d, child: Text(kSlotDayNames[d])),
       ],
       child: Container(
-        width: r.w(52, tablet: 68, desktop: 72),
+        constraints: const BoxConstraints(minWidth: 64, minHeight: 48),
         padding: r.symmetricPadding(horizontal: 6, vertical: 9),
         decoration: BoxDecoration(
           color: AppColors.primaryBlue.withValues(alpha: .10),
@@ -290,10 +259,7 @@ class _SlotRow extends StatelessWidget {
             color: AppColors.softCoral,
             tooltip: 'Remove slot',
             padding: EdgeInsets.zero,
-            constraints: BoxConstraints(
-              minWidth: r.w(28, tablet: 32, desktop: 32),
-              minHeight: r.w(28, tablet: 32, desktop: 32),
-            ),
+            constraints: BoxConstraints(minWidth: 48, minHeight: 48),
           );
 
     final timeRange = Row(
@@ -333,26 +299,52 @@ class _SlotRow extends StatelessWidget {
         border: Border.all(color: AppColors.divider),
         borderRadius: r.borderRadius(11, tablet: 12, desktop: 12),
       ),
-      child: r.isMobile
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(children: [dayBadge, const Spacer(), ?removeButton]),
-                r.gapH(8),
-                timeRange,
-              ],
-            )
-          : Row(
-              children: [
-                dayBadge,
-                r.gapW(12, tablet: 12, desktop: 12),
-                Expanded(child: timeRange),
-                if (removeButton != null) ...[
-                  r.gapW(8, tablet: 8, desktop: 8),
-                  removeButton,
-                ],
-              ],
-            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            itemHeight: null,
+            initialValue: slot.mode,
+            key: ValueKey(slot.mode),
+            decoration: const InputDecoration(labelText: 'Appointment mode'),
+            items: const [
+              DropdownMenuItem(
+                value: 'offline',
+                child: Text('In-person / offline'),
+              ),
+              DropdownMenuItem(
+                value: 'online',
+                child: Text('Online / Google Meet'),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) onModeChanged(value);
+            },
+          ),
+          const SizedBox(height: 8),
+          r.isMobile
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [dayBadge, const Spacer(), ?removeButton]),
+                    r.gapH(8),
+                    timeRange,
+                  ],
+                )
+              : Row(
+                  children: [
+                    dayBadge,
+                    r.gapW(12, tablet: 12, desktop: 12),
+                    Expanded(child: timeRange),
+                    if (removeButton != null) ...[
+                      r.gapW(8, tablet: 8, desktop: 8),
+                      removeButton,
+                    ],
+                  ],
+                ),
+        ],
+      ),
     );
   }
 }
@@ -370,26 +362,19 @@ class _TimeField extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = Responsive(context);
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: r.symmetricPadding(horizontal: 8, vertical: 9),
-          decoration: BoxDecoration(
-            color: AppColors.background,
-            borderRadius: r.borderRadius(9, tablet: 10, desktop: 10),
-            border: Border.all(color: AppColors.divider),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: r.sp(12.5, tablet: 13, desktop: 13.5),
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      ),
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: r.sp(12.5, tablet: 13, desktop: 13.5),
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

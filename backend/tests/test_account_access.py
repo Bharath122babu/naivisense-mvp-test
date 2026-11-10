@@ -32,6 +32,39 @@ def pending_centre(client):
 def token_from(link):return parse_qs(urlsplit(link).fragment.split('?',1)[1])['token'][0]
 
 
+@pytest.mark.parametrize('public_test', [False, True])
+def test_head_sets_initial_therapist_password_without_invitation(client, monkeypatch, public_test):
+    from dataclasses import replace
+    import app.routers.users as users
+    from app.config import get_settings
+    from app.security import verify_password
+    family=bootstrap(client,'Initial therapist password')
+    settings=get_settings()
+    monkeypatch.setattr(users,'get_settings',lambda:replace(settings,public_test_mode=public_test))
+    n=next(_counter);phone=f'+91988700{n:04d}'
+    response=client.post('/api/v1/users/therapists',headers=family['H'],json={
+        'name':'Synthetic therapist','phone':phone,'password':'synthetic-initial-123',
+        'available_days':[1],'session_modes':['offline'],
+        'available_slots':[{'day':1,'from_time':'09:00','to_time':'17:00'}]})
+    assert response.status_code==201,response.text
+    account=response.json()
+    assert 'invite_url' not in account and 'password' not in account
+    assert account['must_change_password'] is True
+    with SessionLocal() as db:
+        user=db.get(models.User,account['_id'])
+        assert user.center_id==family['center']['id']
+        assert user.password_hash!='synthetic-initial-123'
+        assert verify_password('synthetic-initial-123',user.password_hash)
+        assert db.query(models.Invitation).filter_by(user_id=user.id).count()==0
+    login=client.post('/api/v1/auth/login',json={'phone':phone,'password':'synthetic-initial-123'})
+    assert login.status_code==200
+    assert login.json()['user']['role']=='therapist'
+    changed=client.post('/api/v1/auth/change-password',headers=auth(login.json()['accessToken']),
+        json={'current_password':'synthetic-initial-123','new_password':'synthetic-chosen-123'})
+    assert changed.status_code==200
+    assert changed.json()['user']['must_change_password'] is False
+
+
 def test_public_centre_signup_is_removed_and_creation_requires_operator(client,admin):
     payload={'name':'Private head','center_name':'Private clinic','phone':'+919898001234','email':'private-head@example.com'}
     assert '/api/v1/auth/register' not in client.app.openapi()['paths']

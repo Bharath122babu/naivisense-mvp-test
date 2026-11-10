@@ -80,7 +80,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   List<Map<String, dynamic>> get _assignedStaff => _staff
       .where(
         (row) => (row['children'] as List? ?? []).whereType<Map>().any(
-          (child) => child['_id'] == _childId && child['therapy_type'] == _type,
+          (child) =>
+              child['_id'] == _childId &&
+              child['therapy_type'] == _selectedType,
         ),
       )
       .toList();
@@ -99,7 +101,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       const SizedBox(height: 8),
       if (_centre)
         DropdownButtonFormField<String>(
-          key: ValueKey('$_childId/$_type'),
+          key: ValueKey('$_childId/$_selectedType'),
           initialValue: _assignedStaff.any((row) => row['_id'] == _therapistId)
               ? _therapistId
               : null,
@@ -141,7 +143,28 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   List<Map<String, dynamic>> _staff = [];
   bool get _centre =>
       ref.read(authProvider).valueOrNull?.user?.role == 'center_head';
-  String _type = 'speech';
+  String _type = '';
+  List<Map<String, Object>> get _availableSessionTypes {
+    final user = ref.read(authProvider).valueOrNull?.user;
+    final children =
+        ref.read(therapistChildrenProvider).valueOrNull ?? const <ChildModel>[];
+    final child = children.where((child) => child.id == _childId).firstOrNull;
+    if (user == null || child == null) return [];
+    final assigned = child.therapists
+        .where((assignment) => _centre || assignment.therapistId == user.id)
+        .map((assignment) => assignment.therapyType)
+        .toSet();
+    return _sessionTypes
+        .where((type) => assigned.contains(type['key']))
+        .toList();
+  }
+
+  String get _selectedType {
+    final types = _availableSessionTypes;
+    if (types.any((type) => type['key'] == _type)) return _type;
+    return types.firstOrNull?['key'] as String? ?? '';
+  }
+
   String _mode = 'offline';
   int _durationMin = 45;
   final DateTime initial = DateTime.now().add(const Duration(hours: 1));
@@ -157,7 +180,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     _date = initial;
     _time = TimeOfDay.fromDateTime(initial);
-    Future.microtask(_loadCalendarContext);
+    Future.microtask(() {
+      ref.read(createSessionProvider.notifier).clearError();
+      _loadCalendarContext();
+    });
   }
 
   static const _sessionTypes = [
@@ -224,10 +250,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     }
     if (!_formKey.currentState!.validate()) return;
 
+    if (_selectedType.isEmpty) {
+      AppToast.showError(
+        context,
+        'No therapy assignment is available. Ask the centre head to check this child’s assignments.',
+      );
+      return;
+    }
     final payload = {
       'child_id': _childId,
       if (_centre) 'therapist_id': _therapistId,
-      'type': _type,
+      'type': _selectedType,
       'mode': _mode,
       'duration_min': _durationMin,
       'scheduled_local': appointmentWallPayload(
@@ -247,6 +280,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         mode: _mode,
         therapistId: _therapistId,
         location: _location.text.trim(),
+        therapyType: payload['type'] as String,
+        scheduledLocal: payload['scheduled_local'] as String,
+        durationMin: _durationMin,
         changesMode: false,
       ))
         return;
@@ -261,7 +297,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     if (payload['mode'] != _mode ||
         payload['scheduled_local'] !=
             appointmentWallPayload(_date, _time.hour, _time.minute) ||
-        payload['type'] != _type ||
+        payload['type'] != _selectedType ||
         payload['duration_min'] != _durationMin ||
         payload['child_id'] != _childId ||
         payload['offline_location'] !=
@@ -307,7 +343,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         selectedChildId: _childId,
         onChanged: (value) => setState(() {
           _childId = value;
+          _type = '';
           _therapistId = null;
+          ref.read(createSessionProvider.notifier).clearError();
         }),
         onRetry: () => ref.invalidate(therapistChildrenProvider),
       ),
@@ -316,14 +354,23 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final sessionType = ProfileCard(
       title: 'Session Type',
       icon: Icons.category_outlined,
-      child: SessionTypeSelector(
-        sessionTypes: _sessionTypes,
-        selectedType: _type,
-        onSelected: (value) => setState(() {
-          _type = value;
-          _therapistId = null;
-        }),
-      ),
+      child: _childId == null
+          ? const Text('Select a child to see assigned therapies.')
+          : children.isLoading
+          ? const Text('Loading assigned therapies…')
+          : _availableSessionTypes.isEmpty
+          ? const Text(
+              'No therapy assignment is available for this clinician and child. Ask the centre head to check the assignments.',
+            )
+          : SessionTypeSelector(
+              sessionTypes: _availableSessionTypes,
+              selectedType: _selectedType,
+              onSelected: (value) => setState(() {
+                _type = value;
+                _therapistId = null;
+                ref.read(createSessionProvider.notifier).clearError();
+              }),
+            ),
     );
 
     final sessionMode = ProfileCard(
@@ -435,6 +482,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(createSessionProvider);
+    ref.watch(authProvider);
+    ref.watch(therapistChildrenProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -544,7 +593,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   child: AppButton(
                     label: 'Schedule Session',
                     loading: state.loading,
-                    onPressed: _submit,
+                    onPressed: _selectedType.isEmpty ? null : _submit,
                     icon: Icons.event_available_outlined,
                   ),
                 ),

@@ -98,12 +98,12 @@ def _validate_care_context(data):
             'social_interaction':{'avoids','parallel','interactive'},'motor_skills':{'low','medium','age_appropriate'},
             'behavior_pattern':{'calm','challenging','mixed'}},
     }
-    booleans={'medical':{'milestones_delay','hearing_issues','vision_issues'},
+    booleans={'medical':{'milestones_delay','hearing_issues','vision_issues','seizures','choking_risk','behavioural_risk'},
               'previous_therapy':{'had_therapy'},'nutrition_profile':{'picky_eating'},
               'consent_record':{'confirmed','allow_external_ai'}}
     numbers={'home_context':{'screen_time_hours':(0,24)},'functional_baseline':{'attention_span_mins':(0,120)},
              'previous_therapy':{'duration_months':(0,None)},'goals':{'timeline_months':(0,None)}}
-    lists={'medical':{'current_medications'},'previous_therapy':{'types'},'goals':{'priorities'}}
+    lists={'medical':{'current_medications','allergies'},'previous_therapy':{'types'},'goals':{'priorities'}}
     text={'emergency_contact':{'name','phone'},'home_context':{'primary_caregiver'},
           'previous_therapy':{'progress_noted'},'consent_record':{'given_by'}}
     for field in {'medical','emergency_contact','home_context','functional_baseline','nutrition_profile','previous_therapy','goals','consent_record'}&data.keys():
@@ -122,7 +122,7 @@ def _validate_care_context(data):
             if key in value:
                 if not isinstance(value[key],list):raise AppError(422,'VALIDATION_ERROR',f'{field}.{key} must be a list')
                 items=ensure_list(value[key],f'{field}.{key}',100)
-                if any(not isinstance(item,str) for item in items):raise AppError(422,'VALIDATION_ERROR',f'{field}.{key} must contain strings')
+                if any(not isinstance(item,str) or (key=='allergies' and len(item)>1000) for item in items):raise AppError(422,'VALIDATION_ERROR',f'{field}.{key} must contain strings')
         for key in text.get(field,set()):
             if key in value:req_str(value,key,0,1000)
         if field=='consent_record' and 'given_at' in value:

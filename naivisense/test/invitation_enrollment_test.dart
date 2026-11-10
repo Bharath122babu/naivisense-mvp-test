@@ -9,6 +9,16 @@ import 'package:naivisense/features/center_head/providers/therapist_enrollment_p
 
 class EnrollmentApi implements ApiService {
   int calls = 0;
+  int patchCalls = 0;
+  @override
+  Future<Response<T>> patch<T>(String path, {dynamic data}) async {
+    patchCalls++;
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      statusCode: 200,
+    );
+  }
+
   bool failUpload = false;
   final uploads = <FormData>[];
   @override
@@ -43,6 +53,44 @@ class EnrollmentApi implements ApiService {
 }
 
 void main() {
+  test('failed documents retry without reapplying the saved profile', () async {
+    final api = EnrollmentApi()..failUpload = true;
+    final container = ProviderContainer(
+      overrides: [apiServiceProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(therapistEnrollmentProvider.notifier);
+    final file = XFile.fromData(
+      Uint8List.fromList('%PDF-1.7'.codeUnits),
+      name: 'degree.pdf',
+    );
+    expect(
+      await notifier.update(
+        id: 'therapist',
+        data: {'name': 'Edited'},
+        degreeCert: file,
+      ),
+      isFalse,
+    );
+    expect(api.patchCalls, 1);
+    expect(container.read(therapistEnrollmentProvider).pendingDocumentTypes, [
+      'degree',
+    ]);
+    expect(
+      container.read(therapistEnrollmentProvider).error,
+      contains('Profile saved'),
+    );
+    expect(await notifier.retryDocuments(id: 'other-profile'), isFalse);
+    expect(api.uploads.length, 1);
+    api.failUpload = false;
+    expect(await notifier.retryDocuments(id: 'therapist'), isTrue);
+    expect(api.patchCalls, 1);
+    expect(api.uploads.length, 2);
+    notifier.beginForm('another-therapist');
+    expect(await notifier.retryDocuments(id: 'therapist'), isFalse);
+    expect(api.uploads.length, 2);
+  });
+
   test(
     'therapist enrollment accepts the flat API response and keeps the invitation',
     () async {

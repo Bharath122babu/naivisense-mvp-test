@@ -12,6 +12,7 @@ class TherapistStep1 extends StatelessWidget {
   final TextEditingController nameController;
   final TextEditingController phoneController;
   final TextEditingController emailController;
+  final TextEditingController passwordController;
 
   // Same `IntlPhoneField` the Login screen uses — country picker +
   // national number, kept in sync with `onPhoneChanged` (the field's own
@@ -34,6 +35,8 @@ class TherapistStep1 extends StatelessWidget {
   // "hide password entirely in edit mode" choice made for the Parent
   // enrollment screen's edit path.
   final bool isEditing;
+  final List<String> validationFields;
+  final VoidCallback? onInputChanged;
 
   // Same "IntlPhoneField needs the raw E.164 string via `initialValue`,
   // not the controller" reasoning as the Parent enrollment screen's edit
@@ -45,6 +48,7 @@ class TherapistStep1 extends StatelessWidget {
     required this.nameController,
     required this.phoneController,
     required this.emailController,
+    required this.passwordController,
     required this.onPhoneChanged,
     required this.dob,
     required this.onDobChanged,
@@ -53,6 +57,8 @@ class TherapistStep1 extends StatelessWidget {
     required this.onGenderChanged,
     required this.ageYears,
     this.isEditing = false,
+    this.validationFields = const [],
+    this.onInputChanged,
     this.initialPhone,
   });
 
@@ -77,9 +83,13 @@ class TherapistStep1 extends StatelessWidget {
             left: TextFormField(
               autovalidateMode: AutovalidateMode.onUserInteraction,
               controller: nameController,
+              onChanged: (_) => onInputChanged?.call(),
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Full Name *',
+                errorText: validationFields.contains('name')
+                    ? 'Please check this field'
+                    : null,
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
               validator: (v) => (v == null || v.trim().length < 2)
@@ -102,7 +112,7 @@ class TherapistStep1 extends StatelessWidget {
               initialValue: initialPhone,
               disableLengthCheck: false,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone Number *'),
+              decoration: InputDecoration(labelText: 'Phone Number *'),
               dropdownIcon: const Icon(Icons.arrow_drop_down),
               onChanged: (phone) => onPhoneChanged(phone.completeNumber),
               validator: (phone) {
@@ -118,6 +128,7 @@ class TherapistStep1 extends StatelessWidget {
           TwoColumnRow(
             left: TextFormField(
               controller: emailController,
+              onChanged: (_) => onInputChanged?.call(),
               validator: (value) {
                 final email = value?.trim() ?? '';
                 if (email.isEmpty) return null;
@@ -127,14 +138,17 @@ class TherapistStep1 extends StatelessWidget {
                     : 'Enter a valid email address';
               },
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Email (optional)',
+                errorText: validationFields.contains('email')
+                    ? 'Please check this field'
+                    : null,
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
             right: isEditing
                 ? InputDecorator(
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Password',
                       prefixIcon: Icon(Icons.lock_outline),
                     ),
@@ -146,13 +160,28 @@ class TherapistStep1 extends StatelessWidget {
                       ),
                     ),
                   )
-                : const InputDecorator(
+                : TextFormField(
+                    controller: passwordController,
+                    onChanged: (_) => onInputChanged?.call(),
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
                     decoration: InputDecoration(
-                      labelText: 'Account activation',
+                      labelText: 'Initial password *',
+                      errorText: validationFields.contains('password')
+                          ? 'Please check this field'
+                          : null,
+                      helperText:
+                          'Use 12–128 characters. Share it privately.\nThe therapist changes it at first sign-in.',
+                      helperMaxLines: 3,
+                      prefixIcon: Icon(Icons.lock_outline),
                     ),
-                    child: Text(
-                      'Share a private invitation. The clinician chooses their own password.',
-                    ),
+                    validator: (value) =>
+                        value != null &&
+                            value.runes.length >= 12 &&
+                            value.runes.length <= 128
+                        ? null
+                        : 'Use 12–128 characters',
                   ),
           ),
 
@@ -164,7 +193,7 @@ class TherapistStep1 extends StatelessWidget {
             initialDate: DateTime(1990),
             firstDate: DateTime(1900),
             lastDate: cutoff,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Date of Birth',
               hintText: 'Tap to select',
               prefixIcon: Icon(Icons.calendar_today_outlined),

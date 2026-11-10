@@ -11,19 +11,27 @@ class TherapistEnrollmentState {
   final bool loading;
   final String? error;
   final bool success;
+  final List<String> validationFields;
+  final List<String> pendingDocumentTypes;
   const TherapistEnrollmentState({
     this.inviteUrl,
     this.loading = false,
     this.error,
     this.success = false,
+    this.validationFields = const [],
+    this.pendingDocumentTypes = const [],
   });
   TherapistEnrollmentState copyWith({
     bool? loading,
     String? error,
     bool? success,
     String? inviteUrl,
+    List<String>? validationFields,
+    List<String>? pendingDocumentTypes,
   }) => TherapistEnrollmentState(
     inviteUrl: inviteUrl ?? this.inviteUrl,
+    validationFields: validationFields ?? this.validationFields,
+    pendingDocumentTypes: pendingDocumentTypes ?? this.pendingDocumentTypes,
     loading: loading ?? this.loading,
     error: error,
     success: success ?? this.success,
@@ -31,6 +39,83 @@ class TherapistEnrollmentState {
 }
 
 class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
+  final _pendingFiles = <String, XFile>{};
+  String? _pendingProfileId;
+  int _generation = 0;
+  void beginForm(String? id) {
+    _generation++;
+    if (id == null || id != _pendingProfileId) {
+      _pendingFiles.clear();
+      _pendingProfileId = null;
+    }
+    state = TherapistEnrollmentState(
+      pendingDocumentTypes: _pendingFiles.keys.toList(),
+      error: _pendingFiles.isEmpty
+          ? null
+          : 'Profile already saved. Retry the remaining documents.',
+    );
+  }
+
+  void clearError() =>
+      state = state.copyWith(validationFields: [], error: null);
+  void discardPendingDocument(String kind) {
+    _pendingFiles.remove(kind);
+    state = state.copyWith(
+      pendingDocumentTypes: _pendingFiles.keys.toList(),
+      error: null,
+    );
+  }
+
+  Future<bool> retryDocuments({
+    required String id,
+    XFile? profilePhoto,
+    XFile? degreeCert,
+    XFile? identityProof,
+  }) async {
+    if (state.loading || _pendingProfileId == null || _pendingProfileId != id)
+      return false;
+    final operation = _generation;
+    final target = _pendingProfileId!;
+    state = state.copyWith(loading: true);
+    final replacements = {
+      'photo': profilePhoto,
+      'degree': degreeCert,
+      'identity': identityProof,
+    };
+    String? failure;
+    for (final kind in _pendingFiles.keys.toList()) {
+      try {
+        final file = replacements[kind] ?? _pendingFiles[kind]!;
+        final document = await prepareTherapistDocument(
+          file,
+          photo: kind == 'photo',
+        );
+        if (operation != _generation) return false;
+        await ref
+            .read(apiServiceProvider)
+            .postForm(
+              '/users/therapists/$target/$kind',
+              FormData.fromMap({'file': document.multipart(file.name)}),
+            );
+        if (operation != _generation) return false;
+        _pendingFiles.remove(kind);
+      } catch (error) {
+        failure = ErrorHandlerService.handle(error).message;
+      }
+    }
+    if (operation != _generation) return false;
+    ref.invalidate(therapistsOverviewProvider);
+    state = state.copyWith(
+      loading: false,
+      success: _pendingFiles.isEmpty,
+      pendingDocumentTypes: _pendingFiles.keys.toList(),
+      error: failure == null
+          ? null
+          : 'Profile already saved. Retry the remaining documents. $failure',
+    );
+    return _pendingFiles.isEmpty;
+  }
+
   @override
   TherapistEnrollmentState build() => const TherapistEnrollmentState();
 
@@ -41,6 +126,7 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
     XFile? identityProof,
   }) async {
     if (state.loading) return false;
+    final operation = _generation;
     state = const TherapistEnrollmentState(loading: true);
     bool accountCreated = false;
     try {
@@ -69,6 +155,7 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
             )).multipart(identityProof.name),
           ),
       ];
+      if (operation != _generation) return false;
       final api = ref.read(apiServiceProvider);
 
       // Create therapist account + profile
@@ -76,6 +163,10 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
         '/users/therapists',
         data: data,
       );
+      if (operation != _generation) {
+        ref.invalidate(therapistsOverviewProvider);
+        return false;
+      }
       final account = (res.data!['user'] as Map<String, dynamic>?) ?? res.data!;
       final therapistId = account['_id'] as String;
       accountCreated = true;
@@ -90,10 +181,12 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
           ),
       ]);
 
+      if (operation != _generation) return false;
       ref.invalidate(therapistsOverviewProvider);
       state = state.copyWith(loading: false, success: true);
       return true;
     } catch (e) {
+      if (operation != _generation) return false;
       if (accountCreated) {
         ref.invalidate(therapistsOverviewProvider);
         state = state.copyWith(
@@ -107,6 +200,9 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
       state = state.copyWith(
         loading: false,
         error: ErrorHandlerService.handle(e).message,
+        validationFields: ErrorHandlerService.validationFields(
+          ErrorHandlerService.handle(e).details,
+        ),
       );
       return false;
     }
@@ -124,6 +220,7 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
     XFile? identityProof,
   }) async {
     if (state.loading) return false;
+    final operation = _generation;
     state = const TherapistEnrollmentState(loading: true);
     try {
       // Validate all files before creating/updating an account.
@@ -151,25 +248,61 @@ class TherapistEnrollmentNotifier extends Notifier<TherapistEnrollmentState> {
             )).multipart(identityProof.name),
           ),
       ];
+      if (operation != _generation) return false;
       final api = ref.read(apiServiceProvider);
 
       await api.patch<Map<String, dynamic>>('/users/$id', data: data);
-
+      if (operation != _generation) {
+        ref.invalidate(therapistsOverviewProvider);
+        return false;
+      }
+      _pendingProfileId = id;
+      _pendingFiles.clear();
+      final files = {
+        'photo': profilePhoto,
+        'degree': degreeCert,
+        'identity': identityProof,
+      };
+      String? failure;
       await Future.wait([
         for (final (kind, document) in documents)
-          api.postForm(
-            '/users/therapists/$id/$kind',
-            FormData.fromMap({'file': document}),
-          ),
+          () async {
+            try {
+              await api.postForm(
+                '/users/therapists/$id/$kind',
+                FormData.fromMap({'file': document}),
+              );
+            } catch (error) {
+              if (operation != _generation) return;
+              _pendingFiles[kind] = files[kind]!;
+              failure = ErrorHandlerService.handle(error).message;
+            }
+          }(),
       ]);
+      if (operation != _generation) return false;
+      if (_pendingFiles.isNotEmpty) {
+        ref.invalidate(therapistsOverviewProvider);
+        state = state.copyWith(
+          loading: false,
+          pendingDocumentTypes: _pendingFiles.keys.toList(),
+          error:
+              'Profile saved. Only these documents need retry: ${_pendingFiles.keys.join(', ')}. $failure',
+        );
+        return false;
+      }
 
+      if (operation != _generation) return false;
       ref.invalidate(therapistsOverviewProvider);
       state = state.copyWith(loading: false, success: true);
       return true;
     } catch (e) {
+      if (operation != _generation) return false;
       state = state.copyWith(
         loading: false,
         error: ErrorHandlerService.handle(e).message,
+        validationFields: ErrorHandlerService.validationFields(
+          ErrorHandlerService.handle(e).details,
+        ),
       );
       return false;
     }

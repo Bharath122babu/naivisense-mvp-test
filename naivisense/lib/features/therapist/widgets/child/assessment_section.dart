@@ -1,4 +1,5 @@
 import 'package:naivisense/data/services/error_handler_service.dart';
+import 'package:naivisense/features/assessments/providers/assessment_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naivisense/core/theme/app_colors.dart';
@@ -98,18 +99,53 @@ class AssessmentSection extends ConsumerWidget {
       icon: Icons.assignment_outlined,
       child: assessments.when(
         loading: () => const sw.LoadingWidget(),
-        error: (e, _) => sw.ErrorWidget(message: ErrorHandlerService.handle(e).message),
+        error: (e, _) => Column(
+          children: [
+            sw.ErrorWidget(message: ErrorHandlerService.handle(e).message),
+            TextButton(
+              onPressed: () =>
+                  ref.invalidate(childAssessmentsProvider(child.id)),
+              child: const Text("Retry assessments"),
+            ),
+          ],
+        ),
         data: (list) {
-          final sorted = [...(list as List).cast<AssessmentModel>()]..sort((a, b) {
-            final aDate = a.updatedAt ?? a.createdAt ?? DateTime(0);
-            final bDate = b.updatedAt ?? b.createdAt ?? DateTime(0);
-            return bDate.compareTo(aDate);
-          });
+          final sorted = [...(list as List).cast<AssessmentModel>()]
+            ..sort((a, b) {
+              final aDate =
+                  a.latest?.date ??
+                  a.initial?.date ??
+                  a.createdAt ??
+                  DateTime(0);
+              final bDate =
+                  b.latest?.date ??
+                  b.initial?.date ??
+                  b.createdAt ??
+                  DateTime(0);
+              return bDate.compareTo(aDate);
+            });
 
           final document = sorted.isNotEmpty ? sorted.first : null;
-          final history = document == null
-              ? const <AssessmentSnapshot>[]
-              : _distinctSnapshots(document);
+          final records = <(AssessmentModel, AssessmentSnapshot)>[];
+          final seen = <String>{};
+          void add(AssessmentModel owner, AssessmentSnapshot? snapshot) {
+            if (snapshot == null) return;
+            final key =
+                '${snapshot.date.toUtc()}/${snapshot.type}/${snapshot.assessedBy}';
+            if (seen.add(key)) records.add((owner, snapshot));
+          }
+
+          for (final owner in sorted) {
+            add(owner, owner.latest ?? owner.initial);
+          }
+          for (final owner in sorted) {
+            for (final snapshot in _distinctSnapshots(owner)) {
+              add(owner, snapshot);
+            }
+          }
+          records.sort((a, b) => b.$2.date.compareTo(a.$2.date));
+          final history = records.map((row) => row.$2).toList();
+          final hasInitial = records.any((row) => row.$2.type == 'initial');
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,17 +173,29 @@ class AssessmentSection extends ConsumerWidget {
                     r.gapH(12),
                     AssessmentTypeButton(
                       filled: true,
-                      label: document == null
+                      label: !hasInitial
                           ? 'Initial Assessment'
                           : 'Monthly Reassessment',
-                      icon: document == null ? Icons.play_arrow : Icons.refresh,
+                      icon: !hasInitial ? Icons.play_arrow : Icons.refresh,
                       color: AppColors.primaryBlue,
                       onTap: () => _startAssessment(
                         context,
-                        document == null ? 'initial' : 'monthly',
+                        !hasInitial ? 'initial' : 'monthly',
                         previousAssessment: document,
                       ),
                     ),
+                    if (!hasInitial) ...[
+                      r.gapH(8),
+                      AssessmentTypeButton(
+                        label: 'Monthly Reassessment',
+                        icon: Icons.refresh,
+                        color: AppColors.primaryBlue,
+                        onTap: () => _startAssessment(context, 'monthly'),
+                      ),
+                      const Text(
+                        'Record an initial baseline or a monthly assessment as appropriate.',
+                      ),
+                    ],
                     if (document?.hasLatest == true) ...[
                       r.gapH(8),
                       AssessmentTypeButton(
@@ -209,7 +257,7 @@ class AssessmentSection extends ConsumerWidget {
                         AssessmentHistoryRow(
                           snapshot: history[i],
                           onTap: () =>
-                              _openSnapshot(context, document!, history, i),
+                              _openSnapshot(context, records[i].$1, history, i),
                         ),
                       ],
                     ],

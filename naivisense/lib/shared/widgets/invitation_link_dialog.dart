@@ -7,6 +7,7 @@ Future<void> showInvitationLink(
 ) => showDialog<void>(
   context: context,
   builder: (dialog) => AlertDialog(
+    scrollable: true,
     title: const Text('Share the invitation'),
     content: SizedBox(
       width: 480,

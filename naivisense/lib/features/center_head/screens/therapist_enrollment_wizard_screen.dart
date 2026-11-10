@@ -1,5 +1,5 @@
+import '../../../shared/widgets/form_error_summary.dart';
 import 'package:naivisense/shared/widgets/form_draft_guard.dart';
-import 'package:naivisense/shared/widgets/invitation_link_dialog.dart';
 import 'package:naivisense/data/services/error_handler_service.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -61,8 +61,6 @@ class _TherapistEnrollmentWizardScreenState
     '_therapyMethods': _therapyMethods.toList(),
     '_conditionsHandled': _conditionsHandled.toList(),
     '_ageGroups': _ageGroups.toList(),
-    '_availableDays': _availableDays.toList(),
-    '_sessionModes': _sessionModes.toList(),
     '_certifications': _certifications.toList(),
     '_slots': [
       for (final slot in _availableSlots)
@@ -114,20 +112,7 @@ class _TherapistEnrollmentWizardScreenState
         ..addAll(
           (data['_ageGroups'] as List? ?? []).map((value) => value.toString()),
         );
-      _availableDays
-        ..clear()
-        ..addAll(
-          (data['_availableDays'] as List? ?? []).map(
-            (value) => value.toString(),
-          ),
-        );
-      _sessionModes
-        ..clear()
-        ..addAll(
-          (data['_sessionModes'] as List? ?? []).map(
-            (value) => value.toString(),
-          ),
-        );
+
       _certifications
         ..clear()
         ..addAll(
@@ -142,7 +127,7 @@ class _TherapistEnrollmentWizardScreenState
           (data['_slots'] as List? ?? []).map(
             (slot) => TherapistSlotDraft(
               day: slot['day'] as int,
-              mode: slot['mode'] as String,
+              mode: slot['mode'] as String? ?? 'offline',
               fromTime: TimeOfDay(
                 hour: slot['fh'] as int,
                 minute: slot['fm'] as int,
@@ -168,6 +153,8 @@ class _TherapistEnrollmentWizardScreenState
   // `IntlPhoneField` prefixes it with.
   String _completePhone = '';
   final _emailCtr = TextEditingController();
+  // Passwords stay in memory and are deliberately excluded from saved drafts.
+  final _passwordCtr = TextEditingController();
   DateTime? _dob;
   String _gender = 'male';
 
@@ -183,22 +170,8 @@ class _TherapistEnrollmentWizardScreenState
   final _conditionsHandled = <String>{};
   final _ageGroups = <String>{};
 
-  final _availableDays = <String>{};
+  final _availableSlots = <TherapistSlotDraft>[];
 
-  // Real backend field (`available_slots`, required, min 1) the wizard
-  // never collected before — seeded with one sensible default (Monday
-  // 9-5) so the form is submit-ready without an extra forced action,
-  // matching the default-value pattern already used for gender/
-  // workplaceType/identityProofType below.
-  final _availableSlots = <TherapistSlotDraft>[
-    const TherapistSlotDraft(
-      day: 1,
-      fromTime: TimeOfDay(hour: 9, minute: 0),
-      toTime: TimeOfDay(hour: 17, minute: 0),
-    ),
-  ];
-
-  final _sessionModes = <String>{};
   double _sessionDuration = 45;
 
   String _identityProofType = 'aadhar';
@@ -216,6 +189,12 @@ class _TherapistEnrollmentWizardScreenState
   @override
   void initState() {
     super.initState();
+    Future.microtask(() {
+      if (mounted)
+        ref
+            .read(therapistEnrollmentProvider.notifier)
+            .beginForm(widget.existingTherapistId);
+    });
     if (widget.isEditing) _loadExisting();
   }
 
@@ -278,28 +257,12 @@ class _TherapistEnrollmentWizardScreenState
           (profile['age_groups'] as List?)?.map((e) => e.toString()) ??
               const [],
         );
-      _availableDays
-        ..clear()
-        ..addAll(
-          ((profile['booking_availability'] ?? profile['available_slots'])
-                      as List? ??
-                  const [])
-              .map((slot) => _dayOpts[((slot['day'] as num).toInt() + 6) % 7]),
-        );
-      _sessionModes
-        ..clear()
-        ..addAll(
-          (profile['session_modes'] as List?)?.map(
-                (e) => e == 'online' ? 'Online' : 'In-person',
-              ) ??
-              const [],
-        );
 
       final slots =
           (profile['booking_availability'] as List?) ??
           (profile['available_slots'] as List?) ??
           const [];
-      if (slots.isNotEmpty) {
+      {
         _availableSlots
           ..clear()
           ..addAll(
@@ -358,8 +321,6 @@ class _TherapistEnrollmentWizardScreenState
     '12+ years',
   ];
 
-  static const _dayOpts = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _modeOpts = ['In-person', 'Online'];
   static const _workplaceOpts = ['clinic', 'hospital', 'freelance', 'ngo'];
   static const _proofTypeOpts = [
     'aadhar',
@@ -381,6 +342,7 @@ class _TherapistEnrollmentWizardScreenState
     _nameCtr.dispose();
     _phoneCtr.dispose();
     _emailCtr.dispose();
+    _passwordCtr.dispose();
     _qualCtr.dispose();
     _licenseCtr.dispose();
     _orgCtr.dispose();
@@ -411,6 +373,20 @@ class _TherapistEnrollmentWizardScreenState
     }
     FocusScope.of(context).unfocus();
     if (_step == 4) {
+      if (!widget.isEditing &&
+          (_passwordCtr.text.runes.length < 12 ||
+              _passwordCtr.text.runes.length > 128)) {
+        setState(() => _step = 0);
+        _scrollToStep();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Enter an initial password in Personal Details before enrolling.',
+            ),
+          ),
+        );
+        return;
+      }
       widget.isEditing ? _submitEdit() : _submit();
       return;
     }
@@ -472,6 +448,7 @@ class _TherapistEnrollmentWizardScreenState
     return {
       'name': _nameCtr.text.trim(),
       'phone': _completePhone,
+      if (!widget.isEditing) 'password': _passwordCtr.text,
       if (_emailCtr.text.isNotEmpty) 'email': _emailCtr.text.trim(),
       if (_dob != null) 'dob': calendarDate(_dob!),
       'gender': _gender,
@@ -485,11 +462,10 @@ class _TherapistEnrollmentWizardScreenState
       'conditions_handled': _conditionsHandled.toList(),
       'therapy_methods': _therapyMethods.toList(),
       'age_groups': _ageGroups.toList(),
-      'available_days':
-          _availableDays.map((day) => (_dayOpts.indexOf(day) + 1) % 7).toList()
-            ..sort(),
-      'session_modes': _sessionModes
-          .map((mode) => mode == 'Online' ? 'online' : 'offline')
+      'available_days': _availableSlots.map((slot) => slot.day).toSet().toList()
+        ..sort(),
+      'session_modes': _availableSlots
+          .map((slot) => slot.mode)
           .toSet()
           .toList(),
       'session_duration': _sessionDuration.round(),
@@ -513,6 +489,41 @@ class _TherapistEnrollmentWizardScreenState
     };
   }
 
+  void _reviewServerFields() {
+    final fields = ref.read(therapistEnrollmentProvider).validationFields;
+    final steps = {
+      'name': 0,
+      'phone': 0,
+      'email': 0,
+      'password': 0,
+      'dob': 0,
+      'gender': 0,
+      'qualification': 1,
+      'license_number': 1,
+      'organization_name': 1,
+      'certifications': 1,
+      'years_experience': 1,
+      'workplace_type': 1,
+      'conditions_handled': 2,
+      'therapy_methods': 2,
+      'age_groups': 2,
+      'available_slots': 3,
+      'available_days': 3,
+      'session_modes': 3,
+      'session_duration': 3,
+      'identity_proof_type': 4,
+    };
+    final step = fields
+        .map((field) => steps[field])
+        .whereType<int>()
+        .firstOrNull;
+    if (step != null) setState(() => _step = step);
+    _scrollToStep();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _formKeys[_step].currentState?.validate();
+    });
+  }
+
   Future<void> _submit() async {
     final ok = await ref
         .read(therapistEnrollmentProvider.notifier)
@@ -522,9 +533,9 @@ class _TherapistEnrollmentWizardScreenState
           degreeCert: _degreeCert,
           identityProof: _identityProof,
         );
+    if (!ok && mounted) _reviewServerFields();
     if (ok && mounted) {
-      final link = ref.read(therapistEnrollmentProvider).inviteUrl;
-      if (link != null) await showInvitationLink(context, link);
+      _passwordCtr.clear();
       final warning = ref.read(therapistEnrollmentProvider).error;
       if (warning != null && mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -533,6 +544,15 @@ class _TherapistEnrollmentWizardScreenState
             duration: const Duration(seconds: 10),
           ),
         );
+      if (warning == null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Therapist enrolled. Share their phone number and initial password privately.',
+            ),
+          ),
+        );
+      }
       if (mounted) {
         _draft.completed = true;
         Navigator.pop(context);
@@ -541,15 +561,23 @@ class _TherapistEnrollmentWizardScreenState
   }
 
   Future<void> _submitEdit() async {
-    final ok = await ref
-        .read(therapistEnrollmentProvider.notifier)
-        .update(
-          id: widget.existingTherapistId!,
-          data: _buildPayload(),
-          profilePhoto: _profilePhoto,
-          degreeCert: _degreeCert,
-          identityProof: _identityProof,
-        );
+    final notifier = ref.read(therapistEnrollmentProvider.notifier);
+    final ok =
+        ref.read(therapistEnrollmentProvider).pendingDocumentTypes.isNotEmpty
+        ? await notifier.retryDocuments(
+            id: widget.existingTherapistId!,
+            profilePhoto: _profilePhoto,
+            degreeCert: _degreeCert,
+            identityProof: _identityProof,
+          )
+        : await notifier.update(
+            id: widget.existingTherapistId!,
+            data: _buildPayload(),
+            profilePhoto: _profilePhoto,
+            degreeCert: _degreeCert,
+            identityProof: _identityProof,
+          );
+    if (!ok && mounted) _reviewServerFields();
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -562,7 +590,26 @@ class _TherapistEnrollmentWizardScreenState
     }
   }
 
+  void _removeDocument(String kind) {
+    if (ref.read(therapistEnrollmentProvider).loading) return;
+    ref.read(therapistEnrollmentProvider.notifier).discardPendingDocument(kind);
+    setState(() {
+      switch (kind) {
+        case 'photo':
+          _profilePhoto = null;
+          _profileBytes = null;
+        case 'degree':
+          _degreeCert = null;
+          _degreeBytes = null;
+        case 'identity':
+          _identityProof = null;
+          _identityBytes = null;
+      }
+    });
+  }
+
   Future<void> _pickImage(String field) async {
+    if (ref.read(therapistEnrollmentProvider).loading) return;
     try {
       XFile? file;
       if (field == 'photo') {
@@ -591,7 +638,7 @@ class _TherapistEnrollmentWizardScreenState
         file,
         photo: field == 'photo',
       );
-      if (!mounted) return;
+      if (!mounted || ref.read(therapistEnrollmentProvider).loading) return;
       setState(() {
         switch (field) {
           case 'photo':
@@ -682,30 +729,24 @@ class _TherapistEnrollmentWizardScreenState
                             child: CompactEnrollmentFieldTheme(
                               child: Form(
                                 key: _formKeys[_step],
-                                child: _buildCurrentStep(),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (state.error != null)
+                                      FormErrorSummary(
+                                        message: state.error!,
+                                        onReview: _reviewServerFields,
+                                      ),
+                                    _buildCurrentStep(),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-
-                    /// Error
-                    if (state.error != null)
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: r.horizontalPadding,
-                          vertical: r.h(6),
-                        ),
-                        child: Text(
-                          state.error!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.softCoral,
-                            fontSize: r.sp(12, tablet: 12.5, desktop: 13),
-                          ),
-                        ),
-                      ),
 
                     /// Navigation Buttons
                     Padding(
@@ -718,9 +759,12 @@ class _TherapistEnrollmentWizardScreenState
                           step: _step,
                           totalSteps: _stepTitles.length,
                           loading: state.loading,
+                          backDisabled: state.pendingDocumentTypes.isNotEmpty,
                           onBack: _back,
                           onNext: _next,
-                          finalLabel: widget.isEditing
+                          finalLabel: state.pendingDocumentTypes.isNotEmpty
+                              ? 'Retry failed documents'
+                              : widget.isEditing
                               ? 'Save Changes'
                               : 'Enroll Therapist',
                         ),
@@ -746,6 +790,12 @@ class _TherapistEnrollmentWizardScreenState
         phoneController: _phoneCtr,
         onPhoneChanged: (value) => _completePhone = value,
         emailController: _emailCtr,
+        passwordController: _passwordCtr,
+        validationFields: ref
+            .watch(therapistEnrollmentProvider)
+            .validationFields,
+        onInputChanged: () =>
+            ref.read(therapistEnrollmentProvider.notifier).clearError(),
         dob: _dob,
         onDobChanged: (date) {
           setState(() {
@@ -820,28 +870,17 @@ class _TherapistEnrollmentWizardScreenState
         }),
       ),
       3 => Step4Availability(
-        dayOptions: _dayOpts,
-        availableDays: _availableDays,
-        onDayTap: (v) => setState(() {
-          _availableDays.contains(v)
-              ? _availableDays.remove(v)
-              : _availableDays.add(v);
-        }),
-
         slots: _availableSlots,
         onAddSlot: _addSlot,
         onRemoveSlot: _removeSlot,
         onSlotDayChanged: _updateSlotDay,
+        onSlotModeChanged: (index, mode) => setState(
+          () => _availableSlots[index] = _availableSlots[index].copyWith(
+            mode: mode,
+          ),
+        ),
         onSlotFromTimeChanged: _updateSlotFromTime,
         onSlotToTimeChanged: _updateSlotToTime,
-
-        modeOptions: _modeOpts,
-        sessionModes: _sessionModes,
-        onModeTap: (v) => setState(() {
-          _sessionModes.contains(v)
-              ? _sessionModes.remove(v)
-              : _sessionModes.add(v);
-        }),
 
         sessionDuration: _sessionDuration,
         onDurationChanged: (v) => setState(() => _sessionDuration = v),

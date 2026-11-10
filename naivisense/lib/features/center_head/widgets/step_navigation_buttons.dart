@@ -7,6 +7,7 @@ class StepNavigationButtons extends StatelessWidget {
   final int step;
   final int totalSteps;
   final bool loading;
+  final bool backDisabled;
   final VoidCallback onBack;
   final VoidCallback onNext;
   final String finalLabel;
@@ -16,6 +17,7 @@ class StepNavigationButtons extends StatelessWidget {
     required this.step,
     required this.totalSteps,
     required this.loading,
+    this.backDisabled = false,
     required this.onBack,
     required this.onNext,
     this.finalLabel = 'Enroll Therapist',
@@ -40,7 +42,7 @@ class StepNavigationButtons extends StatelessWidget {
                 child: AppButton(
                   label: 'Back',
                   outlined: true,
-                  onPressed: loading ? null : onBack,
+                  onPressed: loading || backDisabled ? null : onBack,
                 ),
               ),
             ),
@@ -49,6 +51,7 @@ class StepNavigationButtons extends StatelessWidget {
           ],
 
           Expanded(
+            flex: 2,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: AppButton(

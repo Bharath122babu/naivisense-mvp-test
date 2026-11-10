@@ -300,14 +300,47 @@ generated credentials stay private. Synthetic expansions/score proxies are test 
 not measured outcomes. `tools/migrate_sqlite_to_postgres.py` is the separate guarded
 migration utility: inspect `--help`, back up and rehearse on isolated copies first.
 
-Therapist enrollment submits weekday numbers (Sunday = 0) and canonical
-`offline`/`online` session modes. The form validates names and optional email
-before proceeding. Optional enrollment files are checked before account creation:
-JPG, PNG or WebP photos; PDF/JPG/PNG/WebP certificates and identity documents;
-maximum 10 MB per file, matching the server. Multipart types come from file
-signatures rather than gallery filenames. Unsupported formats are rejected with
-conversion guidance; server signature checks remain enforced. If a network upload
-fails after creation, the account remains visible in Manage Enrollments for retry.
+The centre head sets an initial therapist password during enrollment; this form
+does not display an invitation link. The therapist signs in with their phone number
+and that password, then replaces it at first sign-in. Passwords are hashed on the
+server and excluded from saved form drafts. Editing a profile does not change its
+password. Invitation-based activation remains available for other enrollment paths.
+
+Weekly clinician availability uses explicit slots: day, start/end time and
+online/offline mode. Days and advertised modes derive from those slots rather
+than independent controls. An unconfigured clinician remains unconfigured through
+profile edits. Centre assignment/booking dropdowns include eligible lead therapists;
+server role and child/therapy assignment checks remain authoritative.
+
+Child enrollment retains all existing clinicians and routine entries. Use Manage
+all clinicians and schedules to edit each assignment or time; the primary controls
+do not discard additional entries. Optional medical safety fields use Not recorded,
+Yes and No; unrecorded values are omitted, not silently stored as false. Allergy
+information distinguishes unknown from an explicitly recorded empty list. Existing
+medical keys survive edits and draft restoration. These optional JSON fields need
+no database migration. New boolean risk fields remain outside external AI allowlists;
+existing consent-gated allergy handling is unchanged. OT assessment remains separate
+from enrollment.
+
+Optional enrollment files are validated before account creation: JPG/PNG/WebP
+photos and PDF/JPG/PNG/WebP certificates and identity documents, maximum 10 MB each.
+Multipart types come from signatures rather than filenames. Document controls show
+metadata and upload state, allow replacement/removal of unsaved selections, and lock
+affected inputs during saving. Images can be reviewed without cropping and zoomed;
+PDFs can be saved explicitly for review with a PDF viewer. Profile edits report partial
+upload failures and retry failed documents without repeating the saved profile write.
+Retry state is scoped to the edited clinician.
+
+Booking confirmation preflights the exact therapy, local time, duration, mode,
+availability and conflicts. Writes still perform their own locked checks. The UI
+maps safe validation field locations to friendly labels and relevant wizard steps;
+errors scroll with the form rather than consuming its fixed footer area.
+
+Therapist monthly assessments are available from Today and Progress. The client
+accepts current flat API records and legacy snapshots, preserves measured versus
+missing scores, and displays history across all returned records. Monthly is an
+explicit assessment type, not an invented automatic deadline; existing scoring,
+author/edit restrictions and parent projections are preserved.
 
 ## Verification and releases
 

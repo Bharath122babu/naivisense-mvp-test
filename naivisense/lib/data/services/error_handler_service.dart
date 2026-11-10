@@ -30,6 +30,59 @@ class AppException implements Exception {
 class ErrorHandlerService {
   ErrorHandlerService._();
 
+  static const fieldLabels = <String, String>{
+    'name': 'Full name',
+    'phone': 'Phone number',
+    'email': 'Email address',
+    'password': 'Initial password',
+    'dob': 'Date of birth',
+    'gender': 'Gender',
+    'qualification': 'Qualification',
+    'license_number': 'Registration number',
+    'organization_name': 'Organization',
+    'certifications': 'Certifications',
+    'years_experience': 'Experience',
+    'available_slots': 'Weekly availability',
+    'available_days': 'Weekly availability',
+    'session_modes': 'Appointment mode',
+    'session_duration': 'Session duration',
+    'identity_proof_type': 'Identity proof',
+    'therapists': 'Therapist assignments',
+    'medical': 'Medical history',
+    'parent_id': 'Parent',
+    'diagnosis': 'Diagnosis',
+    'therapy_targets': 'Therapy focus',
+    'consent_record': 'Consent',
+    'functional_baseline': 'Functional baseline',
+    'home_context': 'Home context',
+    'goals': 'Care goals',
+    'nutrition_profile': 'Nutrition profile',
+    'previous_therapy': 'Previous therapy',
+    'emergency_contact': 'Emergency contact',
+    'conditions_handled': 'Conditions handled',
+    'age_groups': 'Age groups',
+    'therapy_methods': 'Therapy methods',
+    'workplace_type': 'Workplace type',
+  };
+  static List<String> validationFields(Object? details) {
+    if (details is! List) return [];
+    return {
+      for (final row in details.whereType<Map>())
+        for (final field
+            in (row['loc'] is List ? row['loc'] as List : const []))
+          if (field is String && fieldLabels.containsKey(field)) field,
+    }.toList();
+  }
+
+  static String validationMessage(Object? details) {
+    final labels = validationFields(
+      details,
+    ).map((field) => fieldLabels[field]!).toSet();
+    return labels.isEmpty
+        ? 'Please check the form fields and try again.'
+        : 'Please check: ${labels.join(', ')}.';
+  }
+
   static AppException handle(Object error) {
     final result = _parse(error);
     ConsoleDiagnostics.report(
@@ -76,7 +129,7 @@ class ErrorHandlerService {
                       'invalid request',
                       'please check the request fields',
                     }.contains(message.toLowerCase())
-                ? 'Please check the form fields and try again.'
+                ? validationMessage(envelope['details'])
                 : _recoveryMessage(code) ??
                       (status != null && status >= 500
                           ? _statusError(status).$1

@@ -70,6 +70,32 @@ class _ChildCareWorkspaceState extends State<ChildCareWorkspace>
                 ? 'No diagnoses recorded'
                 : child.diagnosis.join(', '),
           ),
+          if (child.medical != null) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Reported safety information',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            for (final entry in const {
+              'seizures': 'Seizures',
+              'choking_risk': 'Choking / swallowing difficulty',
+              'behavioural_risk': 'Behavioural safety risk',
+            }.entries)
+              Text(
+                '${entry.value}: ${child.medical![entry.key] is! bool
+                    ? 'Not recorded'
+                    : child.medical![entry.key] == true
+                    ? 'Yes, reported'
+                    : 'No, reported'}',
+              ),
+            Text(
+              'Allergies: ${!child.medical!.containsKey('allergies')
+                  ? 'Not recorded'
+                  : (child.medical!['allergies'] as List? ?? []).isEmpty
+                  ? 'None reported'
+                  : (child.medical!['allergies'] as List).join(', ')}',
+            ),
+          ],
           const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerRight,

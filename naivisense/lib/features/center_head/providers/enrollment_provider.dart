@@ -14,7 +14,14 @@ final therapistsProvider = FutureProvider.autoDispose<List<UserModel>>(
     load: () async {
       final api = ref.read(apiServiceProvider);
       final res = await api.get('/users/staff', params: {'role': 'therapist'});
-      final list = res.data as List<dynamic>;
+      final leads = await api.get(
+        '/users/staff',
+        params: {'role': 'lead_therapist'},
+      );
+      final list = [
+        ...res.data as List<dynamic>,
+        ...leads.data as List<dynamic>,
+      ];
       return list
           .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -90,7 +97,11 @@ class EnrollmentNotifier extends Notifier<EnrollmentState> {
     } catch (e) {
       final details = e is AppException && e.details is Map
           ? Map<String, dynamic>.from(e.details as Map)
-          : null;
+          : {
+              'validation_fields': ErrorHandlerService.validationFields(
+                ErrorHandlerService.handle(e).details,
+              ),
+            };
       state = state.copyWith(
         loading: false,
         error: ErrorHandlerService.handle(e).message,
@@ -120,7 +131,11 @@ class EnrollmentNotifier extends Notifier<EnrollmentState> {
     } catch (e) {
       final details = e is AppException && e.details is Map
           ? Map<String, dynamic>.from(e.details as Map)
-          : null;
+          : {
+              'validation_fields': ErrorHandlerService.validationFields(
+                ErrorHandlerService.handle(e).details,
+              ),
+            };
       state = state.copyWith(
         loading: false,
         error: ErrorHandlerService.handle(e).message,

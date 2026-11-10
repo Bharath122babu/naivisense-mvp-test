@@ -17,6 +17,11 @@ import '../../../shared/widgets/document_upload_tile.dart';
 /// through the separate `uploadTherapistDocument` calls after the
 /// account itself is created.
 class Step6Documents extends StatelessWidget {
+  final bool enabled;
+  final List<String> pendingDocumentTypes;
+  final bool editing;
+  final String? profileName, degreeName, identityName;
+  final VoidCallback? onProfileRemove, onDegreeRemove, onIdentityRemove;
   final Uint8List? profileBytes;
   final Uint8List? degreeBytes;
   final Uint8List? identityBytes;
@@ -31,6 +36,15 @@ class Step6Documents extends StatelessWidget {
 
   const Step6Documents({
     super.key,
+    this.enabled = true,
+    this.pendingDocumentTypes = const [],
+    this.editing = false,
+    this.profileName,
+    this.degreeName,
+    this.identityName,
+    this.onProfileRemove,
+    this.onDegreeRemove,
+    this.onIdentityRemove,
     required this.profileBytes,
     required this.degreeBytes,
     required this.identityBytes,
@@ -61,6 +75,10 @@ class Step6Documents extends StatelessWidget {
             ),
           ),
 
+          if (editing)
+            const Text(
+              'Only new replacements selected here are uploaded. Existing saved documents are kept when no replacement is selected.',
+            ),
           r.gapH(16, tablet: 18, desktop: 20),
 
           const FormLabel(text: 'Profile Photo'),
@@ -69,6 +87,19 @@ class Step6Documents extends StatelessWidget {
             label: 'Profile Photo',
             icon: Icons.account_circle_outlined,
             bytes: profileBytes,
+            filename: profileName,
+            enabled:
+                enabled &&
+                (pendingDocumentTypes.isEmpty ||
+                    pendingDocumentTypes.contains('photo')),
+            status: !enabled
+                ? 'Saving…'
+                : pendingDocumentTypes.isEmpty
+                ? null
+                : pendingDocumentTypes.contains('photo')
+                ? 'Upload failed — retry needed'
+                : 'Saved',
+            onRemove: onProfileRemove,
             onTap: onProfileTap,
           ),
 
@@ -80,6 +111,19 @@ class Step6Documents extends StatelessWidget {
             label: 'Degree Certificate',
             icon: Icons.workspace_premium_outlined,
             bytes: degreeBytes,
+            filename: degreeName,
+            enabled:
+                enabled &&
+                (pendingDocumentTypes.isEmpty ||
+                    pendingDocumentTypes.contains('degree')),
+            status: !enabled
+                ? 'Saving…'
+                : pendingDocumentTypes.isEmpty
+                ? null
+                : pendingDocumentTypes.contains('degree')
+                ? 'Upload failed — retry needed'
+                : 'Saved',
+            onRemove: onDegreeRemove,
             onTap: onDegreeTap,
           ),
 
@@ -88,10 +132,13 @@ class Step6Documents extends StatelessWidget {
           const FormLabel(text: 'Identity Proof Type'),
           r.gapH(8, tablet: 10, desktop: 12),
           ChipGroup(
+            enabled: enabled && pendingDocumentTypes.isEmpty,
             options: proofTypeOptions,
             selected: {identityProofType},
             single: true,
-            onTap: onProofTypeChanged,
+            onTap: (value) {
+              if (enabled) onProofTypeChanged(value);
+            },
             display: (v) => switch (v) {
               'aadhar' => 'Aadhar',
               'pan' => 'PAN Card',
@@ -107,6 +154,19 @@ class Step6Documents extends StatelessWidget {
             label: 'Identity Proof',
             icon: Icons.credit_card_outlined,
             bytes: identityBytes,
+            filename: identityName,
+            enabled:
+                enabled &&
+                (pendingDocumentTypes.isEmpty ||
+                    pendingDocumentTypes.contains('identity')),
+            status: !enabled
+                ? 'Saving…'
+                : pendingDocumentTypes.isEmpty
+                ? null
+                : pendingDocumentTypes.contains('identity')
+                ? 'Upload failed — retry needed'
+                : 'Saved',
+            onRemove: onIdentityRemove,
             onTap: onIdentityTap,
           ),
         ],

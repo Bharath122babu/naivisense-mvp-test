@@ -509,6 +509,10 @@ class CreateSessionNotifier extends Notifier<CreateSessionState> {
   @override
   CreateSessionState build() => const CreateSessionState();
 
+  void clearError() {
+    if (!state.loading) state = const CreateSessionState();
+  }
+
   Future<bool> submit(Map<String, dynamic> payload) async {
     state = state.copyWith(loading: true);
 
