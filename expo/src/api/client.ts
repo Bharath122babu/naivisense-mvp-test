@@ -116,7 +116,7 @@ export class ApiClient {
     }
     this.storage = options.storage;
     this.operations = options.operations;
-    this.fetchFn = options.fetchFn ?? fetch;
+    this.fetchFn = options.fetchFn ? options.fetchFn : (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init);
     this.onRevoked = options.onRevoked;
   }
   setRevokedHandler(handler?: (userId: string) => void) { this.onRevoked = handler; }
@@ -261,12 +261,14 @@ export class ApiClient {
           method, headers, body, signal: controller.signal,
         });
       } catch (e) {
+        console.error('[API FETCH ERROR]', method, path, e);
         if (controller.signal.aborted) {
           throw timedOut ? new ApiError('TIMEOUT', 'The request timed out.')
             : new ApiError('CANCELLED', 'The request was cancelled.');
         }
         if (e instanceof ApiError) throw e;
-        throw new ApiError('NETWORK_UNAVAILABLE', 'Cannot reach the NaiviSense server. Check your connection.');
+        const msg = e instanceof Error ? e.message : String(e);
+        throw new ApiError('NETWORK_UNAVAILABLE', 'Cannot reach the NaiviSense server (' + msg + '). Check your connection.');
       }
       const raw = response.status === 204 ? '' : await response.text();
       let data: unknown = null;
