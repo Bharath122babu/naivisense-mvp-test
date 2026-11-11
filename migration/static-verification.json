@@ -1,6 +1,6 @@
 {
   "stage": "static_only",
-  "checkedSourceModules": 92,
+  "checkedSourceModules": 97,
   "sourceRoutes": 45,
   "apiCallPaths": 86,
   "backendRouteDecorators": 208,

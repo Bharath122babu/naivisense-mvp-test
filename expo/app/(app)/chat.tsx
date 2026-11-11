@@ -22,6 +22,7 @@ import {
   Tag,
 } from '../../src/components/Ui';
 import { Icon } from '../../src/components/Icons';
+import { VoiceDictationButton } from '../../src/components/VoiceDictationButton';
 import { color, round, space, typography } from '../../src/theme/tokens';
 
 export default function Chat() {
@@ -144,9 +145,19 @@ export default function Chat() {
 
           {/* Composer */}
           <Panel style={styles.composerPanel}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <Text style={{ fontSize: typography.size.small, fontWeight: typography.weight.semibold, color: color.inkSecondary }}>
+                Your Question
+              </Text>
+              <VoiceDictationButton
+                currentText={message}
+                onUpdateText={setMessage}
+                disabled={busy}
+              />
+            </View>
             <Input
-              label="Your Question"
-              placeholder="Type your question for the clinical AI assistant..."
+              label=""
+              placeholder="Type or dictate your question for the clinical AI assistant..."
               value={message}
               onChange={setMessage}
               multiline

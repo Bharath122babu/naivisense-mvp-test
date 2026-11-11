@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { asMessage } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { remoteIdentityScope } from '../lib/dataScope';
+import { socketService } from '../services/SocketService';
 export interface RemoteState<T> { data: T | null; loading: boolean; error: string | null; reload(): Promise<void> }
 /** Remount on auth identity change to ensure no records leak between accounts. */
 export function useRemote<T>(load: () => Promise<T>, deps: readonly unknown[] = []): RemoteState<T> {
@@ -13,6 +14,7 @@ export function useRemote<T>(load: () => Promise<T>, deps: readonly unknown[] = 
   const [loading, setLoading] = useState(true);
   const mounted = useRef(true);
   const generation = useRef(0);
+  const debounceTimer = useRef<any>(null);
   const settledDeps = useRef<readonly unknown[]>([...scopedDeps]);
   const dependenciesChanged = scopedDeps.length !== settledDeps.current.length ||
     scopedDeps.some((value, index) => !Object.is(value, settledDeps.current[index]));
@@ -37,6 +39,33 @@ export function useRemote<T>(load: () => Promise<T>, deps: readonly unknown[] = 
     void reload();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reload]);
+
+  // Real-time synchronization: listen for server updates matching Flutter
+  useEffect(() => {
+    if (state.status !== 'authenticated') return;
+
+    const onDataChanged = () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      debounceTimer.current = setTimeout(() => {
+        if (mounted.current) void reload();
+      }, 1500);
+    };
+
+    const unsubDataChanged = socketService.on('dataChanged', onDataChanged);
+    const unsubSessionUpdated = socketService.on('sessionUpdated', () => {
+      if (mounted.current) void reload();
+    });
+    const unsubConnectionRestored = socketService.on('connectionRestored', () => {
+      if (mounted.current) void reload();
+    });
+
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      unsubDataChanged();
+      unsubSessionUpdated();
+      unsubConnectionRestored();
+    };
+  }, [state.status, reload]);
   // Mask old account/record data synchronously, before the new effect executes.
   return { data: dependenciesChanged ? null : data, loading: dependenciesChanged || loading,
     error: dependenciesChanged ? null : error, reload };

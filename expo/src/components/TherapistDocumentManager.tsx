@@ -13,6 +13,7 @@ import { data } from '../data/repositories';
 import { api } from '../api/session';
 import { asMessage } from '../api/client';
 import { backendMediaUri } from '../lib/media';
+import { pickDocument, pickImage, type PickedFile } from '../lib/nativePicker';
 import type { TherapistDocumentType } from '../data/domain';
 import {
   Action,
@@ -62,50 +63,49 @@ export function TherapistDocumentManager({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingDocType = useRef<TherapistDocumentType>('photo');
 
-  const handleSelectFile = (docType: TherapistDocumentType) => {
+  const handleSelectFile = async (docType: TherapistDocumentType) => {
     if (readOnly || activeUpload) return;
     pendingDocType.current = docType;
     setError(null);
 
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept =
-        docType === 'photo'
-          ? 'image/jpeg,image/png,image/webp'
-          : 'image/jpeg,image/png,image/webp,application/pdf';
-      input.onchange = async (e: Event) => {
-        const target = e.target as HTMLInputElement;
-        const file = target?.files?.[0];
-        if (file) {
-          await uploadFile(docType, file);
+    try {
+      if (docType === 'photo') {
+        const picked = await pickImage({ maxSizeBytes: 5 * 1024 * 1024 });
+        if (picked) {
+          await uploadPickedFile(docType, picked);
         }
-      };
-      input.click();
-    } else {
-      Alert.alert(
-        'Document Upload',
-        'Document upload via native picker is enabled in production mobile builds. Web file picker triggered.',
-        [{ text: 'OK' }]
-      );
+      } else {
+        const picked = await pickDocument({
+          allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png'],
+          maxSizeBytes: 10 * 1024 * 1024,
+        });
+        if (picked) {
+          await uploadPickedFile(docType, picked);
+        }
+      }
+    } catch (e: any) {
+      setError(asMessage(e));
     }
   };
 
-  const uploadFile = async (docType: TherapistDocumentType, file: File | Blob) => {
-    // Validate file size
-    const maxSize = docType === 'photo' ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
-    if ('size' in file && file.size > maxSize) {
-      const mb = maxSize / (1024 * 1024);
-      setError(`File exceeds the maximum allowed size of ${mb}MB.`);
-      return;
-    }
-
+  const uploadPickedFile = async (docType: TherapistDocumentType, picked: PickedFile) => {
     setActiveUpload(docType);
     setError(null);
 
     try {
       const form = new FormData();
-      form.append('file', file as any);
+      if (Platform.OS === 'web' && typeof fetch !== 'undefined') {
+        const res = await fetch(picked.uri);
+        const blob = await res.blob();
+        form.append('file', blob, picked.name);
+      } else {
+        form.append('file', {
+          uri: picked.uri,
+          name: picked.name,
+          type: picked.mimeType,
+        } as any);
+      }
+
       await data.users.therapistDoc(userId, docType, form);
       if (onUploaded) await onUploaded();
       Alert.alert(

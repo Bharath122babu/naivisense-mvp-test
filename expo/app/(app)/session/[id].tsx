@@ -10,6 +10,7 @@ import { data } from '../../../src/data/repositories';
 import type { Session, SessionFeedback } from '../../../src/data/domain';
 import { personName, sessionCentreDate } from '../../../src/data/domain';
 import { useRemote } from '../../../src/hooks/useRemote';
+import { locationService } from '../../../src/services/LocationService';
 import {
   Action,
   AppHeader,
@@ -165,6 +166,11 @@ export default function SessionDetail() {
                       setBusy(true);
                       setError(null);
                       try {
+                        try {
+                          await locationService.getCurrentPosition();
+                        } catch {
+                          // Fallback if location permission denied on web
+                        }
                         await data.attendance.parentCheckin(id);
                         await session.reload();
                         Alert.alert('Attendance Recorded', 'Your check-in has been registered successfully.');

@@ -16,13 +16,27 @@
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "NaiviSense uses the camera to capture clinical assessment photos, registration proofs, and session observations.",
+        "NSMicrophoneUsageDescription": "NaiviSense uses the microphone for hands-free clinical speech-to-text dictation and therapy notes.",
+        "NSLocationWhenInUseUsageDescription": "NaiviSense uses your location to verify in-centre clinical session attendance within the centre geofence.",
+        "NSPhotoLibraryUsageDescription": "NaiviSense requires photo library access to upload credential documents, child profile photos, and clinical videos."
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/naivisense-logo.png",
         "backgroundColor": "#EDF5FA"
-      }
+      },
+      "permissions": [
+        "RECORD_AUDIO",
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO"
+      ]
     },
     "experiments": {
       "typedRoutes": true

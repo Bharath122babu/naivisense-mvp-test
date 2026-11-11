@@ -8,6 +8,7 @@ import type { VideoItem, Child } from '../../src/data/domain';
 import { prettyDate, recordId } from '../../src/data/domain';
 import { useRemote } from '../../src/hooks/useRemote';
 import { asMessage } from '../../src/api/client';
+import { pickVideo as pickNativeVideo } from '../../src/lib/nativePicker';
 import {
   Action,
   AppHeader,
@@ -93,38 +94,22 @@ export default function ClinicalVideos() {
     return map;
   }, [children.data]);
 
-  // Pick Video File
-  const pickVideo = () => {
+  // Pick Video File using native camera/gallery with 150 MB check
+  const pickVideo = async () => {
     setCreateError(null);
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'video/mp4,video/quicktime,video/webm,video/x-msvideo';
-      input.onchange = (e: Event) => {
-        const target = e.target as HTMLInputElement;
-        if (target.files && target.files.length > 0) {
-          const file = target.files[0];
-          if (!file) return;
-          if (file.size > MAX_VIDEO_BYTES) {
-            setCreateError('Video must be at most 150 MB. Trim the clip before uploading.');
-            return;
-          }
-          setSelectedFile({
-            name: file.name,
-            size: file.size,
-            fileObj: file,
-          });
-          if (!uploadTitle.trim()) {
-            setUploadTitle(file.name.replace(/\.[^/.]+$/, ''));
-          }
-        }
-      };
-      input.click();
-    } else {
-      Alert.alert(
-        'Video Selection',
-        'Please select a video recording from your device (maximum 150 MB).'
-      );
+    try {
+      const picked = await pickNativeVideo({ maxSizeBytes: MAX_VIDEO_BYTES });
+      if (!picked) return;
+      setSelectedFile({
+        name: picked.name,
+        size: picked.size,
+        uri: picked.uri,
+      });
+      if (!uploadTitle.trim()) {
+        setUploadTitle(picked.name.replace(/\.[^/.]+$/, ''));
+      }
+    } catch (e: any) {
+      setCreateError(asMessage(e));
     }
   };
 

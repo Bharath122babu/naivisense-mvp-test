@@ -18,6 +18,8 @@ import { asMessage } from '../../src/api/client';
 import type { CentreProfile } from '../../src/data/domain';
 import { backendMediaUri } from '../../src/lib/media';
 import { api } from '../../src/api/session';
+import { locationService } from '../../src/services/LocationService';
+import { pickDocument } from '../../src/lib/nativePicker';
 import {
   Action,
   AppHeader,
@@ -78,26 +80,22 @@ export default function CentreProfileScreen() {
     }
   }, [profile.data]);
 
-  // Geolocation detection handler
-  const handleDetectLocation = () => {
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      setDetectingLocation(true);
-      setError(null);
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLatitude(pos.coords.latitude.toFixed(6));
-          setLongitude(pos.coords.longitude.toFixed(6));
-          setDetectingLocation(false);
-          Alert.alert('Location Detected', `Coordinates set to ${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}.`);
-        },
-        (err) => {
-          setDetectingLocation(false);
-          setError(`Location error: ${err.message}. Enter coordinates manually.`);
-        },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+  // Native high-accuracy geolocation detection handler
+  const handleDetectLocation = async () => {
+    setDetectingLocation(true);
+    setError(null);
+    try {
+      const coords = await locationService.getCurrentPosition();
+      setLatitude(coords.latitude.toFixed(6));
+      setLongitude(coords.longitude.toFixed(6));
+      Alert.alert(
+        'Location Detected',
+        `GPS Coordinates set to ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}.`
       );
-    } else {
-      Alert.alert('Geolocation Unavailable', 'Location services are not available in this environment. Please enter latitude and longitude manually.');
+    } catch (err: any) {
+      setError(`Location error: ${err?.message || 'Failed to detect location'}. Enter coordinates manually.`);
+    } finally {
+      setDetectingLocation(false);
     }
   };
 

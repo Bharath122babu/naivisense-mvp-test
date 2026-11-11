@@ -6,6 +6,7 @@ import type { SessionNoteFields } from '../api/workflows';
 import { useRemote } from '../hooks/useRemote';
 import { Action, InlineError, Input, LoadState, Panel, SectionHeading, Tag } from './Ui';
 import { Icon } from './Icons';
+import { VoiceDictationButton } from './VoiceDictationButton';
 import { color, round, space, typography } from '../theme/tokens';
 
 const STANDARD_ACTIVITIES = [
@@ -256,64 +257,120 @@ export function SessionNotesEditor({
           </View>
 
           {/* 4. Observations & Notes */}
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>General Session Observations</Text>
+            <VoiceDictationButton
+              currentText={notes.observations ?? ''}
+              onUpdateText={(v) => update('observations', v)}
+            />
+          </View>
           <Input
-            label="General Session Observations"
+            label=""
             value={notes.observations ?? ''}
             onChange={(v) => update('observations', v)}
             multiline
             placeholder="Clinical observations regarding sensory response, focus, and participation."
           />
 
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>Observed Tantrums & Dysregulation</Text>
+            <VoiceDictationButton
+              currentText={notes.tantrums_observed ?? ''}
+              onUpdateText={(v) => update('tantrums_observed', v)}
+            />
+          </View>
           <Input
-            label="Observed Tantrums & Dysregulation"
+            label=""
             value={notes.tantrums_observed ?? ''}
             onChange={(v) => update('tantrums_observed', v)}
             multiline
             placeholder="Triggers, frequency, duration, and behavioral patterns observed."
           />
 
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>Resolution & De-escalation Notes</Text>
+            <VoiceDictationButton
+              currentText={notes.resolution_notes ?? ''}
+              onUpdateText={(v) => update('resolution_notes', v)}
+            />
+          </View>
           <Input
-            label="Resolution & De-escalation Notes"
+            label=""
             value={notes.resolution_notes ?? ''}
             onChange={(v) => update('resolution_notes', v)}
             multiline
             placeholder="Effective de-escalation strategies or self-regulation aids utilized."
           />
 
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>What Worked (Strengths)</Text>
+            <VoiceDictationButton
+              currentText={notes.what_worked ?? ''}
+              onUpdateText={(v) => update('what_worked', v)}
+            />
+          </View>
           <Input
-            label="What Worked (Strengths)"
+            label=""
             value={notes.what_worked ?? ''}
             onChange={(v) => update('what_worked', v)}
             multiline
             placeholder="Interventions that elicited positive responses and high engagement."
           />
 
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>What Did Not Work (Challenges)</Text>
+            <VoiceDictationButton
+              currentText={notes.what_didnt_work ?? ''}
+              onUpdateText={(v) => update('what_didnt_work', v)}
+            />
+          </View>
           <Input
-            label="What Did Not Work (Challenges)"
+            label=""
             value={notes.what_didnt_work ?? ''}
             onChange={(v) => update('what_didnt_work', v)}
             multiline
             placeholder="Activities or sensory inputs that prompted fatigue, resistance, or withdrawal."
           />
 
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>Homework & Family Guidance (Published)</Text>
+            <VoiceDictationButton
+              currentText={notes.homework ?? ''}
+              onUpdateText={(v) => update('homework', v)}
+            />
+          </View>
           <Input
-            label="Homework & Family Guidance (Published)"
+            label=""
             value={notes.homework ?? ''}
             onChange={(v) => update('homework', v)}
             multiline
             placeholder="Specific tasks and routines for parents to reinforce at home."
           />
 
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>Private Progress Log (Internal Team Only)</Text>
+            <VoiceDictationButton
+              currentText={notes.progress_log ?? ''}
+              onUpdateText={(v) => update('progress_log', v)}
+            />
+          </View>
           <Input
-            label="Private Progress Log (Internal Team Only)"
+            label=""
             value={notes.progress_log ?? ''}
             onChange={(v) => update('progress_log', v)}
             multiline
             placeholder="Internal progress notes not visible to parents."
           />
 
+          <View style={editorStyles.sectionTitleRow}>
+            <Text style={editorStyles.fieldLabel}>Confidential Clinical Notes</Text>
+            <VoiceDictationButton
+              currentText={notes.notes ?? ''}
+              onUpdateText={(v) => update('notes', v)}
+            />
+          </View>
           <Input
-            label="Confidential Clinical Notes"
+            label=""
             value={notes.notes ?? ''}
             onChange={(v) => update('notes', v)}
             multiline
@@ -390,6 +447,13 @@ export function SessionNotesEditor({
 }
 
 const editorStyles = StyleSheet.create({
+  sectionTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: space.sm,
+    marginBottom: space.xs,
+  },
   statusHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

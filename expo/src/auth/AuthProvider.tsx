@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { api, apiConfigError, isApiConfigured, sessionStorage } from '../api/session';
 import { ApiError, asMessage, type StoredSession } from '../api/client';
 import { assertValidUser, type User } from '../data/domain';
+import { socketService } from '../services/SocketService';
 
 export type AuthStatus = 'boot' | 'authenticated' | 'unauthenticated' | 'unavailable' | 'signOutPending';
 export interface AuthState { status: AuthStatus; user: User | null; error: string | null; busy: boolean }
@@ -77,6 +78,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void restore();
     return () => { api.setRevokedHandler(undefined); };
   }, [restore]);
+
+  // Maintain real-time socket connection parity with Flutter
+  useEffect(() => {
+    if (state.status === 'authenticated' && state.user) {
+      void (async () => {
+        try {
+          const saved = await api.loadSession();
+          if (saved && saved.accessToken) {
+            await socketService.connect({
+              baseUrl: api.baseUrl,
+              token: saved.accessToken,
+              userId: state.user!._id ?? state.user!.id,
+            });
+          }
+        } catch {}
+      })();
+    } else {
+      socketService.disconnect();
+    }
+  }, [state.status, state.user]);
 
   const setBusy = (busy: boolean) => setState(s => ({ ...s, busy, error: busy ? null : s.error }));
   const login = useCallback(async (phone: string, password: string) => {
