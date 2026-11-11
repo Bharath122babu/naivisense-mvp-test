@@ -1,6 +1,6 @@
 /** Translated from Flutter core/utils/plan_schedule.dart; use centre-local calendar days. */
 const weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-export interface PlanItem { frequency?: string; days_of_week?: string[]; task_id?: string; meal_id?: string }
+export interface PlanItem { frequency?: string; days_of_week?: (string | number)[]; task_id?: string; meal_id?: string }
 export interface OccurrenceLog { task_id?: string; meal_id?: string; status?: string; log_date?: string; logged_at?: string }
 export function centreDate(now: Date, offsetSeconds?: number): Date {
   if (offsetSeconds === undefined) {

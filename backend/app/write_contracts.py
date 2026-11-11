@@ -30,7 +30,7 @@ def contract(name,*classes,overrides=None):
     return create_model(name,__base__=LegacyWrite,**fields)
 
 AlertWrite=contract('AlertWrite',models.Alert,overrides={'status':(Literal['open','seen','in_progress','resolved','dismissed'],None),'severity':(Literal['low','medium','high','critical'],None),'priority':(Literal['low','normal','high','urgent'],None),'childId':(str,None)})
-ConcernWrite=contract('ConcernWrite',models.Concern,overrides={'status':(Literal['open','in_progress','resolved'],None),'childId':(str,None)})
+ConcernWrite=contract('ConcernWrite',models.Concern,overrides={'status':(Literal['open','in_progress','resolved','dismissed'],None),'childId':(str,None)})
 GoalWrite=contract('GoalWrite',models.Goal,overrides={'status':(Literal['proposed','accepted','active','paused','completed','archived'],None),'childId':(str,None),'expected_version':(StrictInt|None,None)})
 ReviewWrite=contract('ReviewWrite',models.Review,overrides={'status':(Literal['draft','published','archived'],None),'childId':(str,None),'expected_version':(StrictInt|None,None)})
 NotificationWrite=contract('NotificationWrite',models.Notification)

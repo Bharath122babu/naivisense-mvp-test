@@ -34,20 +34,80 @@ export interface Session extends BaseRecord {
   session_type?: string; therapy_type?: string; type?: string; status?: string; scheduled_at?: string;
   scheduled_at_utc?: string; date?: string; start_time?: string; end_time?: string;
   notes?: Record<string, unknown>; notes_published?: boolean; center_scheduled_at?: string; duration_min?: number; mode?: string; attendance?: string; center_timezone?: string;
+  hasPendingAttendance?: boolean; canMarkAttendanceNow?: boolean;
 }
 export interface Task {
   task_id?: string; id?: string; title?: string; description?: string; name?: string;
   time_of_day?: string; frequency?: string; days_of_week?: string[];
+  icon?: string; duration_min?: number; goals?: string[]; benefits?: string[];
+  materials?: string[]; instructions?: string[]; target_count?: number; notes?: string;
+}
+export interface HomePlanTask {
+  task_id: string; title: string; description?: string; icon?: string;
+  time_of_day: 'morning' | 'afternoon' | 'evening'; duration_min: number;
+  frequency: 'daily' | 'weekly'; days_of_week?: (string | number)[];
+  goals?: string[]; benefits?: string[]; materials?: string[]; instructions?: string[];
+  target_count?: number; notes?: string;
+}
+export interface HomePlanGuideline {
+  category?: string; title: string; description: string;
 }
 export interface HomePlan extends BaseRecord {
   child_id: string; title: string; description?: string; tasks?: Task[]; start_date?: string;
   end_date?: string; is_active?: boolean; is_current?: boolean; dos?: string[];
   donts?: string[]; safety?: string[]; center_utc_offset_seconds?: number;
+  notes?: string; general_guidelines?: HomePlanGuideline[];
+  caregiver_instructions?: Record<string, string[]>; draft_id?: string | null;
 }
-export interface Meal { meal_id?: string; id?: string; title?: string; name?: string; foods?: unknown[]; time_of_day?: string; meal_time?: string; description?: string; frequency?: string; days_of_week?: string[]; }
+export interface AiHomePlanDraft extends BaseRecord {
+  child_id: string; status: 'pending' | 'approved' | 'rejected';
+  structured_content: Record<string, unknown>; model_used?: string;
+  generated_by?: string; approved_by?: string; approved_at?: string;
+}
+export interface Concern extends BaseRecord {
+  child_id: string; created_by: string; created_by_role: string;
+  category: string; description: string;
+  status: 'open' | 'in_progress' | 'resolved' | 'dismissed';
+  resolution?: string | null; resolved_by?: string | null; resolved_at?: string | null;
+  created_at?: string;
+}
+export interface VideoItem extends BaseRecord {
+  child_id?: string | null; uploaded_by: string; uploaded_by_role: string;
+  title: string; description?: string | null; category: string;
+  url?: string; url_signed?: string; visibility: 'internal' | 'parent_visible';
+  linked_concern_id?: string | null; linked_alert_id?: string | null;
+  linked_review_id?: string | null; created_at?: string;
+}
+export interface AlertItem extends BaseRecord {
+  child_id: string; raised_by: string; type: string; category?: string;
+  description: string; severity: 'low' | 'medium' | 'high' | 'critical';
+  priority?: 'low' | 'normal' | 'high' | 'urgent'; status: 'open' | 'seen' | 'resolved';
+  resolution_note?: string | null; resolved_by?: string | null; resolved_at?: string | null;
+  acknowledged_at?: string | null; source?: string; linked_video_id?: string | null; created_at?: string;
+}
+export interface Meal {
+  meal_id?: string; id?: string; title?: string; name?: string;
+  foods?: (string | { name?: string; portion?: string; notes?: string })[];
+  time_of_day?: string; meal_time?: string; scheduled_time?: string;
+  description?: string; instructions?: string; calories_approx?: number | string;
+  frequency?: string; days_of_week?: (string | number)[];
+}
 export interface DietPlan extends BaseRecord {
   child_id: string; title?: string; description?: string; notes?: string; meals?: Meal[];
   is_current?: boolean; is_active?: boolean; center_utc_offset_seconds?: number; start_date?: string; end_date?: string;
+  general_guidelines?: HomePlanGuideline[]; dos?: string[]; donts?: string[]; safety?: string[];
+  caregiver_instructions?: Record<string, string[]>; draft_id?: string | null;
+}
+export interface WeeklyStat {
+  week: number; year?: number; label?: string; week_label?: string;
+  total: number; completed: number;
+  avg_attention?: number | null; avg_communication?: number | null;
+  avg_motor?: number | null; avg_behavior?: number | null; avg_overall?: number | null;
+}
+export interface ComplianceData { total_logged: number; approved: number; percentage: number; }
+export interface ProgressReportData {
+  child_id: string; sessions_by_week: WeeklyStat[]; compliance: ComplianceData;
+  total_sessions?: number; completed_sessions?: number;
 }
 export interface TaskLog extends BaseRecord { home_plan_id: string; task_id: string; status?: string; log_date?: string; logged_at?: string }
 export interface Notice extends BaseRecord { title?: string; message?: string; body?: string; is_read?: boolean; read_at?: string; created_at?: string }

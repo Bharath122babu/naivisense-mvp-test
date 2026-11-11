@@ -34,9 +34,11 @@ export default function ProtectedVideo() {
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState('Protected Observation Video');
   const [error, setError] = useState<string | null>(null);
+  const [webBlobUrl, setWebBlobUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    let localBlobUrl: string | null = null;
     const current = () => !cancelled && api.currentUserId === accountId;
     setBusy(true);
     setReady(false);
@@ -45,7 +47,6 @@ export default function ProtectedVideo() {
     async function load() {
       try {
         if (!videoId || !accountId) throw Error('Please sign in and select a valid video.');
-        if (Platform.OS === 'web') throw Error('Confidential video playback requires the Android or iOS mobile application.');
         const value = await api.get<unknown>(`/videos/${videoId}`);
         if (!current()) return;
         const video = parsePrivateVideoMetadata(api.baseUrl, videoId, value);
@@ -53,6 +54,21 @@ export default function ProtectedVideo() {
         if (!current() || !saved || saved.userId !== accountId || !saved.accessToken) {
           throw Error('Please sign in again to view this protected video.');
         }
+
+        if (Platform.OS === 'web') {
+          const res = await fetch(video.uri, {
+            headers: { Authorization: `Bearer ${saved.accessToken}` },
+          });
+          if (!res.ok) throw Error(`Could not stream protected media (HTTP ${res.status}).`);
+          const blob = await res.blob();
+          if (!current()) return;
+          localBlobUrl = URL.createObjectURL(blob);
+          setWebBlobUrl(localBlobUrl);
+          setTitle(video.title);
+          setReady(true);
+          return;
+        }
+
         await player.replaceAsync({
           uri: video.uri,
           headers: { Authorization: `Bearer ${saved.accessToken}` },
@@ -81,6 +97,9 @@ export default function ProtectedVideo() {
     return () => {
       cancelled = true;
       player.pause();
+      if (localBlobUrl && typeof URL !== 'undefined') {
+        URL.revokeObjectURL(localBlobUrl);
+      }
     };
   }, [videoId, accountId, generation, player]);
 
@@ -125,7 +144,23 @@ export default function ProtectedVideo() {
 
       <InlineError message={error} />
 
-      {ready && !error && (
+      {ready && !error && Platform.OS === 'web' && webBlobUrl ? (
+        <View style={localStyles.playerContainer}>
+          <video
+            controls
+            autoPlay
+            src={webBlobUrl}
+            style={{
+              width: '100%',
+              aspectRatio: '16/9',
+              backgroundColor: '#0F172A',
+              borderRadius: 16,
+            }}
+          />
+        </View>
+      ) : null}
+
+      {ready && !error && Platform.OS !== 'web' && (
         <View style={localStyles.playerContainer}>
           <VideoView
             player={player}

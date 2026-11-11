@@ -1,5 +1,5 @@
 import { api } from '../api/session';
-import type { Child, ChatMessage, ChatThread, DietPlan, HomePlan, Notice, Session, SessionFeedback, TaskLog, User } from './domain';
+import type { Child, ChatMessage, ChatThread, DietPlan, HomePlan, Notice, Session, SessionFeedback, TaskLog, User, Concern, VideoItem, AiHomePlanDraft, AlertItem, ProgressReportData } from './domain';
 import { paths } from './paths';
 
 /** The server remains the source of truth; all roles use the same API with RBAC. */
@@ -67,6 +67,76 @@ export const data = {
     verification: () => api.get<Record<string, unknown>[]>('/verification/pending'),
     dietRequests: (childId?: string) => api.get<Record<string, unknown>[]>('/diet-requests', childId ? { childId } : undefined),
     googleStatus: () => api.get<Record<string, unknown>>('/google/status'),
+  },
+  concerns: {
+    list: (childId?: string, status?: string) => api.get<Concern[]>('/concerns', {
+      ...(childId ? { childId } : {}),
+      ...(status ? { status } : {}),
+    }),
+    create: (childId: string, category: string, description: string) =>
+      api.post<Concern>('/concerns', { child_id: childId, category, description }),
+    resolve: (id: string, resolution: string) =>
+      api.patch<Concern>(`/concerns/${encodeURIComponent(id)}`, { status: 'resolved', resolution }),
+    dismiss: (id: string, resolution?: string) =>
+      api.patch<Concern>(`/concerns/${encodeURIComponent(id)}`, {
+        status: 'dismissed',
+        resolution: resolution || 'Dismissed by lead clinician',
+      }),
+  },
+  videos: {
+    list: (childId?: string, category?: string) => api.get<VideoItem[]>('/videos', {
+      ...(childId ? { childId } : {}),
+      ...(category ? { category } : {}),
+    }),
+    one: (id: string) => api.get<VideoItem>(`/videos/${encodeURIComponent(id)}`),
+    upload: (formData: FormData) =>
+      api.post<VideoItem>('/videos', formData, { idempotent: false }),
+    update: (id: string, values: Record<string, unknown>) =>
+      api.patch<VideoItem>(`/videos/${encodeURIComponent(id)}`, values),
+    delete: (id: string) =>
+      api.delete<unknown>(`/videos/${encodeURIComponent(id)}`),
+  },
+  homePlans: {
+    active: (childId: string) => api.get<HomePlan>('/home-plans/active', { childId }),
+    pendingDraft: (childId: string) => api.get<AiHomePlanDraft>('/home-plans/pending', { childId }),
+    generateDraft: (childId: string) => api.post<AiHomePlanDraft>(`/home-plans/${encodeURIComponent(childId)}/ai-draft`),
+    updateDraft: (draftId: string, plan: Record<string, unknown>) =>
+      api.patch<AiHomePlanDraft>(`/home-plans/drafts/${encodeURIComponent(draftId)}`, { structured_content: plan }),
+    approveDraft: (draftId: string) =>
+      api.post<HomePlan>(`/home-plans/drafts/${encodeURIComponent(draftId)}/approve`),
+    updateApprovedPlan: (planId: string, plan: Record<string, unknown>) =>
+      api.patch<HomePlan>(`/home-plans/${encodeURIComponent(planId)}`, plan),
+  },
+  alerts: {
+    list: (childId?: string, status?: string) => api.get<AlertItem[]>('/alerts', {
+      ...(childId ? { childId } : {}),
+      ...(status ? { status } : {}),
+    }),
+    create: (childId: string, type: string, severity: string, description: string, category?: string) =>
+      api.post<AlertItem>('/alerts', { child_id: childId, type, severity, description, category }),
+    resolve: (id: string, resolutionNote: string) =>
+      api.patch<AlertItem>(`/alerts/${encodeURIComponent(id)}`, { status: 'resolved', resolution_note: resolutionNote }),
+    see: (id: string) =>
+      api.patch<AlertItem>(`/alerts/${encodeURIComponent(id)}`, { status: 'seen' }),
+  },
+  attendance: {
+    parentCheckin: (sessionId: string, location?: { lat: number; lng: number }) =>
+      api.post<Record<string, unknown>>('/attendance/parent-checkin', { session_id: sessionId, ...(location ? { location } : {}) }),
+  },
+  dietPlans: {
+    active: (childId: string) => api.get<DietPlan>('/diet-plans/active', { childId }),
+    pendingDraft: (childId: string) => api.get<AiHomePlanDraft>('/diet-plans/pending', { childId }),
+    generateDraft: (childId: string) => api.post<AiHomePlanDraft>(`/diet-plans/${encodeURIComponent(childId)}/ai-draft`),
+    updateDraft: (draftId: string, plan: Record<string, unknown>) =>
+      api.patch<AiHomePlanDraft>(`/diet-plans/drafts/${encodeURIComponent(draftId)}/update`, { structured_content: plan }),
+    approveDraft: (draftId: string) =>
+      api.post<DietPlan>(`/diet-plans/drafts/${encodeURIComponent(draftId)}/approve`),
+    updateApprovedPlan: (planId: string, plan: Record<string, unknown>) =>
+      api.patch<DietPlan>(`/diet-plans/${encodeURIComponent(planId)}`, plan),
+  },
+  reports: {
+    progress: (childId: string, fromDate?: string, toDate?: string) =>
+      api.get<Record<string, unknown>>('/reports/progress', { childId, ...(fromDate ? { from: fromDate } : {}), ...(toDate ? { to: toDate } : {}) }),
   },
   chat: {
     threads: () => api.get<ChatThread[]>('/chatbot'),

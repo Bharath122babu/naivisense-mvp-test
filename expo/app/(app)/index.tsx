@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { data } from '../../src/data/repositories';
-import type { Child, Session, HomePlan, Notice, User } from '../../src/data/domain';
+import type { Child, Session, HomePlan, Notice, User, Concern } from '../../src/data/domain';
 import { firstName, recordId, roleTitle } from '../../src/data/domain';
 import { useRemote } from '../../src/hooks/useRemote';
 import {
@@ -343,10 +343,11 @@ function LeadTherapistDashboard({ user }: { user: User }) {
   const children = useRemote<Child[]>(() => data.children.list(), [id]);
   const upcoming = useRemote<Session[]>(() => data.sessions.upcoming(), [id]);
   const verification = useRemote<Record<string, unknown>[]>(() => data.utility.verification(), [id]);
+  const concerns = useRemote<Concern[]>(() => data.concerns.list(undefined, 'open'), [id]);
 
-  const isRefreshing = children.loading || upcoming.loading || verification.loading;
+  const isRefreshing = children.loading || upcoming.loading || verification.loading || concerns.loading;
   const refresh = async () => {
-    await Promise.allSettled([children.reload(), upcoming.reload(), verification.reload()]);
+    await Promise.allSettled([children.reload(), upcoming.reload(), verification.reload(), concerns.reload()]);
   };
 
   return (
@@ -359,16 +360,22 @@ function LeadTherapistDashboard({ user }: { user: User }) {
         roleTone="purple"
       />
 
-      {/* Verification Notice */}
-      {verification.data && verification.data.length > 0 ? (
+      {/* Open Concerns Banner */}
+      {concerns.data && concerns.data.length > 0 ? (
         <NoticeBanner
           tone="warning"
-          title={`${verification.data.length} Clinical Log${verification.data.length > 1 ? 's' : ''} Awaiting Review`}
-          message="Verify therapist notes and session records for compliance."
+          title={`${concerns.data.length} Open Concern${concerns.data.length > 1 ? 's' : ''} Awaiting Action`}
+          message="Supervisory clinical review and guidance required for reported patient concerns."
         />
       ) : null}
 
       <View style={dashStyles.statsRow}>
+        <MetricCard
+          label="Open Concerns"
+          value={concerns.loading ? '…' : concerns.data?.length ?? 0}
+          icon="alert-circle"
+          tone="amber"
+        />
         <MetricCard
           label="Pending Reviews"
           value={verification.loading ? '…' : verification.data?.length ?? 0}
@@ -382,6 +389,32 @@ function LeadTherapistDashboard({ user }: { user: User }) {
           tone="blue"
         />
       </View>
+
+      {/* Concern Review Queue matching Flutter LeadTherapistHomeScreen */}
+      <SectionHeading
+        count={concerns.data?.length}
+        actionLabel="View all concerns"
+        onAction={() => router.push('/(app)/concerns')}
+      >
+        Concern Review Queue
+      </SectionHeading>
+      <LoadState loading={concerns.loading} error={concerns.error} retry={() => void concerns.reload()}>
+        {concerns.data?.length ? (
+          concerns.data.slice(0, 4).map((c) => (
+            <Panel key={c._id}>
+              <RecordRow
+                title={`${c.category.toUpperCase()}: ${c.description}`}
+                description={`Reported by ${c.created_by_role} · Status: ${c.status}`}
+                icon="alert-circle"
+                right="Resolve"
+                onPress={() => router.push({ pathname: '/(app)/concerns', params: { childId: c.child_id } })}
+              />
+            </Panel>
+          ))
+        ) : (
+          <Empty title="No open concerns" detail="No caregiver or therapist concerns currently require review." icon="check-circle" />
+        )}
+      </LoadState>
 
       <SectionHeading count={verification.data?.length} actionLabel="Open reviews" onAction={() => router.push('/(app)/reviews')}>
         Supervision & Verification
@@ -420,6 +453,12 @@ function LeadTherapistDashboard({ user }: { user: User }) {
 
       <SectionHeading>Clinical Oversight Tools</SectionHeading>
       <Panel>
+        <RecordRow
+          title="Concern Review Queue"
+          description="Review, supervise, and resolve caregiver and therapy concerns."
+          icon="alert-circle"
+          onPress={() => router.push('/(app)/concerns')}
+        />
         <RecordRow
           title="Clinical Review Queue"
           description="Approve therapy notes and change requests."

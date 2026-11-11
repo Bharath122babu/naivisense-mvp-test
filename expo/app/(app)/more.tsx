@@ -66,6 +66,13 @@ export default function More() {
       roles: ['parent', 'therapist', 'center_head', 'lead_therapist', 'dietician', 'clinical_psychologist'],
     },
     {
+      label: 'Clinical Concerns Queue',
+      description: 'Review, supervise, and resolve caregiver and therapy concerns',
+      href: '/(app)/concerns',
+      icon: 'alert-circle',
+      roles: ['parent', 'center_head', 'therapist', 'lead_therapist', 'clinical_psychologist'],
+    },
+    {
       label: 'Clinical Videos',
       description: 'Authorised protected video therapy recordings',
       href: '/(app)/videos',

@@ -9,6 +9,7 @@ import { childAge, prettyDate, recordId } from '../../../src/data/domain';
 import { isScheduled, loggedFor, centreDate, planCurrent } from '../../../src/lib/schedule';
 import { useRemote } from '../../../src/hooks/useRemote';
 import { ActivePlan, SessionCard } from '../../../src/components/DomainCard';
+import { HomePlanSection } from '../../../src/components/HomePlanSection';
 import { DietMealCheckIn } from '../../../src/components/DietMealCheckIn';
 import {
   Action,
@@ -198,44 +199,16 @@ function ChildToday({ id }: { id: string }) {
   );
 }
 
-function ChildPlans({ id, parent }: { id: string; parent: boolean }) {
+function ChildPlans({ child, parent }: { child: Child; parent: boolean }) {
   const router = useRouter();
   const role = useAuth().state.user?.role;
-  const home = useRemote(() => optional(() => data.care.homePlan(id)), [id]);
+  const id = recordId(child);
   const diet = useRemote(() => optional(() => data.care.dietPlan(id)), [id]);
 
   return (
     <>
       <SectionHeading>Home Therapy Plan</SectionHeading>
-      <LoadState loading={home.loading} error={home.error} retry={() => void home.reload()}>
-        {home.data ? (
-          <>
-            <ActivePlan plan={home.data} />
-            {(home.data.dos ?? []).length > 0 && (
-              <Panel>
-                <Text style={styles.sectionTitle}>Recommended Activities</Text>
-                {home.data.dos?.map((item, i) => (
-                  <Text key={i} style={childStyles.bulletItem}>
-                    • {item}
-                  </Text>
-                ))}
-              </Panel>
-            )}
-            {(home.data.donts ?? []).length > 0 && (
-              <Panel>
-                <Text style={styles.sectionTitle}>Practices to Avoid</Text>
-                {home.data.donts?.map((item, i) => (
-                  <Text key={i} style={childStyles.bulletItem}>
-                    • {item}
-                  </Text>
-                ))}
-              </Panel>
-            )}
-          </>
-        ) : (
-          <Empty title="No home plan currently active" icon="activity" />
-        )}
-      </LoadState>
+      <HomePlanSection child={child} />
 
       <SectionHeading>Nutritional & Diet Plan</SectionHeading>
       {(role === 'dietician' || role === 'therapist') && (
@@ -557,7 +530,7 @@ export default function ChildDetail() {
 
             {selected === 'Today' && <ChildToday id={id} />}
             {selected === 'Sessions' && <ChildHistory id={id} />}
-            {selected === 'Plans' && <ChildPlans id={id} parent={role === 'parent'} />}
+            {selected === 'Plans' && <ChildPlans child={child.data} parent={role === 'parent'} />}
             {selected === 'Goals' && <ClinicalList id={id} type="goals" />}
             {selected === 'Assessments' && (
               <>

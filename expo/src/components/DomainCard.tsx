@@ -61,7 +61,17 @@ export function ChildCard({ child, onPress }: { child: Child; onPress(): void })
 }
 
 /** Formatted session card with date indicator, status badge, and chevron */
-export function SessionCard({ session, onPress }: { session: Session; onPress(): void }) {
+export function SessionCard({
+  session,
+  onPress,
+  onMarkAttendance,
+  busyAttendance,
+}: {
+  session: Session;
+  onPress(): void;
+  onMarkAttendance?: () => void;
+  busyAttendance?: boolean;
+}) {
   const name = session.session_type || session.therapy_type || session.type || 'Therapy session';
   const dateStr = sessionCentreDate(session);
   const status = session.status || 'Scheduled';
@@ -72,31 +82,62 @@ export function SessionCard({ session, onPress }: { session: Session; onPress():
   else if (statusLower === 'in_progress' || statusLower === 'in-progress') statusTone = 'amber';
   else if (statusLower === 'cancelled') statusTone = 'red';
 
+  const hasPending = session.hasPendingAttendance === true;
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Session: ${name}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.cardContainer, pressed && styles.cardPressed]}
-    >
-      <View style={styles.sessionDateBox}>
-        <Icon name="calendar" size={18} color={color.primary} />
-      </View>
-      <View style={styles.cardContent}>
-        <View style={styles.cardHeaderRow}>
-          <Text style={styles.sessionTitle} numberOfLines={1}>
-            {name.replace(/_/g, ' ')}
-          </Text>
-          <Tag tone={statusTone} size="compact">
-            {status.replace(/_/g, ' ')}
-          </Tag>
+    <View style={styles.cardWrapper}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Session: ${name}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.cardContainer, pressed && styles.cardPressed]}
+      >
+        <View style={styles.sessionDateBox}>
+          <Icon name="calendar" size={18} color={color.primary} />
         </View>
-        <Text style={styles.sessionSubtitle} numberOfLines={1}>
-          {dateStr}
-        </Text>
-      </View>
-      <Icon name="chevron-right" size={18} color={color.inkMuted} />
-    </Pressable>
+        <View style={styles.cardContent}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.sessionTitle} numberOfLines={1}>
+              {name.replace(/_/g, ' ')}
+            </Text>
+            <Tag tone={statusTone} size="compact">
+              {status.replace(/_/g, ' ')}
+            </Tag>
+          </View>
+          <Text style={styles.sessionSubtitle} numberOfLines={1}>
+            {dateStr}
+          </Text>
+          {hasPending ? (
+            <View style={{ marginTop: space.xs }}>
+              <Tag tone="amber" size="compact">
+                Attendance Check-in Pending
+              </Tag>
+            </View>
+          ) : null}
+        </View>
+        <Icon name="chevron-right" size={18} color={color.inkMuted} />
+      </Pressable>
+      {hasPending && onMarkAttendance ? (
+        <View style={styles.attendanceActionBox}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Mark Attendance"
+            disabled={busyAttendance}
+            onPress={onMarkAttendance}
+            style={({ pressed }) => [
+              styles.attendanceBtn,
+              pressed && styles.attendanceBtnPressed,
+              busyAttendance && styles.attendanceBtnDisabled,
+            ]}
+          >
+            <Icon name="check-circle" size={16} color={color.inkInverse} />
+            <Text style={styles.attendanceBtnText}>
+              {busyAttendance ? 'Recording attendance...' : 'Mark Session Attendance'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -186,6 +227,9 @@ export function RecordPreview({ record }: { record: Record<string, unknown> }) {
 }
 
 const styles = StyleSheet.create({
+  cardWrapper: {
+    marginBottom: space.sm,
+  },
   cardContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -194,8 +238,38 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.border,
     padding: space.md,
-    marginBottom: space.sm,
     ...shadow.sm,
+  },
+  attendanceActionBox: {
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+    backgroundColor: color.surface,
+    borderBottomLeftRadius: round.lg,
+    borderBottomRightRadius: round.lg,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: color.border,
+    marginTop: -round.sm,
+  },
+  attendanceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xs,
+    backgroundColor: color.teal,
+    paddingVertical: space.sm,
+    borderRadius: round.md,
+  },
+  attendanceBtnPressed: {
+    backgroundColor: color.tealDeep,
+  },
+  attendanceBtnDisabled: {
+    opacity: 0.6,
+  },
+  attendanceBtnText: {
+    fontSize: typography.size.small,
+    fontWeight: typography.weight.bold,
+    color: color.inkInverse,
   },
   cardPressed: {
     opacity: 0.75,

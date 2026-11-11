@@ -120,7 +120,7 @@ def alert_update(i:str,data:AlertWrite=Body(...),user=Depends(require_roles("the
 
 # Concerns
 @concerns_router.post("")
-def concern_create(data:ConcernWrite=Body(...),user=Depends(require_roles("parent","therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
+def concern_create(data:ConcernWrite=Body(...),user=Depends(require_roles("parent","therapist","clinical_psychologist","lead_therapist","center_head")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     c=get_child(db,user,_child_param(data),True); x=models.Concern(center_id=c.center_id,child_id=c.id,created_by=user.id,created_by_role=user.role,category=req_str(data,"category",1,40),description=req_str(data,"description",1,5000)); db.add(x); db.flush();_notify_team(db,c,user,"concern");return commit_result(db,concern_dict(x))
 @concerns_router.get("")
@@ -130,13 +130,17 @@ def concern_list(childId:str|None=None,status:str|None=None,user=Depends(get_cur
     if user.role=="parent": q=q.filter(models.Concern.created_by==user.id)
     if status:q=q.filter(models.Concern.status==status)
     return [concern_dict(x) for x in page.rows(q.order_by(models.Concern.created_at.desc()))]
+@concerns_router.get("/{i}")
+def concern_get(i:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
+    x=_item(db,models.Concern,user,i); get_child(db,user,x.child_id)
+    return concern_dict(x)
 @concerns_router.patch("/{i}")
 def concern_update(i:str,data:ConcernWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     x=_item(db,models.Concern,user,i); get_child(db,user,x.child_id,True)
     if "status" in data:x.status=data["status"]
     if "resolution" in data:x.resolution=data["resolution"]
-    if x.status=="resolved":x.resolved_by=user.id;x.resolved_at=datetime.now(timezone.utc)
+    if x.status in {"resolved","dismissed"}:x.resolved_by=user.id;x.resolved_at=datetime.now(timezone.utc)
     db.commit(); return concern_dict(x)
 
 # Goals
@@ -284,12 +288,15 @@ def payment_summary(currency:str=Query('INR',pattern=r'^[A-Za-z]{3}$'),user=Depe
     selected.update(total_payments=selected['count'],total_collected_paise=selected['total_paid_paise'],totals_by_currency={key:groups[key] for key in sorted(groups)})
     return selected
 @payments_router.get("")
-def payment_list(parentId:str|None=None,childId:str|None=None,status:Literal['pending','paid','failed','refunded']|None=None,parent_id:str|None=None,child_id:str|None=None,user=Depends(require_roles("center_head","parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+def payment_list(parentId:str|None=None,childId:str|None=None,status:Literal['pending','paid','failed','refunded']|None=None,parent_id:str|None=None,child_id:str|None=None,user=Depends(require_roles("center_head","parent","therapist","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     parentId=_query_alias(parentId,parent_id,'parent');childId=_query_alias(childId,child_id,'child')
     q=db.query(models.Payment).filter_by(center_id=center_id_for(user));
     if user.role=="parent":
         if parentId and parentId!=user.id:raise AppError(403,'FORBIDDEN','Payment filter must reference your own family')
         q=q.filter_by(parent_id=user.id)
+    elif user.role in {"therapist","lead_therapist"}:
+        q=q.filter(child_scope(db,user,models.Payment.child_id))
+        if parentId:ensure_same_center_user(db,user,parentId,{"parent"});q=q.filter_by(parent_id=parentId)
     elif parentId:
         ensure_same_center_user(db,user,parentId,{"parent"});q=q.filter_by(parent_id=parentId)
     if childId:get_child(db,user,childId);q=q.filter_by(child_id=childId)
@@ -658,7 +665,7 @@ def setting_delete(key:str,user=Depends(require_roles("center_head")),db:Session
 
 # Videos
 @videos_router.post("")
-def video_create(request:Request,video:UploadFile=File(...),title:str=Form(...),description:str|None=Form(None),category:str=Form("education"),child_id:str|None=Form(None),visibility:str=Form("internal"),linked_concern_id:str|None=Form(None),linked_alert_id:str|None=Form(None),linked_review_id:str|None=Form(None),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
+def video_create(request:Request,video:UploadFile=File(...),title:str=Form(...),description:str|None=Form(None),category:str=Form("education"),child_id:str|None=Form(None),visibility:str=Form("internal"),linked_concern_id:str|None=Form(None),linked_alert_id:str|None=Form(None),linked_review_id:str|None=Form(None),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     if user.role=="parent" and not child_id: raise AppError(422,"VALIDATION_ERROR","A parent video must be linked to their child")
     if child_id:get_child(db,user,child_id)
     title=req_str({'title':title},'title',1,200)
@@ -709,7 +716,7 @@ def video_get(i:str,user=Depends(get_current_user),db:Session=Depends(get_db,sco
         if not allowed:raise AppError(403,"FORBIDDEN","Video is not visible to this parent")
     return model_dict(v,omit=("storage_key",))
 @videos_router.patch("/{i}")
-def video_update(i:str,data:dict=Body(...),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
+def video_update(i:str,data:dict=Body(...),user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     v=_item(db,models.Video,user,i)
     if user.role!="center_head" and v.uploaded_by!=user.id:raise AppError(403,"FORBIDDEN","Cannot edit another user's video")
     if "title" in data: v.title=req_str(data,"title",1,200)
@@ -727,7 +734,7 @@ def video_update(i:str,data:dict=Body(...),user=Depends(require_roles("parent","
             setattr(v,field,linked_id)
     db.commit();return model_dict(v,omit=("storage_key",))
 @videos_router.delete("/{i}")
-def video_delete(i:str,user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
+def video_delete(i:str,user=Depends(require_roles("parent","therapist","clinical_psychologist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
     v=_item(db,models.Video,user,i)
     if user.role!="center_head" and v.uploaded_by!=user.id:raise AppError(403,"FORBIDDEN","Cannot delete another user's video")
     url=v.url or ''

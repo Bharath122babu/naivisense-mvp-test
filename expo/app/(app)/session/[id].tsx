@@ -18,6 +18,7 @@ import {
   Input,
   Labeled,
   LoadState,
+  NoticeBanner,
   Panel,
   Screen,
   SectionHeading,
@@ -146,9 +147,52 @@ export default function SessionDetail() {
               />
               <Labeled label="Attendance record" value={session.data.attendance || 'Not yet recorded'} icon="clock" />
             </View>
+
+            {/* Parent Attendance Action */}
+            {session.data.hasPendingAttendance && state.user?.role === 'parent' ? (
+              <View style={{ marginTop: space.md }}>
+                <NoticeBanner
+                  tone="warning"
+                  title="Session Attendance Pending"
+                  message="Check-in is open for this session. Confirm your attendance with the centre."
+                />
+                <View style={{ marginTop: space.xs }}>
+                  <Action
+                    label="Confirm Session Attendance"
+                    icon="check-circle"
+                    busy={busy}
+                    onPress={async () => {
+                      setBusy(true);
+                      setError(null);
+                      try {
+                        await data.attendance.parentCheckin(id);
+                        await session.reload();
+                        Alert.alert('Attendance Recorded', 'Your check-in has been registered successfully.');
+                      } catch (e) {
+                        setError(asMessage(e));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  />
+                </View>
+              </View>
+            ) : null}
           </Panel>
         )}
       </LoadState>
+
+      {/* Structured Session Ratings & Clinical Observations */}
+      {session.data && (
+        <SessionObservationsOverview
+          notes={
+            (state.user?.role === 'parent'
+              ? publicNotes.data
+              : ((session.data.notes ?? {}) as Record<string, unknown>)) ?? {}
+          }
+          isParent={state.user?.role === 'parent'}
+        />
+      )}
 
       {/* Published Notes for Parents */}
       {state.user?.role === 'parent' && (
@@ -273,6 +317,187 @@ export default function SessionDetail() {
     </Screen>
   );
 }
+
+function SessionObservationsOverview({
+  notes,
+  isParent,
+}: {
+  notes?: Record<string, unknown>;
+  isParent: boolean;
+}) {
+  if (!notes || Object.keys(notes).length === 0) return null;
+
+  const mood = typeof notes.mood === 'string' ? notes.mood : null;
+  const activities = Array.isArray(notes.activities) ? (notes.activities as string[]) : [];
+  const followUp = notes.follow_up_required === true;
+
+  const scores = [
+    { label: 'Attention', val: typeof notes.attention_score === 'number' ? notes.attention_score : null },
+    { label: 'Communication', val: typeof notes.communication_score === 'number' ? notes.communication_score : null },
+    { label: 'Motor Skills', val: typeof notes.motor_score === 'number' ? notes.motor_score : null },
+    { label: 'Behavior', val: typeof notes.behavior_score === 'number' ? notes.behavior_score : null },
+  ];
+  const hasScores = scores.some((s) => s.val !== null);
+
+  const hasAnyContent =
+    mood ||
+    hasScores ||
+    activities.length > 0 ||
+    notes.observations ||
+    notes.tantrums_observed ||
+    notes.resolution_notes ||
+    notes.what_worked ||
+    notes.homework;
+
+  if (!hasAnyContent) return null;
+
+  return (
+    <>
+      <SectionHeading>Session Observations & Clinical Progress</SectionHeading>
+      <Panel>
+        {/* Mood & Follow-up Row */}
+        <View style={obsStyles.topRow}>
+          {mood ? (
+            <Tag tone="teal" size="compact">
+              Mood: {mood}
+            </Tag>
+          ) : (
+            <View />
+          )}
+          {followUp && !isParent ? (
+            <Tag tone="amber" size="compact">
+              Follow-up Required
+            </Tag>
+          ) : null}
+        </View>
+
+        {/* 4-Domain Scores */}
+        {hasScores ? (
+          <View style={obsStyles.scoreRow}>
+            {scores.map(
+              (s) =>
+                s.val !== null && (
+                  <View key={s.label} style={obsStyles.scoreTile}>
+                    <Text style={obsStyles.scoreTileLabel}>{s.label}</Text>
+                    <Text style={obsStyles.scoreTileVal}>{s.val}</Text>
+                    <Text style={obsStyles.scoreTileMax}>/ 10</Text>
+                  </View>
+                )
+            )}
+          </View>
+        ) : null}
+
+        {/* Activities Performed */}
+        {activities.length > 0 ? (
+          <View style={{ marginTop: space.sm }}>
+            <Text style={obsStyles.fieldLabel}>Activities Performed</Text>
+            <View style={obsStyles.activityPillContainer}>
+              {activities.map((act, i) => (
+                <View key={i} style={obsStyles.activityPill}>
+                  <Text style={obsStyles.activityPillText}>{act}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {/* General Observations */}
+        {typeof notes.observations === 'string' && notes.observations.trim() ? (
+          <Labeled label="General observations" value={notes.observations} icon="activity" />
+        ) : null}
+
+        {/* Tantrums & Dysregulation */}
+        {!isParent && typeof notes.tantrums_observed === 'string' && notes.tantrums_observed.trim() ? (
+          <Labeled label="Observed tantrums & dysregulation" value={notes.tantrums_observed} icon="alert-circle" />
+        ) : null}
+
+        {/* Resolution Notes */}
+        {!isParent && typeof notes.resolution_notes === 'string' && notes.resolution_notes.trim() ? (
+          <Labeled label="Resolution & de-escalation notes" value={notes.resolution_notes} icon="check-circle" />
+        ) : null}
+
+        {/* What Worked */}
+        {typeof notes.what_worked === 'string' && notes.what_worked.trim() ? (
+          <Labeled label="What worked (strengths)" value={notes.what_worked} icon="check" />
+        ) : null}
+
+        {/* Homework */}
+        {typeof notes.homework === 'string' && notes.homework.trim() ? (
+          <Labeled label="Homework & home reinforcement" value={notes.homework} icon="file-text" />
+        ) : null}
+
+        {/* Private Clinical Progress Log */}
+        {!isParent && typeof notes.progress_log === 'string' && notes.progress_log.trim() ? (
+          <Labeled label="Private progress log (internal)" value={notes.progress_log} icon="lock" />
+        ) : null}
+      </Panel>
+    </>
+  );
+}
+
+const obsStyles = StyleSheet.create({
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: space.sm,
+  },
+  scoreRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
+    marginBottom: space.md,
+  },
+  scoreTile: {
+    flex: 1,
+    minWidth: 65,
+    backgroundColor: color.surfaceMuted,
+    borderRadius: round.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.xs,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  scoreTileLabel: {
+    fontSize: typography.size.tiny,
+    color: color.inkSecondary,
+    marginBottom: 2,
+  },
+  scoreTileVal: {
+    fontSize: typography.size.titleSm,
+    fontWeight: typography.weight.heavy,
+    color: color.primary,
+  },
+  scoreTileMax: {
+    fontSize: 9,
+    color: color.inkMuted,
+  },
+  fieldLabel: {
+    fontSize: typography.size.tiny,
+    fontWeight: typography.weight.bold,
+    color: color.inkSecondary,
+    marginBottom: space.xs,
+    textTransform: 'uppercase',
+  },
+  activityPillContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
+    marginBottom: space.sm,
+  },
+  activityPill: {
+    backgroundColor: color.primaryPale,
+    borderRadius: round.full,
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
+  },
+  activityPillText: {
+    fontSize: typography.size.tiny,
+    fontWeight: typography.weight.medium,
+    color: color.primary,
+  },
+});
 
 const styles = StyleSheet.create({
   headerRow: {
