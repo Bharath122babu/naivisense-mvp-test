@@ -288,15 +288,12 @@ def payment_summary(currency:str=Query('INR',pattern=r'^[A-Za-z]{3}$'),user=Depe
     selected.update(total_payments=selected['count'],total_collected_paise=selected['total_paid_paise'],totals_by_currency={key:groups[key] for key in sorted(groups)})
     return selected
 @payments_router.get("")
-def payment_list(parentId:str|None=None,childId:str|None=None,status:Literal['pending','paid','failed','refunded']|None=None,parent_id:str|None=None,child_id:str|None=None,user=Depends(require_roles("center_head","parent","therapist","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+def payment_list(parentId:str|None=None,childId:str|None=None,status:Literal['pending','paid','failed','refunded']|None=None,parent_id:str|None=None,child_id:str|None=None,user=Depends(require_roles("center_head","parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     parentId=_query_alias(parentId,parent_id,'parent');childId=_query_alias(childId,child_id,'child')
     q=db.query(models.Payment).filter_by(center_id=center_id_for(user));
     if user.role=="parent":
         if parentId and parentId!=user.id:raise AppError(403,'FORBIDDEN','Payment filter must reference your own family')
         q=q.filter_by(parent_id=user.id)
-    elif user.role in {"therapist","lead_therapist"}:
-        q=q.filter(child_scope(db,user,models.Payment.child_id))
-        if parentId:ensure_same_center_user(db,user,parentId,{"parent"});q=q.filter_by(parent_id=parentId)
     elif parentId:
         ensure_same_center_user(db,user,parentId,{"parent"});q=q.filter_by(parent_id=parentId)
     if childId:get_child(db,user,childId);q=q.filter_by(child_id=childId)
