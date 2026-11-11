@@ -154,11 +154,11 @@ export default function More() {
       roles: ['center_head', 'platform_admin'],
     },
     {
-      label: 'Google Calendar Integration',
-      description: 'Synchronization status with centre calendars',
+      label: 'Appointment Calendar & Google Sync',
+      description: 'Day & 7-day clinical agenda, schedule sessions, and Google Calendar sync',
       href: '/(app)/calendar',
       icon: 'calendar',
-      roles: ['center_head'],
+      roles: ['parent', 'center_head', 'therapist', 'lead_therapist', 'dietician', 'clinical_psychologist'],
     },
     {
       label: 'Partner Centres',

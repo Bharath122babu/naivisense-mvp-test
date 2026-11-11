@@ -151,6 +151,47 @@ export function childAge(child: Child): number | null {
     (today.getMonth() === parsed.getMonth() && today.getDate() < parsed.getDate()) ? 1 : 0));
 }
 
+export interface CalendarContext {
+  timezone: string;
+  center_now: string;
+  online_booking_requires_google: boolean;
+  calendar_authority: string;
+}
+
+export interface GoogleCalendarStatus {
+  configured: boolean;
+  connected: boolean;
+  state: string;
+  email?: string | null;
+  connected_at?: string | null;
+  last_success_at?: string | null;
+  calendar?: string;
+  sync_offline: boolean;
+  scope?: string;
+  counts?: Record<string, number>;
+  connection_verified: boolean;
+}
+
+export interface CentreProfile {
+  center_name: string;
+  address?: string | null;
+  city?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+  timezone: string;
+  centre_code?: string;
+  status?: string;
+  status_reason?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  geofence_m?: number | null;
+  registration_number?: string | null;
+  registration_doc_url?: string | null;
+  registration_doc_url_signed?: string | null;
+}
+
+export type TherapistDocumentType = 'photo' | 'degree' | 'identity';
+
 /** Display the centre's authoritative wall time, not the handset's timezone. */
 export function sessionCentreDate(session: Session): string {
   const zone = session.center_timezone?.trim();

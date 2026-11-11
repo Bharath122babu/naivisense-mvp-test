@@ -1,5 +1,25 @@
 import { api } from '../api/session';
-import type { Child, ChatMessage, ChatThread, DietPlan, HomePlan, Notice, Session, SessionFeedback, TaskLog, User, Concern, VideoItem, AiHomePlanDraft, AlertItem, ProgressReportData } from './domain';
+import type {
+  Child,
+  ChatMessage,
+  ChatThread,
+  DietPlan,
+  HomePlan,
+  Notice,
+  Session,
+  SessionFeedback,
+  TaskLog,
+  User,
+  Concern,
+  VideoItem,
+  AiHomePlanDraft,
+  AlertItem,
+  ProgressReportData,
+  CalendarContext,
+  GoogleCalendarStatus,
+  CentreProfile,
+  TherapistDocumentType,
+} from './domain';
 import { paths } from './paths';
 
 /** The server remains the source of truth; all roles use the same API with RBAC. */
@@ -17,6 +37,15 @@ export const data = {
     upcoming: () => api.get<Session[]>('/sessions/upcoming'),
     today: () => api.get<Session[]>('/sessions/today'),
     one: (id: string) => api.get<Session>(`/sessions/${encodeURIComponent(id)}`),
+    calendar: (query: { from_date: string; to_date: string; child_id?: string; therapist_id?: string; mode?: string; status?: string }) =>
+      api.get<Session[]>('/sessions/calendar', query),
+    calendarContext: () => api.get<CalendarContext>('/sessions/calendar-context'),
+    calendarDetail: (sid: string) => api.get<Session & { calendar_detail?: Record<string, unknown> }>(`/sessions/${encodeURIComponent(sid)}/calendar-detail`),
+    calendarRetry: (sid: string) => api.post<Session>(`/sessions/${encodeURIComponent(sid)}/calendar-retry`, undefined, { idempotent: false }),
+    calendarRestore: (sid: string) => api.post<Session>(`/sessions/${encodeURIComponent(sid)}/calendar-restore`, undefined, { idempotent: false }),
+    create: (payload: Record<string, unknown>) => api.post<Session>('/sessions', payload),
+    update: (id: string, values: Record<string, unknown>) => api.patch<Session>(`/sessions/${encodeURIComponent(id)}`, values),
+    cancel: (id: string, ifMatch?: string) => api.delete<Session>(`/sessions/${encodeURIComponent(id)}`, ifMatch ? { ifMatch } : undefined),
     pending: (childId: string) => api.get<Session[]>(`/parent/child/${encodeURIComponent(childId)}/sessions/pending-attendance`),
     notes: (id: string) => api.get<Record<string, unknown>>(`/parent/session/${encodeURIComponent(id)}/notes`),
     feedback: (id: string) => api.get<SessionFeedback>(`/sessions/${encodeURIComponent(id)}/feedback`),
@@ -51,14 +80,28 @@ export const data = {
     updateName: (name: string) => api.patch<User>('/users/me', { name }),
     staff: (role?: string) => api.get<User[]>('/users/staff', role ? { role } : undefined),
     therapists: () => api.get<Record<string, unknown>[]>('/users/therapists-overview'),
-    deleted: () => api.get<User[]>('/users/deleted'),
+    deleted: (role?: string) => api.get<User[]>('/users/deleted', role ? { role } : undefined),
+    restore: (id: string) => api.post<User>(`/users/${encodeURIComponent(id)}/restore`, undefined, { idempotent: false }),
+    delete: (id: string) => api.delete<{ success: boolean }>(`/users/${encodeURIComponent(id)}`),
+    resendInvite: (id: string) => api.post<{ _id: string; invite_url: string }>(`/users/${encodeURIComponent(id)}/resend-invite`, undefined, { idempotent: false }),
+    therapistDoc: (userId: string, docType: TherapistDocumentType, formData: FormData) =>
+      api.post<Record<string, unknown>>(`/users/therapists/${encodeURIComponent(userId)}/${encodeURIComponent(docType)}`, formData, { idempotent: false }),
   },
   centre: {
-    profile: () => api.get<Record<string, unknown>>('/centre'),
+    profile: () => api.get<CentreProfile>('/centre'),
+    update: (values: Record<string, unknown>) => api.patch<CentreProfile>('/centre', values),
+    uploadDoc: (formData: FormData) => api.post<CentreProfile>('/centre/registration-doc', formData, { idempotent: false }),
     requests: () => api.get<Record<string, unknown>[]>('/centre/join-requests'),
     referenceJobs: () => api.get<Record<string, unknown>[]>('/rag/jobs'),
     paymentsSummary: () => api.get<Record<string, unknown>>('/payments/summary'),
     approvals: () => api.get<Record<string, unknown>[]>('/admin/centres'),
+  },
+  google: {
+    auth: (platform?: 'web' | 'android') => api.get<{ url: string }>('/google/auth', { platform: platform || 'web' }),
+    status: () => api.get<GoogleCalendarStatus>('/google/status'),
+    preferences: (data: { sync_offline: boolean }) => api.put<{ sync_offline: boolean; queued: number }>('/google/preferences', data),
+    disconnect: () => api.delete<Record<string, unknown>>('/google/connection'),
+    syncUpcoming: () => api.post<{ queued: number; skipped: number }>('/google/sync-upcoming'),
   },
   utility: {
     notifications: () => api.get<Notice[]>('/notifications'),

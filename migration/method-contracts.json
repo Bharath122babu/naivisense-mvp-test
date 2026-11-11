@@ -1,6 +1,6 @@
 {
   "stage": "static_method_contract",
-  "checked": 131,
+  "checked": 149,
   "unresolved": 12,
   "missing": [],
   "unresolvedExamples": [
@@ -11,10 +11,10 @@
     "expo\\app\\(app)\\diet\\requests.tsx:108",
     "expo\\app\\(app)\\enrollments.tsx:48",
     "expo\\app\\(app)\\members\\index.tsx:185",
-    "expo\\app\\(app)\\members\\new.tsx:63",
+    "expo\\app\\(app)\\members\\new.tsx:159",
     "expo\\app\\(app)\\reference-jobs.tsx:113",
     "expo\\app\\(auth)\\join-centre.tsx:46",
     "expo\\src\\api\\workflows.ts:172 (administrative action is a typed enum; requires runtime test)",
-    "expo\\src\\data\\repositories.ts:8"
+    "expo\\src\\data\\repositories.ts:28"
   ]
 }

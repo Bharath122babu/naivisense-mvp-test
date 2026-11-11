@@ -391,6 +391,7 @@ export function Input({
   hint,
   error,
   icon,
+  editable = true,
 }: {
   label: string;
   value: string;
@@ -403,6 +404,7 @@ export function Input({
   hint?: string;
   error?: string | null;
   icon?: IconName;
+  editable?: boolean;
 }) {
   const [isFocused, setIsFocused] = useState(false);
 
@@ -427,6 +429,7 @@ export function Input({
         ) : null}
         <TextInput
           accessibilityLabel={label}
+          editable={editable}
           value={value}
           onChangeText={onChange}
           onFocus={() => setIsFocused(true)}

@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { data } from '../../src/data/repositories';
-import type { Child, Session, HomePlan, Notice, User, Concern } from '../../src/data/domain';
+import type { Child, Session, HomePlan, Notice, User, Concern, CentreProfile } from '../../src/data/domain';
 import { firstName, recordId, roleTitle } from '../../src/data/domain';
 import { useRemote } from '../../src/hooks/useRemote';
 import {
@@ -483,7 +483,7 @@ function CenterHeadDashboard({ user }: { user: User }) {
   const router = useRouter();
   const id = recordId(user);
 
-  const centre = useRemote<Record<string, unknown>>(() => data.centre.profile(), [id]);
+  const centre = useRemote<CentreProfile>(() => data.centre.profile(), [id]);
   const children = useRemote<Child[]>(() => data.children.list(), [id]);
   const staff = useRemote<User[]>(() => data.users.staff(), [id]);
   const requests = useRemote<Record<string, unknown>[]>(() => data.centre.requests(), [id]);
@@ -493,7 +493,7 @@ function CenterHeadDashboard({ user }: { user: User }) {
     await Promise.allSettled([centre.reload(), children.reload(), staff.reload(), requests.reload()]);
   };
 
-  const centreName = String(centre.data?.center_name || centre.data?.name || 'Care Centre');
+  const centreName = String(centre.data?.center_name || 'Care Centre');
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} tintColor={color.primary} />}>

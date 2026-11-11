@@ -198,10 +198,20 @@ export default function EnrollmentManagement() {
         <Action
           compact
           secondary={!showDeleted}
-          label="Archived Enrolments"
+          label="Archived Records (Deleted)"
           onPress={() => setShowDeleted(true)}
         />
       </View>
+
+      {showDeleted && (
+        <View style={{ marginVertical: 8 }}>
+          <NoticeBanner
+            tone="warning"
+            title="30-Day Recovery Period"
+            message="Deleted profiles stay here for 30 days and can be restored any time. After 30 days they're permanently deleted automatically."
+          />
+        </View>
+      )}
 
       <InlineError message={actionError} />
 
