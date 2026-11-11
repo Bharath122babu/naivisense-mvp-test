@@ -116,7 +116,8 @@ export class ApiClient {
     }
     this.storage = options.storage;
     this.operations = options.operations;
-    this.fetchFn = options.fetchFn ? options.fetchFn : (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init);
+    const rawFetch = options.fetchFn ?? globalThis.fetch;
+    this.fetchFn = (input: RequestInfo | URL, init?: RequestInit) => rawFetch.call(globalThis, input, init);
     this.onRevoked = options.onRevoked;
   }
   setRevokedHandler(handler?: (userId: string) => void) { this.onRevoked = handler; }

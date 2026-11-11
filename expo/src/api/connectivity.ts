@@ -8,7 +8,8 @@ export async function checkBackendReady(apiBaseUrl: string, fetchFn: typeof fetc
   try {
     let response: Response;
     try {
-      response = await fetchFn(endpoint.origin + '/ready', {
+      const safeFetch = (input: RequestInfo | URL, init?: RequestInit) => (fetchFn ?? globalThis.fetch).call(globalThis, input, init);
+      response = await safeFetch(endpoint.origin + '/ready', {
         method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal,
       });
     } catch {
