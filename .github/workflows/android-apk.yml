@@ -1,0 +1,98 @@
+name: Build Android APK
+
+# Builds the Capacitor shell that loads the Cloudflare Pages site.
+# Run it from the Actions tab ("Run workflow"), or push a tag such as v1.0.0.
+# Repository variable NAIVISENSE_APP_URL = your Pages origin, e.g. https://naivisense.pages.dev
+# Optional signing secrets (a signed release APK is built when all four are set; otherwise a debug APK):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Cloudflare Pages origin (overrides the NAIVISENSE_APP_URL variable)"
+        required: false
+        type: string
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Frontend/capacitor
+    env:
+      NAIVISENSE_APP_URL: ${{ inputs.app_url || vars.NAIVISENSE_APP_URL }}
+      APP_VERSION_CODE: ${{ github.run_number }}
+      APP_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('1.0.{0}', github.run_number) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require the app URL
+        run: |
+          case "$NAIVISENSE_APP_URL" in
+            https://*) echo "Building for $NAIVISENSE_APP_URL" ;;
+            *) echo "::error::Set the NAIVISENSE_APP_URL repository variable (or the app_url input) to your https:// Pages origin."; exit 1 ;;
+          esac
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/capacitor/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The runner image already ships the Android SDK; accepting licences lets Gradle fetch any missing platform.
+      - name: Accept Android SDK licences
+        run: yes | "$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)" --licenses > /dev/null || true
+
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync the web shell into the Android project
+        run: npm run sync
+
+      - name: Decode signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "task=assembleRelease" >> "$GITHUB_OUTPUT"
+            echo "kind=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "No signing secrets configured: building a debug APK."
+            echo "task=assembleDebug" >> "$GITHUB_OUTPUT"
+            echo "kind=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
+        working-directory: Frontend/capacitor/android
+        run: ./gradlew ${{ steps.signing.outputs.task }} --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: naivisense-${{ steps.signing.outputs.kind }}-apk
+          path: Frontend/capacitor/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,105 @@
+# Render Blueprint: the FastAPI backend (free web service) and its PostgreSQL database.
+# Deploy: Render dashboard > New > Blueprint > pick this repository. Render asks for every
+# variable marked `sync: false` before the first deploy. See README.md for each value.
+#
+# FREE TIER CAVEATS
+#  - The web service sleeps after ~15 minutes without traffic. Ping /health every 10 minutes
+#    (cron-job.org) to keep it awake. Background jobs only run while it is awake.
+#  - The free PostgreSQL database EXPIRES 30 days after creation (14-day grace to upgrade).
+#    Upgrade it to a paid plan before then, or the data is deleted.
+databases:
+  - name: naivisense-db
+    plan: free
+    databaseName: naivisense
+    user: naivisense_owner
+
+services:
+  - type: web
+    name: naivisense-api
+    runtime: python
+    plan: free
+    rootDir: Backend
+    buildCommand: pip install -r requirements.lock
+    startCommand: sh scripts/render_start.sh
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.4
+      - key: ENVIRONMENT
+        value: production
+
+      # --- Database (owner URL is injected; the API itself runs as the restricted naivisense_app role) ---
+      - key: DATABASE_URL
+        fromDatabase:
+          name: naivisense-db
+          property: connectionString
+      - key: REQUIRE_POSTGRES
+        value: "true"
+      - key: AUTO_CREATE_SCHEMA
+        value: "false"
+      - key: RUNTIME_DB_PASSWORD
+        generateValue: true
+      # Set to "true" only if the first deploy fails with a role-creation error (see README, Troubleshooting).
+      - key: DATABASE_SINGLE_ROLE
+        value: "false"
+
+      # --- Signing and encryption secrets: generated once by Render, all different ---
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: GOOGLE_OAUTH_STATE_SECRET
+        generateValue: true
+      - key: FIELD_ENCRYPTION_KEY
+        generateValue: true
+
+      # --- Frontend origin: your Cloudflare Pages URL, e.g. https://naivisense.pages.dev ---
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+
+      # --- Runtime shape for a single free instance behind Render's proxy ---
+      - key: API_WORKERS
+        value: "1"
+      - key: JOBS_ENABLED
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: UPLOAD_DIR
+        value: /tmp/naivisense/uploads
+      - key: LOG_DIR
+        value: /tmp/naivisense/logs
+      - key: MEDIA_CACHE_MAX_BYTES
+        value: "268435456"
+
+      # --- Media: Cloudflare R2 (the free instance has no persistent disk) ---
+      - key: MEDIA_STORAGE_BACKEND
+        value: r2
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      # No ClamAV on the free tier: uploads are accepted unscanned (size/type checks still apply).
+      - key: ALLOW_UNSCANNED_UPLOADS
+        value: "true"
+
+      # --- AI (Gemini) ---
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_GENERATION_PROVIDER
+        value: gemini
+      - key: AI_APPROVED_PROVIDERS
+        value: gemini
+      - key: AI_CLINICAL_TASKS_ENABLED
+        value: "true"
+      - key: AI_REFERENCE_PROCESSING_ENABLED
+        value: "true"
+
+      # Email is intentionally not configured: invitations are shared as links by the inviter.
+      # To enable email later add RECOVERY_SMTP_HOST, _PORT, _USER, _PASSWORD and _FROM together.

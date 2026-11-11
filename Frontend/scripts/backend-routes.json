@@ -1,0 +1,1502 @@
+{
+ "routers": [
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/admin/centres",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/admin/centres/{centre_id}/approve",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/admin/centres/{centre_id}/reactivate",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/admin/centres/{centre_id}/reject",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/admin/centres/{centre_id}/resend-invite",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/admin/centres/{centre_id}/suspend",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/admin/jobs",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/admin/jobs/{job_id}/disposition",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/chat",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/ai/children/resolve",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/diet-summary",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/ai/drafts",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/ai/drafts/{i}/approve",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/home-plan",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/insights",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/insights-v2",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/plan",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/plan/{draft_id}/approve",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/reinforcement-activities",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/ai/status",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/ai/therapy-plan",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/alerts",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/alerts",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/alerts/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/assessments",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/assessments",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/assessments/{assessment_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/assessments/{child_id}/latest",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/attendance",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/attendance/google-meet",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/attendance/manual",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/attendance/parent-checkin",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/attendance/update-status",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/accept-invite",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/change-password",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/forgot-password",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/join-requests",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/join-status",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/login",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/logout",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/logout-all",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/auth/me",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/refresh",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/resend-verification",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/reset-password",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/auth/verify-email",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/centre",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/centre",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/centre/join-requests",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/centre/join-requests/{ident}/decision",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/centre/registration-doc",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/chatbot",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/chatbot/thread",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/chatbot/thread/{i}/close",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/chatbot/thread/{i}/messages",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/chatbot/thread/{i}/messages",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/children",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/children",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/children/deleted",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/children/{child_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/children/{child_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/children/{child_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/children/{child_id}/ai-consent",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/children/{child_id}/ai-consent",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/children/{child_id}/consent-history",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/children/{child_id}/photo",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/children/{child_id}/restore",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/children/{child_id}/snapshot",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/concerns",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/concerns",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/concerns/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/diet-plans",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/diet-plans/active",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/diet-plans/drafts/{draft_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/diet-plans/drafts/{draft_id}/approve",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/diet-plans/drafts/{draft_id}/update",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/diet-plans/pending",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/diet-plans/{child_id}/ai-draft",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/diet-plans/{plan_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/diet-plans/{plan_id}/meal-logs",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/diet-plans/{plan_id}/meals/{meal_id}/log",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/diet-requests",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/diet-requests",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/diet-requests/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/form-drafts/{key}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/form-drafts/{key}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/form-drafts/{key}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/goals",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/goals",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/goals/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/goals/{i}/history",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/google/auth",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/google/calendar",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/google/calendar",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/google/calendar/{event_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/google/callback",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/google/check-upcoming",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/google/connection",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/google/meet",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/google/preferences",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/google/retain-old-events",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/google/status",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/google/sync-upcoming",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/home-plans",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/home-plans/active",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/home-plans/drafts/{draft_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/home-plans/drafts/{draft_id}/approve",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/home-plans/pending",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/home-plans/{child_id}/ai-draft",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/home-plans/{plan_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/home-plans/{plan_id}/task-logs",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/home-plans/{plan_id}/tasks/{task_id}/log",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/home-plans/{plan_id}/tasks/{task_id}/log",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/media/{category}/{key}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/notifications",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/notifications",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/notifications/{i}/read",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/child/{cid}/homework",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/child/{cid}/progress",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/child/{cid}/schedule",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/child/{cid}/sessions/history",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/child/{cid}/sessions/pending-attendance",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/child/{cid}/sessions/upcoming",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/dashboard",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/parent/session/{sid}/notes",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/payments",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/payments",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/payments/summary",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/payments/{i}/status",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/rag",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/rag",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/rag/chunks",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/rag/jobs",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/rag/jobs",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/rag/jobs/{jid}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/rag/jobs/{jid}/retry",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/rag/{document_id}/publication",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/reports/progress",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/reviews",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/reviews",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/reviews/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/reviews/{i}/history",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/session-change-requests",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/session-change-requests/{rid}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/session-feedback",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/session-feedback/mine",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/session-feedback/pending",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/session-feedback/summary",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/session-feedback/{fid}/reply",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/session-follow-ups",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/session-notes/{sid}/notes",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/session-notes/{sid}/notes",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/session-notes/{sid}/notes",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/session-timings",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/session-timings/{tid}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/session-timings/{tid}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/sessions",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/calendar",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/calendar-booking-preview",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/calendar-context",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/next",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/notes-owed-count",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/pending-attendance",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/today",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/upcoming",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/sessions/{sid}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/{sid}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/sessions/{sid}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/{sid}/calendar-detail",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/sessions/{sid}/calendar-restore",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/sessions/{sid}/calendar-retry",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/sessions/{sid}/change-requests",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/{sid}/feedback",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/sessions/{sid}/feedback",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/sessions/{sid}/feedback",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/sessions/{sid}/follow-up",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/{sid}/follow-up-options",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/sessions/{sid}/note-draft",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/sessions/{sid}/note-draft",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/sessions/{sid}/note-draft",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/sessions/{sid}/notes",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/sessions/{sid}/outcome",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/settings",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/settings/{key}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/settings/{key}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/settings/{key}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/users",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/center-heads",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/users/deleted",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/users/me",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/users/me",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/me/photo",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/parents",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/users/staff",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/staff",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/therapists",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/users/therapists-overview",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/therapists/{user_id}/{doc_type}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/users/{user_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/users/{user_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/users/{user_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/{user_id}/resend-invite",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/users/{user_id}/restore",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/verification/pending",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/verification/{log_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/verification/{log_id}/history",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/videos",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/videos",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/videos/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/videos/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/videos/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/videos/{i}/assign",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/videos/{i}/assign/{cid}",
+   "declared_prefix": ""
+  }
+ ]
+}

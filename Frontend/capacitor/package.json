@@ -1,0 +1,22 @@
+{
+  "name": "naivisense-android-shell",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capacitor Android shell that loads the NaiviSense web app from Cloudflare Pages.",
+  "scripts": {
+    "assets": "node scripts/make-brand-assets.cjs && capacitor-assets generate --android --iconBackgroundColor '#F5F8FC' --iconBackgroundColorDark '#F5F8FC' --splashBackgroundColor '#F5F8FC' --splashBackgroundColorDark '#F5F8FC'",
+    "prepare:web": "node scripts/prepare-web.cjs",
+    "sync": "npm run prepare:web && cap sync android",
+    "build:debug": "npm run sync && cd android && ./gradlew assembleDebug",
+    "build:release": "npm run sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/cli": "8.6.0",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/splash-screen": "8.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0"
+  }
+}

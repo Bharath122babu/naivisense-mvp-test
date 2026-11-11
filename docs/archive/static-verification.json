@@ -1,0 +1,13 @@
+{
+  "stage": "static_only",
+  "checkedSourceModules": 81,
+  "sourceRoutes": 44,
+  "apiCallPaths": 62,
+  "backendRouteDecorators": 208,
+  "routeNavigationReferences": 28,
+  "missingImports": [],
+  "syntaxErrors": [],
+  "missingRoutes": [],
+  "unmatchedAPIs": [],
+  "warning": "No npm install, Android/iOS build, emulator, actual API contract test, media/permission test or screenshot comparison performed."
+}
