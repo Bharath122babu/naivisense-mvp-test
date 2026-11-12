@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Notice, Role } from '../../data/domain';
 import { prettyDate } from '../../data/domain';
 import { borders, colors, space, typography, typographyStyles } from '../../theme/tokens';
@@ -31,12 +31,8 @@ export function NotificationItem({
   const unread = !isRead;
   const target = resolveNotificationTarget(notice, role);
 
-  return (
-    <Card
-      variant={target ? 'interactive' : 'standard'}
-      style={[localStyles.card, unread && localStyles.cardUnread]}
-      onPress={target && onOpenTarget ? () => onOpenTarget(notice, target) : undefined}
-    >
+  const summaryContent = (
+    <View style={localStyles.summaryBlock}>
       <View style={localStyles.headerRow}>
         <View style={localStyles.categoryGroup}>
           <UnreadIndicator unread={unread} />
@@ -54,6 +50,23 @@ export function NotificationItem({
       {notice.body || notice.message ? (
         <Text style={localStyles.body}>{notice.body || notice.message}</Text>
       ) : null}
+    </View>
+  );
+
+  return (
+    <Card variant="standard" style={[localStyles.card, unread && localStyles.cardUnread]}>
+      {target && onOpenTarget ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={notice.title || 'Open notification'}
+          onPress={() => onOpenTarget(notice, target)}
+          style={({ pressed }) => [pressed && localStyles.pressed]}
+        >
+          {summaryContent}
+        </Pressable>
+      ) : (
+        summaryContent
+      )}
 
       <View style={localStyles.footerRow}>
         <Text style={localStyles.timestamp}>{prettyDate(notice.created_at)}</Text>
@@ -88,6 +101,12 @@ export function NotificationItem({
 const localStyles = StyleSheet.create({
   card: {
     gap: space.sm,
+  },
+  summaryBlock: {
+    gap: space.xs,
+  },
+  pressed: {
+    opacity: 0.78,
   },
   cardUnread: {
     borderLeftWidth: borders.thick + 1,
