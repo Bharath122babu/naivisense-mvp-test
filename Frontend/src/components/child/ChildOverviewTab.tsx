@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   EmptyState,
+  ExpandableSection,
   Labeled,
   NoticeBanner,
   ProgressIndicator,
@@ -336,13 +337,12 @@ export function ChildOverviewTab({
       {caps.canViewClinicalIntake && intakeSections.length > 0 ? (
         <>
           <SectionHeader title="Clinical Intake Baseline" count={intakeSections.length} />
-          {intakeSections.map((section) => (
-            <Card
+          {intakeSections.map((section, idx) => (
+            <ExpandableSection
               key={section.key}
-              variant="standard"
-              leadingIcon={section.icon}
               title={section.title}
-              padding="compact"
+              leadingIcon={section.icon}
+              defaultExpanded={idx === 0}
               style={localStyles.teamCard}
             >
               {section.fields.map((f) => (
@@ -351,7 +351,7 @@ export function ChildOverviewTab({
                   <Text style={localStyles.intakeVal}>{f.value}</Text>
                 </View>
               ))}
-            </Card>
+            </ExpandableSection>
           ))}
         </>
       ) : null}

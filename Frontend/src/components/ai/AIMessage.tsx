@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import type { AiContextSource } from '../../data/domain';
 import { prettyDate } from '../../data/domain';
+import { useScreenEntrance } from '../../motion/hooks';
 import { borders, colors, radius, space, typography, typographyStyles } from '../../theme/tokens';
 import { Button, Tag } from '../Ui';
 
@@ -30,6 +31,7 @@ export function AIMessage({
 }: AIMessageProps) {
   const [copied, setCopied] = useState(false);
   const [copyUnsupported, setCopyUnsupported] = useState(false);
+  const { animatedStyle } = useScreenEntrance(true);
   const isUser = role === 'user';
 
   const handleCopy = async () => {
@@ -50,7 +52,13 @@ export function AIMessage({
   };
 
   return (
-    <View style={[localStyles.bubble, isUser ? localStyles.userBubble : localStyles.assistantBubble]}>
+    <Animated.View
+      style={[
+        localStyles.bubble,
+        isUser ? localStyles.userBubble : localStyles.assistantBubble,
+        animatedStyle,
+      ]}
+    >
       <View style={localStyles.headerRow}>
         <Tag tone={isUser ? 'teal' : 'blue'} size="compact">
           {senderLabel ?? (isUser ? 'You' : 'Clinical AI')}
@@ -110,7 +118,7 @@ export function AIMessage({
           ) : null}
         </View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 

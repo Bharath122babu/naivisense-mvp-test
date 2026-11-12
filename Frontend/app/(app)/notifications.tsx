@@ -182,7 +182,8 @@ export default function Notifications() {
         <RefreshControl
           refreshing={loading && items.length > 0}
           onRefresh={() => void loadNotifications(0, false)}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

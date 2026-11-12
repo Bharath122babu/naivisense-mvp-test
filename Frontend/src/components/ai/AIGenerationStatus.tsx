@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { usePulseOpacity, useScreenEntrance } from '../../motion/hooks';
 import { borders, colors, radius, space, typography, typographyStyles } from '../../theme/tokens';
 import { Button, LoadingIndicator, StatusBadge } from '../Ui';
 import type { AIGenerationStatusState } from './aiSpecs';
@@ -19,21 +20,27 @@ export function AIGenerationStatus({
   onCancel,
   onRetry,
 }: AIGenerationStatusProps) {
+  const isGenerating = status === 'generating';
+  const { opacityAnim } = usePulseOpacity(isGenerating, status !== 'idle');
+  const { animatedStyle } = useScreenEntrance(status !== 'idle');
+
   if (status === 'idle') return null;
 
   return (
-    <View
+    <Animated.View
       accessibilityLiveRegion="polite"
       style={[
         localStyles.container,
         status === 'failed' && localStyles.containerError,
         status === 'completed' && localStyles.containerSuccess,
         status === 'cancelled' && localStyles.containerWarning,
+        animatedStyle,
       ]}
     >
       <View style={localStyles.topRow}>
-        {status === 'generating' ? (
+        {isGenerating ? (
           <View style={localStyles.busyRow}>
+            <Animated.View style={[localStyles.statusDot, { opacity: opacityAnim }]} />
             <LoadingIndicator message={`Generating ${taskLabel} from verified child records…`} inline />
           </View>
         ) : (
@@ -88,7 +95,7 @@ export function AIGenerationStatus({
       {status === 'failed' && errorMessage ? (
         <Text style={localStyles.errorText}>{errorMessage}</Text>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -123,6 +130,15 @@ const localStyles = StyleSheet.create({
   busyRow: {
     flex: 1,
     minWidth: 180,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
+    backgroundColor: colors.accent,
   },
   actionsRow: {
     flexDirection: 'row',

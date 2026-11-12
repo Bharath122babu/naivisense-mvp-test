@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { colors, space, typography, typographyStyles } from '../../theme/tokens';
+import { useAnimatedNumericProgress } from '../../motion/hooks';
+import { colors, motion, space, typography, typographyStyles } from '../../theme/tokens';
 import type { DashboardTone } from '../dashboards/helpers';
 
 export interface ProgressRingProps {
@@ -39,11 +40,16 @@ export function ProgressRing({
 }: ProgressRingProps) {
   const hasValue = typeof percentage === 'number' && Number.isFinite(percentage);
   const clamped = hasValue ? Math.min(100, Math.max(0, Math.round(percentage))) : 0;
+  const animatedPct = useAnimatedNumericProgress(hasValue ? clamped : 0, {
+    durationMs: motion.duration.chart,
+    initialFromZero: true,
+  });
 
   const half = size / 2;
   const r = Math.max(8, half - strokeWidth / 2 - 1);
   const circumference = 2 * Math.PI * r;
-  const strokeDashoffset = hasValue ? circumference * (1 - clamped / 100) : circumference;
+  const renderedPct = hasValue ? animatedPct : 0;
+  const strokeDashoffset = hasValue ? circumference * (1 - renderedPct / 100) : circumference;
   const strokeColor = hasValue ? TONE_COLOR_MAP[tone] : colors.borderStrong;
 
   return (

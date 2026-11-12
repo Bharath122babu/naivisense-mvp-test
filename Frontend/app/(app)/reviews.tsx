@@ -386,7 +386,8 @@ export default function ReviewsScreen() {
         <RefreshControl
           refreshing={pending.loading || family.loading || changes.loading}
           onRefresh={() => void refreshAll()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

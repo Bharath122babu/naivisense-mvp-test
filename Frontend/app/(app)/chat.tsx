@@ -127,7 +127,8 @@ export default function Chat() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => void refreshAll()}
-            tintColor={colors.primary}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
           />
         }
       >

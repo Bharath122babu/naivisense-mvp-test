@@ -217,7 +217,8 @@ export default function DietQueue() {
         <RefreshControl
           refreshing={requests.loading}
           onRefresh={() => void requests.reload()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

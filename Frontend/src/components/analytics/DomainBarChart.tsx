@@ -1,6 +1,7 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { borders, colors, radius, space, typography, typographyStyles } from '../../theme/tokens';
+import React, { useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAnimatedProgress } from '../../motion/hooks';
+import { borders, colors, motion, radius, space, typography, typographyStyles } from '../../theme/tokens';
 import type { AssessmentDomainComparisonRow } from '../child/helpers';
 import { DOMAIN_SCORING_EXPLANATIONS } from './analyticsSpecs';
 import { Tag } from '../Ui';
@@ -11,6 +12,70 @@ export interface DomainBarChartProps {
   showUnmeasured?: boolean;
   onSelectDomain?: (row: AssessmentDomainComparisonRow) => void;
   previousLabel?: string;
+}
+
+function DomainBarTrack({
+  pct,
+  prevPct,
+  fillColor,
+}: {
+  pct: number;
+  prevPct: number | null;
+  fillColor: string;
+}) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const { progressAnim, prefersReducedMotion } = useAnimatedProgress(pct, {
+    durationMs: motion.duration.chart,
+    initialFrom: 'zero',
+  });
+
+  return (
+    <View style={localStyles.trackOuter}>
+      <View
+        style={localStyles.track}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w - trackWidth) > 0.5) {
+            setTrackWidth(w);
+          }
+        }}
+      >
+        {trackWidth > 0 && !prefersReducedMotion ? (
+          <Animated.View
+            style={[
+              localStyles.fill,
+              {
+                width: trackWidth,
+                backgroundColor: fillColor,
+                transform: [
+                  {
+                    translateX: progressAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-trackWidth / 2, 0],
+                    }),
+                  },
+                  { scaleX: progressAnim },
+                ],
+              },
+            ]}
+          />
+        ) : (
+          <View
+            style={[
+              localStyles.fill,
+              { width: `${pct}%`, backgroundColor: fillColor },
+            ]}
+          />
+        )}
+      </View>
+      {prevPct !== null ? (
+        <View
+          style={[localStyles.prevMarker, { left: `${prevPct}%` }]}
+          pointerEvents="none"
+        />
+      ) : null}
+    </View>
+  );
 }
 
 /**
@@ -74,22 +139,7 @@ export function DomainBarChart({
             </View>
 
             {hasCurrent ? (
-              <View style={localStyles.trackOuter}>
-                <View style={localStyles.track}>
-                  <View
-                    style={[
-                      localStyles.fill,
-                      { width: `${pct}%`, backgroundColor: fillColor },
-                    ]}
-                  />
-                </View>
-                {prevPct !== null ? (
-                  <View
-                    style={[localStyles.prevMarker, { left: `${prevPct}%` }]}
-                    pointerEvents="none"
-                  />
-                ) : null}
-              </View>
+              <DomainBarTrack pct={pct} prevPct={prevPct} fillColor={fillColor} />
             ) : null}
 
             {hasPrev ? (

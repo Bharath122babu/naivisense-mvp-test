@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { insertDictation, speechService, type SpeechStatus } from '../services/SpeechService';
+import { useReducedMotion } from '../theme/ThemeProvider';
 import { borders, colors, layout, radius, space, typography, typographyStyles } from '../theme/tokens';
 import { Icon } from './Icons';
 
@@ -19,16 +20,21 @@ export function VoiceDictationButton({
 }: VoiceDictationButtonProps) {
   const [status, setStatus] = useState<SpeechStatus>('idle');
   const [localError, setLocalError] = useState<string | null>(null);
-  const [pulse] = useState(() => new Animated.Value(1));
+  const pulse = useRef(new Animated.Value(1)).current;
+  const loopRef = useRef<Animated.CompositeAnimation | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const isListening = status === 'listening';
 
   useEffect(() => {
-    if (isListening) {
-      Animated.loop(
+    loopRef.current?.stop();
+    loopRef.current = null;
+
+    if (isListening && !prefersReducedMotion) {
+      const loop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulse, {
-            toValue: 1.15,
+            toValue: 1.12,
             duration: 600,
             useNativeDriver: true,
           }),
@@ -38,11 +44,20 @@ export function VoiceDictationButton({
             useNativeDriver: true,
           }),
         ])
-      ).start();
+      );
+      loopRef.current = loop;
+      loop.start();
     } else {
+      pulse.stopAnimation();
       pulse.setValue(1);
     }
-  }, [isListening, pulse]);
+
+    return () => {
+      loopRef.current?.stop();
+      loopRef.current = null;
+      pulse.stopAnimation();
+    };
+  }, [isListening, prefersReducedMotion, pulse]);
 
   useEffect(() => {
     return () => {

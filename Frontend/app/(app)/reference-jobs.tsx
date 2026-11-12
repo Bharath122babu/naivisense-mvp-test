@@ -169,7 +169,8 @@ export default function ReferenceJobs() {
         <RefreshControl
           refreshing={initial.loading}
           onRefresh={() => void initial.reload()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

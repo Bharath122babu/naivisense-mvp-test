@@ -169,7 +169,8 @@ export default function ConcernsScreen() {
         <RefreshControl
           refreshing={concerns.loading}
           onRefresh={() => void concerns.reload()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

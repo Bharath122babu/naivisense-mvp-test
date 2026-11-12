@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
-import { borders, colors, radius, space, typography, typographyStyles } from '../../theme/tokens';
+import { useScreenEntrance } from '../../motion/hooks';
+import { borders, colors, motion, radius, space, typography, typographyStyles } from '../../theme/tokens';
 import { Card, Tag } from '../Ui';
 
 export interface TrendChartPoint {
@@ -47,6 +48,8 @@ export function InteractiveTrendChart({
   emptyDetail = 'At least two completed measurements are required to display a directional trend.',
 }: InteractiveTrendChartProps) {
   const [selectedIndex, setSelectedIndex] = useState<number>(() => Math.max(0, points.length - 1));
+  const { animatedStyle: chartRevealStyle, prefersReducedMotion } = useScreenEntrance(true);
+  const inspectorOpacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (points.length === 0) return;
@@ -59,6 +62,24 @@ export function InteractiveTrendChart({
     }
     setSelectedIndex(points.length - 1);
   }, [points, highlightPointId]);
+
+  useEffect(() => {
+    if (prefersReducedMotion || points.length < 2) {
+      inspectorOpacity.setValue(1);
+      return;
+    }
+    inspectorOpacity.setValue(0.68);
+    const anim = Animated.timing(inspectorOpacity, {
+      toValue: 1,
+      duration: motion.duration.fast,
+      easing: Easing.bezier(...motion.easing.bezier.decelerate),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+  }, [selectedIndex, prefersReducedMotion, points.length, inspectorOpacity]);
 
   const formatVal = (val: number) =>
     decimals > 0 ? val.toFixed(decimals) : String(Math.round(val));
@@ -154,7 +175,12 @@ export function InteractiveTrendChart({
       </View>
 
       {/* Active Point Readout Banner */}
-      <View style={localStyles.inspectorRow}>
+      <Animated.View
+        style={[
+          localStyles.inspectorRow,
+          !prefersReducedMotion && { opacity: inspectorOpacity },
+        ]}
+      >
         <View style={localStyles.inspectorLeft}>
           <Text style={localStyles.inspectorDate}>{activePoint.fullLabel}</Text>
           {activePoint.meta ? (
@@ -167,9 +193,9 @@ export function InteractiveTrendChart({
           {formatVal(activePoint.value)}
           {unit}
         </Text>
-      </View>
+      </Animated.View>
 
-      <View style={localStyles.chartContainer}>
+      <Animated.View style={[localStyles.chartContainer, chartRevealStyle]}>
         <Svg
           width="100%"
           height={svgHeight}
@@ -266,7 +292,7 @@ export function InteractiveTrendChart({
             );
           })}
         </View>
-      </View>
+      </Animated.View>
 
       {/* Accessible Interactive Point Selector Pills */}
       <View style={localStyles.selectorStrip}>

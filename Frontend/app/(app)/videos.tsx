@@ -391,7 +391,8 @@ export default function ClinicalVideos() {
         <RefreshControl
           refreshing={listLoading && items.length > 0}
           onRefresh={() => void loadVideos(0, false)}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

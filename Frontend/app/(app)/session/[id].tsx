@@ -188,7 +188,8 @@ export default function SessionDetail() {
         <RefreshControl
           refreshing={isRefreshing}
           onRefresh={() => void refreshAll()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

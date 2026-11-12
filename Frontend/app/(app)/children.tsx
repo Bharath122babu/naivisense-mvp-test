@@ -31,7 +31,8 @@ export default function Children() {
         <RefreshControl
           refreshing={list.loading}
           onRefresh={() => void list.reload()}
-          tintColor={color.primary}
+          tintColor={color.teal}
+          colors={[color.teal]}
         />
       }
     >

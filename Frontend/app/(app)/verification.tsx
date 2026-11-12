@@ -209,7 +209,8 @@ export default function Verification() {
         <RefreshControl
           refreshing={pending.loading}
           onRefresh={() => void pending.reload()}
-          tintColor={color.primary}
+          tintColor={color.teal}
+          colors={[color.teal]}
         />
       }
     >

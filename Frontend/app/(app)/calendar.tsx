@@ -184,7 +184,8 @@ export default function AppointmentCalendar() {
         <RefreshControl
           refreshing={calendarSessions.loading}
           onRefresh={() => void Promise.allSettled([calendarSessions.reload(), context.reload()])}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

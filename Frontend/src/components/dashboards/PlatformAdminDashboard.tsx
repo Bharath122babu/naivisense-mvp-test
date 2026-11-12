@@ -310,7 +310,8 @@ export function PlatformAdminDashboard({ user }: { user: User }) {
         <RefreshControl
           refreshing={manualRefreshing}
           onRefresh={() => void refresh()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

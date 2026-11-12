@@ -137,7 +137,8 @@ export default function SessionsScreen() {
         <RefreshControl
           refreshing={list.loading}
           onRefresh={() => void handleRefresh()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >

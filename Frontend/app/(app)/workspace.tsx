@@ -289,7 +289,8 @@ export default function Workspace() {
                 selected ? drafts.reload() : Promise.resolve(),
               ])
             }
-            tintColor={colors.primary}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
           />
         }
       >

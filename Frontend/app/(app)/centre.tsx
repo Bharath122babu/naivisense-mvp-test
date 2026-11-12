@@ -206,7 +206,8 @@ export default function CentreProfileScreen() {
         <RefreshControl
           refreshing={profile.loading}
           onRefresh={() => void profile.reload()}
-          tintColor={colors.primary}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >
