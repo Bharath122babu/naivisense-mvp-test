@@ -66,6 +66,29 @@ def test_pending_checkin_matches_allowed_window(client,family):
     assert {row['_id'] for row in response.json()}==found
     assert all(row['hasPendingAttendance'] for row in response.json())
 
+    # Step 10 regression: upcoming, session detail, and calendar-detail endpoints must agree
+    # with the exact [scheduled_at - 30m, end_at + 2h] check-in window rather than flagging
+    # future sessions days ahead as pending attendance.
+    upcoming=client.get('/api/v1/sessions/upcoming',headers=family['P'])
+    assert upcoming.status_code==200,upcoming.text
+    upcoming_by_id={row['_id']:row for row in upcoming.json()}
+    assert upcoming_by_id[ids['early']]['hasPendingAttendance'] is True
+    assert upcoming_by_id[ids['future']]['hasPendingAttendance'] is False
+
+    child_upcoming=client.get(f"/api/v1/parent/child/{family['child']['_id']}/sessions/upcoming",headers=family['P'])
+    assert child_upcoming.status_code==200,child_upcoming.text
+    child_upcoming_by_id={row['_id']:row for row in child_upcoming.json()}
+    assert child_upcoming_by_id[ids['early']]['hasPendingAttendance'] is True
+    assert child_upcoming_by_id[ids['future']]['hasPendingAttendance'] is False
+
+    assert client.get(f"/api/v1/sessions/{ids['early']}",headers=family['P']).json()['hasPendingAttendance'] is True
+    assert client.get(f"/api/v1/sessions/{ids['future']}",headers=family['P']).json()['hasPendingAttendance'] is False
+    assert client.get(f"/api/v1/sessions/{ids['expired']}",headers=family['P']).json()['hasPendingAttendance'] is False
+    assert client.get(f"/api/v1/sessions/{ids['completed']}",headers=family['P']).json()['hasPendingAttendance'] is True
+    assert client.get(f"/api/v1/sessions/{ids['missed']}",headers=family['P']).json()['hasPendingAttendance'] is False
+    assert client.get(f"/api/v1/sessions/{ids['early']}/calendar-detail",headers=family['P']).json()['hasPendingAttendance'] is True
+    assert client.get(f"/api/v1/sessions/{ids['future']}/calendar-detail",headers=family['P']).json()['hasPendingAttendance'] is False
+
 def session(family,status='completed',future=False):
     now=datetime.now(timezone.utc);start=now+timedelta(days=2) if future else now-timedelta(days=1)
     with SessionLocal() as db:

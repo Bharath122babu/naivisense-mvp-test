@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { asMessage } from '../../src/api/client';
@@ -11,6 +11,7 @@ import { useRemote } from '../../src/hooks/useRemote';
 import {
   Action,
   AppHeader,
+  ConfirmationDialog,
   Empty,
   Heading,
   InlineError,
@@ -24,16 +25,25 @@ import {
   Tag,
   styles,
 } from '../../src/components/Ui';
-import { color, radius, typography } from '../../src/theme/tokens';
+import { color, colors, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
 import { useSafeBack } from '../../src/navigation/back';
 
 type Row = Record<string, unknown>;
 
-function CentreCard({ row, reload }: { row: Row; reload: () => Promise<void> }) {
+function CentreCard({
+  row,
+  reload,
+  onSuccess,
+}: {
+  row: Row;
+  reload: () => Promise<void>;
+  onSuccess: (message: string) => void;
+}) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<CentreStatusAction | null>(null);
   const status = String(row.status ?? '');
   const actions: CentreStatusAction[] =
     status === 'pending'
@@ -45,13 +55,14 @@ function CentreCard({ row, reload }: { row: Row; reload: () => Promise<void> }) 
       : [];
 
   async function transition(action: CentreStatusAction) {
+    setPendingAction(null);
     setBusy(true);
     setError(null);
     try {
       await workflows.transitionCentre(recordId(row), action, reason);
       setReason('');
       await reload();
-      Alert.alert('Status Updated', `Centre ${action} request completed successfully.`);
+      onSuccess(`Centre ${action} request completed successfully.`);
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -95,32 +106,34 @@ function CentreCard({ row, reload }: { row: Row; reload: () => Promise<void> }) 
 
       <View style={localStyles.actionRow}>
         {actions.map((action) => (
-          <View key={action} style={{ flex: 1 }}>
+          <View key={action} style={localStyles.actionCell}>
             <Action
               label={`${action.charAt(0).toUpperCase() + action.slice(1)} Centre`}
               danger={action === 'reject' || action === 'suspend'}
               busy={busy}
               disabled={(action === 'reject' || action === 'suspend') && reason.trim().length < 5}
-              onPress={() =>
-                Alert.alert(
-                  `Confirm ${action.toUpperCase()}`,
-                  action === 'suspend'
-                    ? 'Suspending this centre immediately revokes all active clinician and guardian sessions for this centre. Continue?'
-                    : `Apply action "${action}" to ${String(row.center_name ?? 'this centre')}?`,
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Confirm Action',
-                      style: action === 'suspend' || action === 'reject' ? 'destructive' : 'default',
-                      onPress: () => void transition(action),
-                    },
-                  ]
-                )
-              }
+              onPress={() => setPendingAction(action)}
             />
           </View>
         ))}
       </View>
+
+      <ConfirmationDialog
+        visible={pendingAction !== null}
+        title={pendingAction ? `Confirm ${pendingAction.toUpperCase()}` : ''}
+        message={
+          pendingAction === 'suspend'
+            ? 'Suspending this centre immediately revokes all active clinician and guardian sessions for this centre. Continue?'
+            : `Apply action "${pendingAction ?? ''}" to ${String(row.center_name ?? 'this centre')}?`
+        }
+        confirmLabel="Confirm Action"
+        destructive={pendingAction === 'suspend' || pendingAction === 'reject'}
+        loading={busy}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={() => {
+          if (pendingAction) void transition(pendingAction);
+        }}
+      />
     </Panel>
   );
 }
@@ -129,13 +142,23 @@ export default function Centres() {
   const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const list = useRemote(
     () => (state.user?.role === 'platform_admin' ? data.centre.approvals() : Promise.resolve([])),
     [state.user?._id]
   );
 
   return (
-    <Screen>
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={list.loading}
+          onRefresh={() => void list.reload()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <AppHeader
         title="Platform Centres"
         subtitle="Administrator Facility Registry"
@@ -155,11 +178,19 @@ export default function Centres() {
         />
       ) : (
         <>
+          {statusBanner ? (
+            <NoticeBanner tone="teal" title="Status Updated" message={statusBanner} />
+          ) : null}
           <SectionHeading count={list.data?.length}>Registered Healthcare Facilities</SectionHeading>
           <LoadState loading={list.loading} error={list.error} retry={() => void list.reload()}>
             {(list.data ?? []).length ? (
               (list.data ?? []).map((row) => (
-                <CentreCard key={recordId(row)} row={row} reload={list.reload} />
+                <CentreCard
+                  key={recordId(row)}
+                  row={row}
+                  reload={list.reload}
+                  onSuccess={setStatusBanner}
+                />
               ))
             ) : (
               <Empty
@@ -206,7 +237,12 @@ const localStyles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginTop: 4,
+  },
+  actionCell: {
+    flexGrow: 1,
+    minWidth: 136,
   },
 });

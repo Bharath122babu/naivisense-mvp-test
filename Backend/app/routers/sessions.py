@@ -9,7 +9,7 @@ from ..write_contracts import TimingWrite
 from .. import models
 from ..security import get_current_user, require_roles
 from ..tenancy import get_child, center_id_for, ensure_same_center_user, child_scope
-from ..serializers import iso, session_dict, session_notes, sessions_dict
+from ..serializers import iso, session_dict, session_notes, sessions_dict, with_pending_attendance
 from ..validation import parse_dt, bounded_num, ensure_time, THERAPY_TYPES
 from ..errors import AppError
 from ..contracts import SessionCreate, SessionUpdate, SessionNotes
@@ -160,7 +160,8 @@ def calendar(from_date:date,to_date:date,child_id:str|None=None,therapist_id:str
     if status:
         if status not in {'scheduled','completed','cancelled','no_show'}:raise AppError(422,'VALIDATION_ERROR','Invalid appointment status')
         q=q.filter_by(status=status)
-    return sessions_dict(db,page.rows(q.order_by(models.Session.scheduled_at,models.Session.id)),user)
+    rows=page.rows(q.order_by(models.Session.scheduled_at,models.Session.id))
+    return with_pending_attendance(db,rows,sessions_dict(db,rows,user))
 
 @router.get('/calendar-context')
 def calendar_context(user=Depends(get_current_user),db:Session=Depends(get_db,scope='function')):
@@ -205,7 +206,7 @@ def calendar_detail(sid:str,user=Depends(get_current_user),db:Session=Depends(ge
     if user.role=='center_head':
         from ..services.jobs import _calendar_audience
         result['calendar_detail']['invitation_recipients']=list(_calendar_audience(db,session)[2])
-    return result
+    return with_pending_attendance(db,[session],[result])[0]
 
 @router.post('/{sid}/calendar-retry')
 def calendar_retry(sid:str,user=Depends(require_roles('center_head','therapist')),
@@ -265,11 +266,8 @@ def create(data:SessionCreate=Body(...),user=Depends(require_roles("therapist","
 
 @router.get("/upcoming")
 def upcoming(user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    now=datetime.now(timezone.utc); rows=page.rows(_visible_query(db,user).filter(models.Session.end_at>=now,models.Session.status=="scheduled").order_by(models.Session.scheduled_at)); out=[]
-    attended={r[0] for r in db.query(models.Attendance.session_id).filter(models.Attendance.session_id.in_([s.id for s in rows])).all()}
-    for s,d in zip(rows,sessions_dict(db,rows,user)):
-        d["hasPendingAttendance"]=s.id not in attended; out.append(d)
-    return out
+    now=datetime.now(timezone.utc); rows=page.rows(_visible_query(db,user).filter(models.Session.end_at>=now,models.Session.status=="scheduled").order_by(models.Session.scheduled_at))
+    return with_pending_attendance(db,rows,sessions_dict(db,rows,user))
 
 @router.get('/notes-owed-count')
 def notes_owed_count(user=Depends(require_roles('therapist', 'lead_therapist')),

@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Alert, Pressable, Switch, Text, View} from 'react-native';
+import {Pressable, Switch, Text, View} from 'react-native';
 import {useLocalSearchParams, useRouter} from 'expo-router';
 import {api} from '../../../src/api/session';
 import {useAuth} from '../../../src/auth/AuthProvider';
@@ -9,8 +9,8 @@ import {buildChildEnrollment, defaultChildDraft, type ChildEnrollmentDraft,
   type ChildGender, type ChildSeverity, type ChildAssignment, type TherapyType, type ChildSchedule} from '../../../src/api/childEnrollment';
 import {recordId} from '../../../src/data/domain';
 import {useRemote} from '../../../src/hooks/useRemote';
-import {Action, AppHeader, Empty, Heading, InlineError, Input, LoadState, Panel, Screen, SectionHeading, Tag, styles} from '../../../src/components/Ui';
-import {color} from '../../../src/theme/tokens';
+import {Action, AppHeader, ConfirmationDialog, Empty, Heading, InlineError, Input, LoadState, NoticeBanner, Panel, Screen, SectionHeading, Tag, styles} from '../../../src/components/Ui';
+import {color, colors, radius} from '../../../src/theme/tokens';
 import {useSafeBack} from '../../../src/navigation/back';
 
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -55,8 +55,8 @@ function draftFromRow(raw:RecordRow):ChildEnrollmentDraft {
 function Choices<T extends string>({label,selected,options,onChange}:{label:string;selected:T;options:readonly T[];onChange:(v:T)=>void}){
   return <View style={{marginBottom:14}}><Text style={styles.fieldLabel}>{label}</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>
     {options.map(option=><Pressable key={option} accessibilityRole="radio" accessibilityState={{checked:selected===option}}
-      onPress={()=>onChange(option)} style={{padding:9,margin:3,borderRadius:8,backgroundColor:selected===option?color.primary:color.primaryPale}}>
-      <Text style={{color:selected===option?'#FFF':color.primary}}>{option.replace(/_/g,' ')}</Text>
+      onPress={()=>onChange(option)} style={{padding:9,margin:3,borderRadius:radius.sm,backgroundColor:selected===option?colors.primary:colors.primaryPale}}>
+      <Text style={{color:selected===option?colors.textInverse:colors.primary}}>{option.replace(/_/g,' ')}</Text>
     </Pressable>)}
   </View></View>;
 }
@@ -78,7 +78,9 @@ export default function ChildEnrollment(){
   const staff=useMemo(()=>[...(therapists.data??[]),...(leaders.data??[])],[therapists.data,leaders.data]);
   const key=childDraftKey(editId);
   const serverDraft=useRemote(()=>api.get<unknown>(privateDraftPath(key)),[key]);
-  const [draftError,setDraftError]=useState<string|null>(null);const [savingDraft,setSavingDraft]=useState(false);
+  const [draftError,setDraftError]=useState<string|null>(null);const [draftNotice,setDraftNotice]=useState<string|null>(null);const [savingDraft,setSavingDraft]=useState(false);
+  const [confirmKind,setConfirmKind]=useState<'resume'|'discard'|'submit'|null>(null);
+  const [pendingRestoredDraft,setPendingRestoredDraft]=useState<{draft:ChildEnrollmentDraft;step:number}|null>(null);
   useEffect(()=>{
     if(!editId||!current.data)return;
     setDraft(draftFromRow(current.data));setEditVersion(String(current.data.updated_at??''));
@@ -92,12 +94,12 @@ export default function ChildEnrollment(){
     ...a,schedule:[{...(a.schedule[0]??scheduleDefaults()),...changes}]}:a)}));
   function goNext(){setError(null);setStep(i=>Math.min(STEPS.length-1,i+1));}
   async function savePrivateDraft(){
-    if(savingDraft||busy)return;setSavingDraft(true);setDraftError(null);
+    if(savingDraft||busy)return;setSavingDraft(true);setDraftError(null);setDraftNotice(null);
     try{
       const envelope=serverDraft.data?parseDraftEnvelope(serverDraft.data):{content:null,updated_at:undefined};
       await api.put(privateDraftPath(key),{content:{version:1,step,draft},
         ...(envelope.updated_at?{expected_edit_version:envelope.updated_at}:{})});
-      await serverDraft.reload();Alert.alert('Private draft saved','The unfinished form is encrypted on your centre server, scoped to your account.');
+      await serverDraft.reload();setDraftNotice('The unfinished form is encrypted on your centre server, scoped to your account.');
     }catch(e){setDraftError(asMessage(e));}finally{setSavingDraft(false);}
   }
   function resumePrivateDraft(){
@@ -105,19 +107,21 @@ export default function ChildEnrollment(){
       const envelope=parseDraftEnvelope(serverDraft.data);
       if(!envelope.content){setDraftError('No saved draft exists for this record.');return;}
       const restored=parseSavedChildDraft(envelope.content);
-      Alert.alert('Replace unsaved form changes?', 'Restoring replaces your current unsaved edits with the server draft.',[
-        {text:'Cancel',style:'cancel'}, {text:'Resume',onPress:()=>{setDraft(restored.draft);setStep(restored.step);setDraftError(null);}},
-      ]);
+      setPendingRestoredDraft(restored);
+      setConfirmKind('resume');
     }catch(e){setDraftError(asMessage(e));}
   }
-  function discardPrivateDraft(){Alert.alert('Discard private draft?', 'This permanently deletes the stored unfinished form for this account.',[
-    {text:'Cancel',style:'cancel'}, {text:'Discard',style:'destructive',onPress:async()=>{
-      setDraftError(null);try{await api.delete(privateDraftPath(key));await serverDraft.reload();}
-      catch(e){setDraftError(asMessage(e));}
-    }},
-  ]);}
+  function discardPrivateDraft(){
+    setConfirmKind('discard');
+  }
+  async function confirmDiscardDraft(){
+    setConfirmKind(null);
+    setDraftError(null);setDraftNotice(null);
+    try{await api.delete(privateDraftPath(key));await serverDraft.reload();setDraftNotice('Saved private draft deleted from your account.');}
+    catch(e){setDraftError(asMessage(e));}
+  }
 
-  async function submit(){if(busy||finished)return;setBusy(true);setError(null);
+  async function submit(){if(busy||finished)return;setConfirmKind(null);setBusy(true);setError(null);
     try{
       const payload=buildChildEnrollment(draft,{editing:!!editId,expectedVersion:editVersion});
       const result=editId?await api.patch<RecordRow>(`/children/${encodeURIComponent(editId)}`,payload):
@@ -145,6 +149,7 @@ export default function ChildEnrollment(){
           onPress={resumePrivateDraft}/>
         <Action danger compact label="Delete saved draft" disabled={!serverDraft.data||serverDraft.loading} onPress={discardPrivateDraft}/>
         <InlineError message={draftError||serverDraft.error}/>
+        {draftNotice?<NoticeBanner tone="teal" title="Private draft" message={draftNotice}/>:null}
       </Panel>
       <Text style={[styles.small,{marginBottom:14}]}>Step {step+1} of {STEPS.length}: {STEPS[step]}</Text>
       {step===0&&<Panel><SectionHeading>Child identity</SectionHeading>
@@ -194,7 +199,7 @@ export default function ChildEnrollment(){
             <SectionHeading>Assignment {i+1}</SectionHeading>
             {staff.length?staff.map(user=>{const id=recordId(user);return <Pressable key={id} accessibilityRole="radio"
               accessibilityState={{checked:id===assignment.therapist_id}} onPress={()=>updateAssignment(i,{therapist_id:id})} style={{padding:8,marginVertical:2,
-              backgroundColor:id===assignment.therapist_id?color.primaryPale:'#F6F8FA',borderRadius:8}}>
+              backgroundColor:id===assignment.therapist_id?colors.primaryPale:colors.background,borderRadius:radius.sm}}>
               <Text style={styles.value}>{id===assignment.therapist_id?'◉':'○'} {String(user.name??'Therapist')} ({String(user.role??'')})</Text>
             </Pressable>}):<Empty title="No therapists available"/>}
             <Choices label="Therapy type" selected={assignment.therapy_type} options={TYPES} onChange={v=>updateAssignment(i,{therapy_type:v})}/>
@@ -203,8 +208,8 @@ export default function ChildEnrollment(){
             <Text style={styles.fieldLabel}>Days of the week</Text><View style={{flexDirection:'row',flexWrap:'wrap',marginBottom:10}}>
               {DAYS.map((day,n)=><Pressable key={day} accessibilityRole="checkbox" accessibilityState={{checked:schedule.days.includes(n)}}
                 onPress={()=>updateSchedule(i,{days:schedule.days.includes(n)?schedule.days.filter(x=>x!==n):[...schedule.days,n].sort()})}
-                style={{padding:9,margin:3,borderRadius:8,backgroundColor:schedule.days.includes(n)?color.primary:color.primaryPale}}>
-                <Text style={{color:schedule.days.includes(n)?'#FFF':color.primary}}>{day}</Text></Pressable>)}
+                style={{padding:9,margin:3,borderRadius:radius.sm,backgroundColor:schedule.days.includes(n)?colors.primary:colors.primaryPale}}>
+                <Text style={{color:schedule.days.includes(n)?colors.textInverse:colors.primary}}>{day}</Text></Pressable>)}
             </View>
             <Input label="From (HH:mm)" value={schedule.from_time} onChange={v=>updateSchedule(i,{from_time:v})}/>
             <Input label="To (HH:mm)" value={schedule.to_time} onChange={v=>updateSchedule(i,{to_time:v})}/>
@@ -232,9 +237,7 @@ export default function ChildEnrollment(){
         <Text style={styles.value}>Therapist assignments: {draft.assignments.length}</Text>
         <Text style={styles.value}>Consent: {editId?'Existing consent unchanged':draft.guardianConfirmed?'Recorded':'Missing'}</Text>
         <Text style={[styles.small,{marginTop:12}]}>Please confirm all details and schedules with the family before saving.</Text>
-        <Action busy={busy} label={editId?'Save child changes':'Enroll child and schedule sessions'} onPress={()=>Alert.alert('Confirm clinical enrollment?',
-          'This writes clinical information, binds parent/therapist access, and may schedule sessions. Continue?',[
-            {text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void submit()}])}/>
+        <Action busy={busy} label={editId?'Save child changes':'Enroll child and schedule sessions'} onPress={()=>setConfirmKind('submit')}/>
       </Panel>}
       <InlineError message={error}/>
       <View style={{flexDirection:'row',gap:12,marginBottom:22}}>
@@ -242,5 +245,25 @@ export default function ChildEnrollment(){
         {step<STEPS.length-1?<View style={{flex:1}}><Action label="Next step" onPress={goNext}/></View>:null}
       </View>
     </LoadState>
+
+    <ConfirmationDialog
+      visible={confirmKind!==null}
+      title={confirmKind==='resume'?'Replace unsaved form changes?':confirmKind==='discard'?'Discard private draft?':'Confirm clinical enrollment?'}
+      message={confirmKind==='resume'?'Restoring replaces your current unsaved edits with the server draft.':confirmKind==='discard'?'This permanently deletes the stored unfinished form for this account.':'This writes clinical information, binds parent/therapist access, and may schedule sessions. Continue?'}
+      confirmLabel={confirmKind==='resume'?'Resume':confirmKind==='discard'?'Discard':'Confirm'}
+      destructive={confirmKind==='discard'}
+      loading={busy}
+      onCancel={()=>{setConfirmKind(null);if(confirmKind==='resume')setPendingRestoredDraft(null);}}
+      onConfirm={()=>{
+        if(confirmKind==='resume'&&pendingRestoredDraft){
+          setDraft(pendingRestoredDraft.draft);setStep(pendingRestoredDraft.step);setDraftError(null);
+          setPendingRestoredDraft(null);setConfirmKind(null);
+        }else if(confirmKind==='discard'){
+          void confirmDiscardDraft();
+        }else if(confirmKind==='submit'){
+          void submit();
+        }
+      }}
+    />
   </Screen>;
 }

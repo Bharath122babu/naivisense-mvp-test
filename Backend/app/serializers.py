@@ -1,5 +1,5 @@
 from __future__ import annotations
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone, date, timedelta
 from sqlalchemy import inspect, func
 from sqlalchemy.orm import Session
 from . import models
@@ -126,6 +126,23 @@ def sessions_dict(db,sessions,user=None):
     from .services.center_time import center_zone
     zones={center_id:center_zone(db,center_id) for center_id in {s.center_id for s in sessions}}
     return [session_dict(s,user,names=(children,therapists),display_zone=zones[s.center_id]) for s in sessions]
+
+
+def is_pending_attendance(s:models.Session,attended_ids:set[str],now:datetime|None=None)->bool:
+    """True only when no attendance exists and the check-in window (-30m..+2h) is currently open."""
+    if s.id in attended_ids or s.status not in {'scheduled','completed'}:return False
+    current=now or datetime.now(timezone.utc)
+    from .services.center_time import aware
+    return aware(s.scheduled_at)<=current+timedelta(minutes=30) and aware(s.end_at)>=current-timedelta(hours=2)
+
+
+def with_pending_attendance(db,rows,serialized):
+    if not rows:return serialized
+    now=datetime.now(timezone.utc)
+    attended={r[0] for r in db.query(models.Attendance.session_id).filter(models.Attendance.session_id.in_([s.id for s in rows])).all()}
+    for s,d in zip(rows,serialized):
+        d["hasPendingAttendance"]=is_pending_attendance(s,attended,now)
+    return serialized
 
 def assessment_view(value,user=None):
     if not value or user is None or user.role!='parent':return value

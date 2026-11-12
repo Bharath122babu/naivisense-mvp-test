@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { asMessage } from '../../src/api/client';
@@ -7,6 +7,7 @@ import { data } from '../../src/data/repositories';
 import {
   Action,
   AppHeader,
+  ConfirmationDialog,
   Heading,
   InlineError,
   Input,
@@ -19,7 +20,7 @@ import {
   Tag,
   styles,
 } from '../../src/components/Ui';
-import { color, radius, typography } from '../../src/theme/tokens';
+import { color, colors, radius, typography } from '../../src/theme/tokens';
 import { useRemote } from '../../src/hooks/useRemote';
 import { Icon } from '../../src/components/Icons';
 import { useSafeBack } from '../../src/navigation/back';
@@ -32,6 +33,8 @@ export default function Profile() {
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   async function saveName() {
     const value = (name ?? current.data?.name ?? '').trim();
@@ -40,13 +43,14 @@ export default function Profile() {
       return;
     }
     setError(null);
+    setSavedNotice(null);
     setBusy(true);
     try {
       const updated = await data.users.updateName(value);
       updateUser(updated);
       await current.reload();
       setName(null);
-      Alert.alert('Profile Saved', 'Your updated name is now live on your account.');
+      setSavedNotice('Your updated name is now live on your account.');
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -55,6 +59,7 @@ export default function Profile() {
   }
 
   async function signOut() {
+    setConfirmSignOut(false);
     setBusy(true);
     setError(null);
     try {
@@ -70,7 +75,16 @@ export default function Profile() {
   const roleText = (current.data?.role ?? state.user?.role ?? 'User').replace(/_/g, ' ');
 
   return (
-    <Screen>
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={current.loading}
+          onRefresh={() => void current.reload()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <AppHeader
         title="My Account"
         subtitle="User Profile & Security"
@@ -117,6 +131,9 @@ export default function Profile() {
                 hint="2–100 characters. Shown on clinical records and notes."
               />
               <InlineError message={error} />
+              {savedNotice ? (
+                <NoticeBanner tone="teal" title="Profile Saved" message={savedNotice} />
+              ) : null}
               <Action label="Save Profile Name" onPress={() => void saveName()} busy={busy} />
             </Panel>
           </>
@@ -161,18 +178,20 @@ export default function Profile() {
           label="Sign Out Securely"
           danger
           busy={busy}
-          onPress={() =>
-            Alert.alert(
-              'Sign Out from NaiviSense?',
-              'Your active device token will be revoked on the server. You must enter your password to sign in again.',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Sign Out', style: 'destructive', onPress: () => void signOut() },
-              ]
-            )
-          }
+          onPress={() => setConfirmSignOut(true)}
         />
       </Panel>
+
+      <ConfirmationDialog
+        visible={confirmSignOut}
+        title="Sign Out from NaiviSense?"
+        message="Your active device token will be revoked on the server. You must enter your password to sign in again."
+        confirmLabel="Sign Out"
+        destructive
+        loading={busy}
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={() => void signOut()}
+      />
     </Screen>
   );
 }

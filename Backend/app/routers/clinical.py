@@ -14,7 +14,7 @@ from ..write_contracts import AlertWrite,AttendanceWrite,ConcernWrite,DietReques
 from .. import models
 from ..security import get_current_user, require_roles
 from ..tenancy import get_child, center_id_for, ensure_same_center_user, child_scope
-from ..serializers import session_notes, model_dict, concern_dict, goal_dict, diet_request_dict, session_dict
+from ..serializers import session_notes, model_dict, concern_dict, goal_dict, diet_request_dict, session_dict, sessions_dict, with_pending_attendance
 from ..validation import req_str, parse_dt, bounded_num, ensure_list, ensure_dict, opt_str
 from ..errors import AppError
 from ..contracts import PaymentCreate
@@ -584,7 +584,9 @@ def parent_progress(cid:str,user=Depends(require_roles("parent")),db:Session=Dep
     return result
 @parent_router.get("/child/{cid}/sessions/upcoming")
 def parent_upcoming(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    get_child(db,user,cid);return [session_dict(s,user) for s in page.rows(db.query(models.Session).filter(models.Session.child_id==cid,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at))]
+    get_child(db,user,cid)
+    rows=page.rows(db.query(models.Session).filter(models.Session.child_id==cid,models.Session.status=="scheduled",models.Session.end_at>=datetime.now(timezone.utc)).order_by(models.Session.scheduled_at))
+    return with_pending_attendance(db,rows,sessions_dict(db,rows,user))
 @parent_router.get("/child/{cid}/sessions/pending-attendance")
 def parent_pending(cid:str,user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     get_child(db,user,cid)

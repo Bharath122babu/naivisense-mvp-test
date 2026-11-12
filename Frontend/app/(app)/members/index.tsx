@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../../src/api/session';
 import { useAuth } from '../../../src/auth/AuthProvider';
@@ -10,6 +10,7 @@ import { useRemote } from '../../../src/hooks/useRemote';
 import {
   Action,
   AppHeader,
+  ConfirmationDialog,
   Empty,
   Heading,
   InlineError,
@@ -23,7 +24,7 @@ import {
   Tag,
   styles,
 } from '../../../src/components/Ui';
-import { color, radius, typography } from '../../../src/theme/tokens';
+import { color, colors, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
 import { useSafeBack } from '../../../src/navigation/back';
 
@@ -41,25 +42,29 @@ function MemberRow({
   row,
   role,
   refresh,
+  onSuccess,
 }: {
   row: Row;
   role: MemberRole;
   refresh: () => Promise<void>;
+  onSuccess: (message: string) => void;
 }) {
   const router = useRouter();
   const id = recordId(row);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [privateInvite, setPrivateInvite] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'resend' | 'deactivate' | null>(null);
 
   async function remove() {
     if (!id || busy) return;
+    setConfirmAction(null);
     setBusy(true);
     setError(null);
     try {
       await api.delete(`/users/${encodeURIComponent(id)}`);
       await refresh();
-      Alert.alert('Member Deactivated', 'The member’s access has been safely revoked.');
+      onSuccess('The member’s access has been safely revoked.');
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -69,6 +74,7 @@ function MemberRow({
 
   async function resend() {
     if (!id || busy) return;
+    setConfirmAction(null);
     setBusy(true);
     setError(null);
     try {
@@ -120,32 +126,14 @@ function MemberRow({
           label="Resend Invitation"
           disabled={!id || busy}
           busy={busy}
-          onPress={() =>
-            Alert.alert(
-              'Reset & Resend Invitation?',
-              'This revokes existing active sessions and generates a fresh one-time invitation link. Confirm member identity before proceeding.',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Issue New Link', style: 'destructive', onPress: () => void resend() },
-              ]
-            )
-          }
+          onPress={() => setConfirmAction('resend')}
         />
         <Action
           danger
           compact
           label="Deactivate"
           disabled={!id || busy}
-          onPress={() =>
-            Alert.alert(
-              'Deactivate Member?',
-              `Revoke access for ${String(row.name ?? 'this member')}? Linked clinical sessions and care appointments may be affected.`,
-              [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Deactivate Member', style: 'destructive', onPress: () => void remove() },
-              ]
-            )
-          }
+          onPress={() => setConfirmAction('deactivate')}
         />
       </View>
 
@@ -172,6 +160,28 @@ function MemberRow({
       )}
 
       <InlineError message={error} />
+
+      <ConfirmationDialog
+        visible={confirmAction !== null}
+        title={
+          confirmAction === 'resend'
+            ? 'Reset & Resend Invitation?'
+            : 'Deactivate Member?'
+        }
+        message={
+          confirmAction === 'resend'
+            ? 'This revokes existing active sessions and generates a fresh one-time invitation link. Confirm member identity before proceeding.'
+            : `Revoke access for ${String(row.name ?? 'this member')}? Linked clinical sessions and care appointments may be affected.`
+        }
+        confirmLabel={confirmAction === 'resend' ? 'Issue New Link' : 'Deactivate Member'}
+        destructive
+        loading={busy}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          if (confirmAction === 'resend') void resend();
+          else if (confirmAction === 'deactivate') void remove();
+        }}
+      />
     </Panel>
   );
 }
@@ -190,16 +200,20 @@ export default function Members() {
 
   const [actionBusy, setActionBusy] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<Row | null>(null);
 
   async function restore(row: Row) {
     const id = recordId(row);
     if (!id) return;
+    setRestoreTarget(null);
     setActionBusy(id);
     setActionError(null);
+    setStatusNotice(null);
     try {
       await api.post(`/users/${encodeURIComponent(id)}/restore`, undefined, { idempotent: false });
       await source.reload();
-      Alert.alert('Account Restored', 'The member account has been restored to active status.');
+      setStatusNotice('The member account has been restored to active status.');
     } catch (e) {
       setActionError(asMessage(e));
     } finally {
@@ -221,7 +235,16 @@ export default function Members() {
   }
 
   return (
-    <Screen>
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={source.loading}
+          onRefresh={() => void source.reload()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <AppHeader
         title="Centre Membership"
         subtitle="Staff & Family Directory"
@@ -280,6 +303,9 @@ export default function Members() {
       </View>
 
       <InlineError message={actionError} />
+      {statusNotice ? (
+        <NoticeBanner tone="teal" title="Directory Updated" message={statusNotice} />
+      ) : null}
 
       <SectionHeading count={source.data?.length}>
         {showDeleted ? 'Deactivated Accounts' : `Active ${role.replace(/_/g, ' ')}s`}
@@ -294,20 +320,17 @@ export default function Members() {
                   title={String(row.name ?? 'Deactivated member')}
                   description={`Soft-deleted · ${String(row.phone ?? '')}`}
                   right="Restore"
-                  onPress={() =>
-                    Alert.alert(
-                      'Restore Account?',
-                      `Restore ${String(row.name ?? 'this member')} to active status?`,
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Restore Account', onPress: () => void restore(row) },
-                      ]
-                    )
-                  }
+                  onPress={() => setRestoreTarget(row)}
                 />
               </Panel>
             ) : (
-              <MemberRow key={recordId(row)} row={row} role={role} refresh={source.reload} />
+              <MemberRow
+                key={recordId(row)}
+                row={row}
+                role={role}
+                refresh={source.reload}
+                onSuccess={setStatusNotice}
+              />
             )
           )
         ) : (
@@ -321,6 +344,18 @@ export default function Members() {
           />
         )}
       </LoadState>
+
+      <ConfirmationDialog
+        visible={restoreTarget !== null}
+        title="Restore Account?"
+        message={`Restore ${String(restoreTarget?.name ?? 'this member')} to active status?`}
+        confirmLabel="Restore Account"
+        loading={actionBusy !== ''}
+        onCancel={() => setRestoreTarget(null)}
+        onConfirm={() => {
+          if (restoreTarget) void restore(restoreTarget);
+        }}
+      />
     </Screen>
   );
 }
@@ -360,6 +395,7 @@ const localStyles = StyleSheet.create({
   },
   toggleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginVertical: 10,
   },

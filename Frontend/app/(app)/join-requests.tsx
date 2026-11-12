@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Switch, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, Switch, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { asMessage } from '../../src/api/client';
@@ -10,6 +10,7 @@ import { useRemote } from '../../src/hooks/useRemote';
 import {
   Action,
   AppHeader,
+  ConfirmationDialog,
   Empty,
   Heading,
   InlineError,
@@ -22,7 +23,7 @@ import {
   Tag,
   styles,
 } from '../../src/components/Ui';
-import { color, radius, typography } from '../../src/theme/tokens';
+import { color, colors, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
 import { useSafeBack } from '../../src/navigation/back';
 
@@ -35,7 +36,15 @@ const clinicalRoles: AssignedRole[] = [
   'clinical_psychologist',
 ];
 
-function RequestCard({ row, reload }: { row: JoinRow; reload: () => Promise<void> }) {
+function RequestCard({
+  row,
+  reload,
+  onSuccess,
+}: {
+  row: JoinRow;
+  reload: () => Promise<void>;
+  onSuccess: (message: string) => void;
+}) {
   const requested = String(row.requested_role ?? 'parent');
   const [role, setRole] = useState<AssignedRole>(requested === 'parent' ? 'parent' : 'therapist');
   const [verified, setVerified] = useState(false);
@@ -43,8 +52,10 @@ function RequestCard({ row, reload }: { row: JoinRow; reload: () => Promise<void
   const [error, setError] = useState<string | null>(null);
   const [issuedInvite, setIssuedInvite] = useState<string | null>(null);
   const [complete, setComplete] = useState(false);
+  const [pendingDecision, setPendingDecision] = useState<'approve' | 'reject' | null>(null);
 
   async function decide(decision: 'approve' | 'reject') {
+    setPendingDecision(null);
     setBusy(true);
     setError(null);
     try {
@@ -60,8 +71,7 @@ function RequestCard({ row, reload }: { row: JoinRow; reload: () => Promise<void
         setComplete(true);
         await reload();
       }
-      Alert.alert(
-        'Decision Registered',
+      onSuccess(
         decision === 'approve'
           ? 'Applicant approved. Share the private invitation link securely.'
           : 'The membership request was declined.'
@@ -157,43 +167,42 @@ function RequestCard({ row, reload }: { row: JoinRow; reload: () => Promise<void
           <InlineError message={error} />
 
           <View style={localStyles.actionRow}>
-            <View style={{ flex: 1 }}>
+            <View style={localStyles.actionCell}>
               <Action
                 label="Approve & Issue Invite"
                 busy={busy}
                 disabled={!verified}
-                onPress={() =>
-                  Alert.alert(
-                    'Confirm Approval',
-                    `Approve ${String(row.name ?? 'applicant')} with role ${role.replace(/_/g, ' ')}?`,
-                    [
-                      { text: 'Back', style: 'cancel' },
-                      { text: 'Approve', onPress: () => void decide('approve') },
-                    ]
-                  )
-                }
+                onPress={() => setPendingDecision('approve')}
               />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={localStyles.actionCell}>
               <Action
                 label="Reject Request"
                 danger
                 busy={busy}
-                onPress={() =>
-                  Alert.alert(
-                    'Reject Request',
-                    'Decline this membership request? The applicant will see a rejection status when checking their receipt.',
-                    [
-                      { text: 'Back', style: 'cancel' },
-                      { text: 'Reject', style: 'destructive', onPress: () => void decide('reject') },
-                    ]
-                  )
-                }
+                onPress={() => setPendingDecision('reject')}
               />
             </View>
           </View>
         </>
       ) : null}
+
+      <ConfirmationDialog
+        visible={pendingDecision !== null}
+        title={pendingDecision === 'approve' ? 'Confirm Approval' : 'Reject Request'}
+        message={
+          pendingDecision === 'approve'
+            ? `Approve ${String(row.name ?? 'applicant')} with role ${role.replace(/_/g, ' ')}?`
+            : 'Decline this membership request? The applicant will see a rejection status when checking their receipt.'
+        }
+        confirmLabel={pendingDecision === 'approve' ? 'Approve' : 'Reject'}
+        destructive={pendingDecision === 'reject'}
+        loading={busy}
+        onCancel={() => setPendingDecision(null)}
+        onConfirm={() => {
+          if (pendingDecision) void decide(pendingDecision);
+        }}
+      />
     </Panel>
   );
 }
@@ -202,6 +211,7 @@ export default function JoinRequests() {
   const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const requests = useRemote<JoinRow[]>(() => data.centre.requests(), [state.user?._id]);
 
   if (state.user?.role !== 'center_head') {
@@ -218,7 +228,16 @@ export default function JoinRequests() {
   }
 
   return (
-    <Screen>
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={requests.loading}
+          onRefresh={() => void requests.reload()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <AppHeader
         title="Join Requests"
         subtitle="Membership Intake Queue"
@@ -231,13 +250,22 @@ export default function JoinRequests() {
         description="Prospective parents and clinicians who applied to join your centre. Independently verify identities before generating invitations."
       />
 
+      {statusNotice ? (
+        <NoticeBanner tone="teal" title="Decision Registered" message={statusNotice} />
+      ) : null}
+
       <SectionHeading count={requests.data?.length}>Pending Verification</SectionHeading>
 
       <LoadState loading={requests.loading} error={requests.error} retry={() => void requests.reload()}>
         {requests.data?.length ? (
           <View style={{ gap: 8 }}>
             {requests.data.map((row) => (
-              <RequestCard key={recordId(row)} row={row} reload={requests.reload} />
+              <RequestCard
+                key={recordId(row)}
+                row={row}
+                reload={requests.reload}
+                onSuccess={setStatusNotice}
+              />
             ))}
           </View>
         ) : (
@@ -328,8 +356,13 @@ const localStyles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginTop: 4,
+  },
+  actionCell: {
+    flexGrow: 1,
+    minWidth: 136,
   },
   inviteBlock: {
     gap: 8,

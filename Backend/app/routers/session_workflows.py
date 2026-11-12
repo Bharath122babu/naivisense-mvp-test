@@ -12,7 +12,7 @@ from ..db import get_db
 from ..security import require_roles,get_current_user,encrypt_secret,decrypt_secret
 from ..tenancy import get_child,child_scope,center_id_for,ensure_same_center_user
 from ..pagination import Page
-from ..serializers import model_dict,session_dict,iso
+from ..serializers import model_dict,session_dict,iso,with_pending_attendance
 from ..operations import OperationRoute,commit_result
 from ..errors import AppError
 from ..services.center_time import aware
@@ -23,7 +23,8 @@ STAFF=('therapist','lead_therapist','center_head')
 
 @router.get('/sessions/{sid}')
 def session_get(sid:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):
-    return session_dict(_ensure_session(db,user,sid),user)
+    s=_ensure_session(db,user,sid)
+    return with_pending_attendance(db,[s],[session_dict(s,user)])[0]
 
 @router.get('/session-feedback/pending')
 def pending_feedback(user=Depends(require_roles('parent')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):

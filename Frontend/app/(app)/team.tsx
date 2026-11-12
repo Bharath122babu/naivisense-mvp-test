@@ -42,7 +42,7 @@ export default function Team() {
         <Panel style={localStyles.actionsPanel}>
           <SectionHeading>Staff & Family Enrolment</SectionHeading>
           <View style={localStyles.actionGrid}>
-            <View style={{ flex: 1 }}>
+            <View style={localStyles.actionCell}>
               <Action
                 label="Enrol Parent"
                 onPress={() =>
@@ -50,7 +50,7 @@ export default function Team() {
                 }
               />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={localStyles.actionCell}>
               <Action
                 label="Enrol Clinician"
                 secondary
@@ -90,6 +90,11 @@ const localStyles = StyleSheet.create({
   },
   actionGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
+  },
+  actionCell: {
+    flex: 1,
+    minWidth: 136,
   },
 });

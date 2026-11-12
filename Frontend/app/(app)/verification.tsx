@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View, Image, RefreshControl, StyleSheet } from 'react-native';
+import { Pressable, Text, View, Image, RefreshControl, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { asMessage } from '../../src/api/client';
@@ -12,11 +12,13 @@ import { useRemote } from '../../src/hooks/useRemote';
 import {
   Action,
   AppHeader,
+  ConfirmationDialog,
   Empty,
   InlineError,
   Input,
   Labeled,
   LoadState,
+  NoticeBanner,
   Panel,
   Screen,
   SearchField,
@@ -25,12 +27,20 @@ import {
   styles,
 } from '../../src/components/Ui';
 import { Icon } from '../../src/components/Icons';
-import { color, round, space, typography } from '../../src/theme/tokens';
+import { color, colors, round, space, typography } from '../../src/theme/tokens';
 import { useSafeBack } from '../../src/navigation/back';
 
 type Review = Record<string, unknown>;
 
-function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => Promise<void> }) {
+function VerificationRow({
+  row,
+  onReviewed,
+  onSuccess,
+}: {
+  row: Review;
+  onReviewed: () => Promise<void>;
+  onSuccess: (message: string) => void;
+}) {
   const detail =
     row.submission && typeof row.submission === 'object' && !Array.isArray(row.submission)
       ? (row.submission as Review)
@@ -38,6 +48,7 @@ function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => P
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDecision, setConfirmDecision] = useState<'approved' | 'rejected' | null>(null);
   const [evidenceAcknowledged, setEvidenceAcknowledged] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [evidenceLoaded, setEvidenceLoaded] = useState(false);
@@ -48,12 +59,13 @@ function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => P
   const hasDetail = Object.keys(detail).length > 0;
 
   async function decide(status: 'approved' | 'rejected') {
+    setConfirmDecision(null);
     setBusy(true);
     setError(null);
     try {
       await workflows.reviewVerification(logId, status, remarks);
       await onReviewed();
-      Alert.alert('Decision Saved', 'The clinical verification decision has been recorded.');
+      onSuccess(`Verification decision (${status}) recorded for ${title}.`);
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -141,7 +153,7 @@ function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => P
       <Input label="Review remarks" placeholder="Add clinical justification..." value={remarks} onChange={setRemarks} multiline />
       <InlineError message={error} />
       <View style={vStyles.buttonRow}>
-        <View style={{ flex: 1 }}>
+        <View style={vStyles.buttonCell}>
           <Action
             secondary
             danger
@@ -149,15 +161,10 @@ function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => P
             label="Reject submission"
             busy={busy}
             disabled={!hasDetail || !logId || remarks.trim().length === 0}
-            onPress={() =>
-              Alert.alert('Reject Submission?', `Review: ${title}. Rejection will be recorded.`, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Reject', style: 'destructive', onPress: () => void decide('rejected') },
-              ])
-            }
+            onPress={() => setConfirmDecision('rejected')}
           />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={vStyles.buttonCell}>
           <Action
             compact
             label="Approve submission"
@@ -168,15 +175,27 @@ function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => P
               !logId ||
               (hasEvidence && (!evidenceUri || !evidenceLoaded || !evidenceAcknowledged))
             }
-            onPress={() =>
-              Alert.alert('Approve Submission?', `Confirm you have verified the record for ${title}.`, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Approve', onPress: () => void decide('approved') },
-              ])
-            }
+            onPress={() => setConfirmDecision('approved')}
           />
         </View>
       </View>
+
+      <ConfirmationDialog
+        visible={confirmDecision !== null}
+        title={confirmDecision === 'rejected' ? 'Reject Submission?' : 'Approve Submission?'}
+        message={
+          confirmDecision === 'rejected'
+            ? `Review: ${title}. Rejection will be recorded with your clinical remarks.`
+            : `Confirm you have verified the record for ${title}.`
+        }
+        confirmLabel={confirmDecision === 'rejected' ? 'Reject' : 'Approve'}
+        destructive={confirmDecision === 'rejected'}
+        loading={busy}
+        onCancel={() => setConfirmDecision(null)}
+        onConfirm={() => {
+          if (confirmDecision) void decide(confirmDecision);
+        }}
+      />
     </Panel>
   );
 }
@@ -192,6 +211,7 @@ export default function Verification() {
   );
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('all');
+  const [decisionBanner, setDecisionBanner] = useState<string | null>(null);
 
   const filtered = (pending.data ?? []).filter(
     (item) =>
@@ -253,6 +273,12 @@ export default function Verification() {
             })}
           </View>
 
+          {decisionBanner ? (
+            <View style={{ marginBottom: space.sm }}>
+              <NoticeBanner tone="teal" title="Decision Saved" message={decisionBanner} />
+            </View>
+          ) : null}
+
           <SectionHeading count={filtered.length}>Awaiting Verification</SectionHeading>
           <LoadState loading={pending.loading} error={pending.error} retry={() => void pending.reload()}>
             {filtered.length ? (
@@ -261,6 +287,7 @@ export default function Verification() {
                   key={recordId(row) || String(i)}
                   row={row}
                   onReviewed={pending.reload}
+                  onSuccess={setDecisionBanner}
                 />
               ))
             ) : (
@@ -309,8 +336,13 @@ const vStyles = StyleSheet.create({
   },
   buttonRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: space.sm,
     marginTop: space.xs,
+  },
+  buttonCell: {
+    flexGrow: 1,
+    minWidth: 136,
   },
   filterStrip: {
     flexDirection: 'row',

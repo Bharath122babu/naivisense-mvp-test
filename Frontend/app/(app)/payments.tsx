@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { asMessage } from '../../src/api/client';
@@ -13,6 +13,7 @@ import { useRemote } from '../../src/hooks/useRemote';
 import {
   Action,
   AppHeader,
+  ConfirmationDialog,
   Empty,
   Heading,
   InlineError,
@@ -26,7 +27,7 @@ import {
   Tag,
   styles,
 } from '../../src/components/Ui';
-import { color, radius, typography } from '../../src/theme/tokens';
+import { color, colors, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
 import { useSafeBack } from '../../src/navigation/back';
 
@@ -44,13 +45,16 @@ function PaymentRow({
   payment,
   canManage,
   onChanged,
+  onSuccess,
 }: {
   payment: Payment;
   canManage: boolean;
   onChanged: () => Promise<void>;
+  onSuccess: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmNext, setConfirmNext] = useState<PaymentStatus | null>(null);
   const state = String(payment.status ?? '');
   const status = states.find((s) => s === state);
   const amount =
@@ -59,12 +63,13 @@ function PaymentRow({
       : 'Unspecified amount';
 
   async function transition(next: PaymentStatus) {
+    setConfirmNext(null);
     setBusy(true);
     setError(null);
     try {
       await workflows.reconcilePayment(idOf(payment), status!, next);
       await onChanged();
-      Alert.alert('Ledger Reconciled', 'The manual status adjustment was registered by the server.');
+      onSuccess(`Ledger updated: manual status adjustment to ${next.toUpperCase()} recorded by the server.`);
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -100,24 +105,29 @@ function PaymentRow({
             compact
             busy={busy}
             label={`Record as ${next.toUpperCase()}`}
-            onPress={() =>
-              Alert.alert(
-                `Manually Record "${next.toUpperCase()}"`,
-                next === 'paid'
-                  ? 'This is a manual ledger entry, NOT a payment gateway charge. Confirm funds were collected outside NaiviSense before marking paid.'
-                  : next === 'refunded'
-                  ? 'Confirm that a refund was already executed through bank transfer before recording here.'
-                  : 'Adjust manual ledger status?',
-                [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Confirm Adjustment', onPress: () => void transition(next) },
-                ]
-              )
-            }
+            onPress={() => setConfirmNext(next)}
           />
         ))}
 
       <InlineError message={error} />
+
+      <ConfirmationDialog
+        visible={confirmNext !== null}
+        title={confirmNext ? `Manually Record "${confirmNext.toUpperCase()}"` : ''}
+        message={
+          confirmNext === 'paid'
+            ? 'This is a manual ledger entry, NOT a payment gateway charge. Confirm funds were collected outside NaiviSense before marking paid.'
+            : confirmNext === 'refunded'
+            ? 'Confirm that a refund was already executed through bank transfer before recording here.'
+            : 'Adjust manual ledger status?'
+        }
+        confirmLabel="Confirm Adjustment"
+        loading={busy}
+        onCancel={() => setConfirmNext(null)}
+        onConfirm={() => {
+          if (confirmNext) void transition(confirmNext);
+        }}
+      />
     </Panel>
   );
 }
@@ -126,10 +136,12 @@ function RecordPending({
   parents,
   children,
   onSaved,
+  onSuccess,
 }: {
   parents: User[];
   children: Child[];
   onSaved: () => Promise<void>;
+  onSuccess: (message: string) => void;
 }) {
   const [parentId, setParentId] = useState('');
   const [childId, setChildId] = useState('');
@@ -138,6 +150,7 @@ function RecordPending({
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmCreate, setConfirmCreate] = useState(false);
 
   const options = children.filter((child) =>
     typeof child.parent_id === 'string'
@@ -150,6 +163,7 @@ function RecordPending({
   }, [parentId, children, childId]);
 
   async function submit() {
+    setConfirmCreate(false);
     if (!parents.some((parent) => idOf(parent) === parentId)) {
       setError('Select a registered parent from your centre.');
       return;
@@ -172,10 +186,7 @@ function RecordPending({
       setAmount('');
       setNotes('');
       setChildId('');
-      Alert.alert(
-        'Billing Record Created',
-        'A pending billing entry was added to the centre ledger. No automatic card charges were initiated.'
-      );
+      onSuccess('A pending billing entry was added to the centre ledger. No automatic card charges were initiated.');
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -287,16 +298,18 @@ function RecordPending({
         label="Register Billing Obligation"
         busy={busy}
         disabled={!parentId || !amount.trim()}
-        onPress={() =>
-          Alert.alert(
-            'Confirm Ledger Entry',
-            'Create a pending billing record for the selected family? This will not mark anything paid.',
-            [
-              { text: 'Back', style: 'cancel' },
-              { text: 'Create Record', onPress: () => void submit() },
-            ]
-          )
-        }
+        onPress={() => setConfirmCreate(true)}
+      />
+
+      <ConfirmationDialog
+        visible={confirmCreate}
+        title="Confirm Ledger Entry"
+        message="Create a pending billing record for the selected family? This will not mark anything paid."
+        confirmLabel="Create Record"
+        cancelLabel="Back"
+        loading={busy}
+        onCancel={() => setConfirmCreate(false)}
+        onConfirm={() => void submit()}
       />
     </Panel>
   );
@@ -307,6 +320,7 @@ export default function Payments() {
   const goBack = useSafeBack();
   const { state } = useAuth();
   const canManage = state.user?.role === 'center_head';
+  const [ledgerNotice, setLedgerNotice] = useState<string | null>(null);
   const rows = useRemote(() => data.utility.payments(), [state.user?._id]);
   const parents = useRemote(
     () => (canManage ? data.users.staff('parent') : Promise.resolve([])),
@@ -318,7 +332,16 @@ export default function Payments() {
   );
 
   return (
-    <Screen>
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={rows.loading}
+          onRefresh={() => void rows.reload()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <AppHeader
         title="Centre Billing Ledger"
         subtitle={canManage ? 'Financial Administration' : 'Family Invoices & Statements'}
@@ -330,6 +353,10 @@ export default function Payments() {
         title="Fee Ledger & Billing Statements"
         description="Pending, paid and refunded transactions recorded by the server. External receipts and bank reconciliations are audited."
       />
+
+      {ledgerNotice ? (
+        <NoticeBanner tone="teal" title="Billing Ledger Updated" message={ledgerNotice} />
+      ) : null}
 
       {canManage && (
         <LoadState
@@ -343,6 +370,7 @@ export default function Payments() {
             parents={parents.data ?? []}
             children={children.data ?? []}
             onSaved={rows.reload}
+            onSuccess={setLedgerNotice}
           />
         </LoadState>
       )}
@@ -358,6 +386,7 @@ export default function Payments() {
                 payment={payment}
                 canManage={canManage}
                 onChanged={rows.reload}
+                onSuccess={setLedgerNotice}
               />
             ))}
           </View>

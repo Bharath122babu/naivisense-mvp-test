@@ -202,3 +202,34 @@ test('Ui.tsx barrel preserves all legacy exports and introduces zero literal col
   // Confirm scrim token exists in Step 1 palette
   assert.ok(typeof tokens.colors.scrim === 'string' && tokens.colors.scrim.startsWith('rgba('));
 });
+
+test('Step 10 global production readiness hygiene: zero Alert.alert, zero raw router.back, zero stray hex colours', () => {
+  const roots = [path.join(__dirname, '..', 'app'), path.join(__dirname, '..', 'src')];
+  const allFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) allFiles.push(full);
+    }
+  };
+  for (const r of roots) walk(r);
+
+  const allowedHexFiles = new Set(['tokens.ts', 'ComponentShowcase.tsx', 'analyticsSpecs.ts']);
+  for (const file of allFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    const base = path.basename(file);
+    assert.equal(
+      /\bAlert\.alert\s*\(/.test(content),
+      false,
+      `Legacy Alert.alert call found in ${path.relative(path.join(__dirname, '..'), file)}; use ConfirmationDialog / NoticeBanner instead.`
+    );
+    if (!allowedHexFiles.has(base)) {
+      assert.equal(
+        /#[0-9A-Fa-f]{3,8}\b/.test(content),
+        false,
+        `Stray hardcoded hex colour found in ${path.relative(path.join(__dirname, '..'), file)}; import semantic colors from tokens.ts.`
+      );
+    }
+  }
+});

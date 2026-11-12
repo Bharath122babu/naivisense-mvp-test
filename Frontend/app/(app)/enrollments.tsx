@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { api } from '../../src/api/session';
@@ -15,6 +15,7 @@ import { useRemote } from '../../src/hooks/useRemote';
 import {
   Action,
   AppHeader,
+  ConfirmationDialog,
   Empty,
   Heading,
   InlineError,
@@ -29,7 +30,7 @@ import {
   Tag,
   styles,
 } from '../../src/components/Ui';
-import { color, radius, typography } from '../../src/theme/tokens';
+import { color, colors, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
 import { useSafeBack } from '../../src/navigation/back';
 
@@ -62,6 +63,8 @@ export default function EnrollmentManagement() {
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [pendingTarget, setPendingTarget] = useState<EnrollmentEntry | null>(null);
 
   const authorized = state.user?.role === 'center_head';
   const directory = useRemote<EnrollmentEntry[]>(
@@ -72,8 +75,10 @@ export default function EnrollmentManagement() {
 
   async function changeStatus(item: EnrollmentEntry) {
     if (busyId) return;
+    setPendingTarget(null);
     setBusyId(item.id);
     setActionError(null);
+    setStatusNotice(null);
     try {
       if (showDeleted) {
         if (item.kind === 'child') await api.post(`/children/${item.id}/restore`, undefined, { idempotent: false });
@@ -83,6 +88,7 @@ export default function EnrollmentManagement() {
         else await api.delete(`/users/${item.id}`);
       }
       await directory.reload();
+      setStatusNotice(showDeleted ? `${item.name} restored to active status.` : `${item.name} moved to deactivated archive.`);
     } catch (e) {
       setActionError(asMessage(e));
     } finally {
@@ -91,20 +97,7 @@ export default function EnrollmentManagement() {
   }
 
   function confirmChange(item: EnrollmentEntry) {
-    Alert.alert(
-      showDeleted ? 'Restore Record?' : 'Deactivate Record?',
-      showDeleted
-        ? `Restore ${item.name}? Confirm the person or child remains eligible for centre access.`
-        : `Deactivate ${item.name}? This immediately restricts access to clinical records and scheduled sessions.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: showDeleted ? 'Restore Record' : 'Deactivate',
-          style: showDeleted ? 'default' : 'destructive',
-          onPress: () => void changeStatus(item),
-        },
-      ]
-    );
+    setPendingTarget(item);
   }
 
   function edit(item: EnrollmentEntry) {
@@ -126,7 +119,16 @@ export default function EnrollmentManagement() {
   }
 
   return (
-    <Screen>
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={directory.loading}
+          onRefresh={() => void directory.reload()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <AppHeader
         title="Enrolment Directory"
         subtitle="Intake & Roster Management"
@@ -139,14 +141,20 @@ export default function EnrollmentManagement() {
         description="Search, inspect, edit or manage status for all registered children, parents and staff members."
       />
 
+      {statusNotice ? (
+        <View style={{ marginBottom: 10 }}>
+          <NoticeBanner tone="teal" title="Directory Updated" message={statusNotice} />
+        </View>
+      ) : null}
+
       {/* Creation Shortcuts */}
       <Panel style={localStyles.shortcutsCard}>
         <SectionHeading>Quick Intake Actions</SectionHeading>
         <View style={localStyles.shortcutsGrid}>
-          <View style={{ flex: 1 }}>
+          <View style={localStyles.shortcutCell}>
             <Action label="Enrol New Child" onPress={() => router.push('/(app)/child/new')} />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={localStyles.shortcutCell}>
             <Action
               secondary
               label="Enrol Member"
@@ -265,6 +273,25 @@ export default function EnrollmentManagement() {
           />
         )}
       </LoadState>
+
+      <ConfirmationDialog
+        visible={pendingTarget !== null}
+        title={showDeleted ? 'Restore Record?' : 'Deactivate Record?'}
+        message={
+          pendingTarget
+            ? showDeleted
+              ? `Restore ${pendingTarget.name}? Confirm the person or child remains eligible for centre access.`
+              : `Deactivate ${pendingTarget.name}? This immediately restricts access to clinical records and scheduled sessions.`
+            : ''
+        }
+        confirmLabel={showDeleted ? 'Restore Record' : 'Deactivate'}
+        destructive={!showDeleted}
+        loading={busyId !== ''}
+        onCancel={() => setPendingTarget(null)}
+        onConfirm={() => {
+          if (pendingTarget) void changeStatus(pendingTarget);
+        }}
+      />
     </Screen>
   );
 }
@@ -277,7 +304,12 @@ const localStyles = StyleSheet.create({
   },
   shortcutsGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
+  },
+  shortcutCell: {
+    flexGrow: 1,
+    minWidth: 136,
   },
   filterChipsRow: {
     flexDirection: 'row',
@@ -312,6 +344,7 @@ const localStyles = StyleSheet.create({
   },
   toggleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginBottom: 10,
   },
@@ -339,6 +372,7 @@ const localStyles = StyleSheet.create({
   },
   itemActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     paddingTop: 8,
     borderTopWidth: 1,
