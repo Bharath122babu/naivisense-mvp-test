@@ -1,10 +1,13 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +19,12 @@ import {
 } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  useAnimatedProgress,
+  usePulseOpacity,
+  useScreenEntrance,
+} from '../../motion/hooks';
+import { resolveModalMotionSpec } from '../../motion/specs';
 import { useReducedMotion } from '../../theme/ThemeProvider';
 import { useShellLayout } from '../ShellContext';
 import {
@@ -23,6 +32,7 @@ import {
   colors,
   componentDimensions,
   layout,
+  motion,
   radius,
   shadow,
   space,
@@ -35,21 +45,56 @@ import { Action, Button, IconButton } from './Button';
 import { Panel } from './Card';
 import { styles } from './styles';
 
-/** Screen container with safe-area support, keyboard avoidance on iOS, and responsive max-width */
+const EASING_DECELERATE = Easing.bezier(...motion.easing.bezier.decelerate);
+const EASING_ACCELERATE = Easing.bezier(...motion.easing.bezier.accelerate);
+
+/** Screen container with safe-area support, entrance motion, standardized pull-to-refresh, and responsive max-width */
 export function Screen({
   children,
   refreshControl,
+  onRefresh,
+  refreshing,
   inset = true,
   style,
   contentStyle,
 }: {
   children: React.ReactNode;
   refreshControl?: React.ReactElement;
+  onRefresh?: () => Promise<void> | void;
+  refreshing?: boolean;
   inset?: boolean;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
   const { insideShell, hasTopHeader, isTablet } = useShellLayout();
+  const { animatedStyle } = useScreenEntrance(true);
+  const [internalRefreshing, setInternalRefreshing] = useState(false);
+  const refreshInFlightRef = useRef(false);
+
+  const handleRefresh = useCallback(async () => {
+    if (!onRefresh || refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
+    setInternalRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      refreshInFlightRef.current = false;
+      setInternalRefreshing(false);
+    }
+  }, [onRefresh]);
+
+  const resolvedRefreshControl =
+    refreshControl ??
+    (onRefresh ? (
+      <RefreshControl
+        refreshing={Boolean(refreshing ?? internalRefreshing)}
+        onRefresh={() => void handleRefresh()}
+        tintColor={colors.accent}
+        colors={[colors.accent]}
+        progressBackgroundColor={colors.surface}
+      />
+    ) : undefined);
+
   const applyTopInset = inset && !(insideShell && hasTopHeader);
   const edges: readonly ('top' | 'left' | 'right')[] = applyTopInset
     ? ['top', 'left', 'right']
@@ -69,10 +114,10 @@ export function Screen({
             contentStyle,
           ]}
           keyboardShouldPersistTaps="handled"
-          refreshControl={refreshControl}
+          refreshControl={resolvedRefreshControl as React.ReactElement<React.ComponentProps<typeof RefreshControl>> | undefined}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.responsiveInner}>{children}</View>
+          <Animated.View style={[styles.responsiveInner, animatedStyle]}>{children}</Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -353,7 +398,7 @@ export function Divider({
   );
 }
 
-/** Accessible Clinical Progress Indicator (deterministic static bar) */
+/** Accessible Clinical Progress Indicator with smooth delta-preserving transitions */
 export function ProgressIndicator({
   value,
   max = 100,
@@ -374,6 +419,11 @@ export function ProgressIndicator({
   const safeMax = max > 0 ? max : 100;
   const clamped = Math.max(0, Math.min(value, safeMax));
   const pct = Math.round((clamped / safeMax) * 100);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const { progressAnim, prefersReducedMotion } = useAnimatedProgress(pct, {
+    durationMs: motion.duration.chart,
+    initialFrom: 'current',
+  });
 
   const fillColor =
     tone === 'primary'
@@ -401,13 +451,42 @@ export function ProgressIndicator({
           ) : null}
         </View>
       ) : null}
-      <View style={localStyles.progressTrack}>
-        <View
-          style={[
-            localStyles.progressFill,
-            { width: `${pct}%`, backgroundColor: fillColor },
-          ]}
-        />
+      <View
+        style={localStyles.progressTrack}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w - trackWidth) > 0.5) {
+            setTrackWidth(w);
+          }
+        }}
+      >
+        {trackWidth > 0 && !prefersReducedMotion ? (
+          <Animated.View
+            style={[
+              localStyles.progressFill,
+              {
+                width: trackWidth,
+                backgroundColor: fillColor,
+                transform: [
+                  {
+                    translateX: progressAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-trackWidth / 2, 0],
+                    }),
+                  },
+                  { scaleX: progressAnim },
+                ],
+              },
+            ]}
+          />
+        ) : (
+          <View
+            style={[
+              localStyles.progressFill,
+              { width: `${pct}%`, backgroundColor: fillColor },
+            ]}
+          />
+        )}
       </View>
     </View>
   );
@@ -552,35 +631,42 @@ export function LoadState({
   return <>{children}</>;
 }
 
-/** Non-animated SkeletonPlaceholder primitive (no animation dependency required) */
+/** Calm breathing SkeletonPlaceholder primitive respecting reduced motion and lifecycle visibility */
 export function SkeletonPlaceholder({
   variant = 'rect',
   width = '100%',
   height = 14,
+  animated = true,
+  visible = true,
   style,
 }: {
   variant?: 'text' | 'rect' | 'circle' | 'card';
   width?: DimensionValue;
   height?: number;
+  animated?: boolean;
+  visible?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { opacityAnim } = usePulseOpacity(animated, visible);
+
   if (variant === 'card') {
     return (
-      <View style={[styles.skeletonCard, style]}>
+      <Animated.View style={[styles.skeletonCard, { opacity: opacityAnim }, style]}>
         <View style={styles.skeletonLineShort} />
         <View style={styles.skeletonLineLong} />
-      </View>
+      </Animated.View>
     );
   }
   const circleSize = height;
   return (
-    <View
+    <Animated.View
       style={[
         {
           width: variant === 'circle' ? circleSize : width,
           height,
           borderRadius: variant === 'circle' ? radius.full : radius.xs,
           backgroundColor: colors.surfaceSecondary,
+          opacity: opacityAnim,
         },
         style,
       ]}
@@ -684,10 +770,91 @@ export function BottomSheet({
 }: BottomSheetProps) {
   const { width, height } = useWindowDimensions();
   const isTabletOrDesktop = width >= layout.tabletBreakpoint;
+  const prefersReducedMotion = useReducedMotion();
+  const spec = useMemo(
+    () => resolveModalMotionSpec('sheet', isTabletOrDesktop, prefersReducedMotion),
+    [isTabletOrDesktop, prefersReducedMotion]
+  );
+
+  const [rendered, setRendered] = useState(visible);
+  const progressAnim = useRef(new Animated.Value(visible ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      if (spec.enterDuration === 0) {
+        progressAnim.stopAnimation();
+        progressAnim.setValue(1);
+        return;
+      }
+      progressAnim.setValue(0);
+      const anim = Animated.timing(progressAnim, {
+        toValue: 1,
+        duration: spec.enterDuration,
+        easing: EASING_DECELERATE,
+        useNativeDriver: true,
+      });
+      anim.start();
+      return () => {
+        anim.stop();
+      };
+    }
+
+    if (!rendered) return;
+    if (spec.exitDuration === 0) {
+      progressAnim.stopAnimation();
+      progressAnim.setValue(0);
+      setRendered(false);
+      return;
+    }
+
+    const exitAnim = Animated.timing(progressAnim, {
+      toValue: 0,
+      duration: spec.exitDuration,
+      easing: EASING_ACCELERATE,
+      useNativeDriver: true,
+    });
+    exitAnim.start(({ finished }) => {
+      if (finished) {
+        setRendered(false);
+      }
+    });
+    return () => {
+      exitAnim.stop();
+    };
+  }, [visible, rendered, spec.enterDuration, spec.exitDuration, progressAnim]);
+
+  if (!rendered) return null;
+
+  const animatedContainerStyle = prefersReducedMotion
+    ? {}
+    : isTabletOrDesktop
+      ? {
+          opacity: progressAnim,
+          transform: [
+            {
+              scale: progressAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [spec.dialogScale, 1],
+              }),
+            },
+          ],
+        }
+      : {
+          opacity: progressAnim,
+          transform: [
+            {
+              translateY: progressAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [spec.sheetOffsetY, 0],
+              }),
+            },
+          ],
+        };
 
   return (
     <Modal
-      visible={visible}
+      visible={rendered}
       transparent
       animationType="none"
       onRequestClose={onClose}
@@ -695,22 +862,31 @@ export function BottomSheet({
     >
       <View
         style={[
-          localStyles.modalBackdrop,
+          localStyles.modalBackdropWrapper,
           isTabletOrDesktop ? localStyles.modalCenter : localStyles.modalBottom,
         ]}
       >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            localStyles.modalScrimLayer,
+            !prefersReducedMotion && { opacity: progressAnim },
+          ]}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close dialog"
           style={StyleSheet.absoluteFill}
           onPress={onClose}
         />
-        <View
+        <Animated.View
           accessibilityViewIsModal
           style={[
             localStyles.sheetContainer,
             isTabletOrDesktop ? localStyles.sheetDesktop : localStyles.sheetMobile,
             { maxHeight: Math.round((height * maxHeightPct) / 100) },
+            animatedContainerStyle,
           ]}
         >
           {!isTabletOrDesktop ? <View style={localStyles.sheetHandle} /> : null}
@@ -749,7 +925,7 @@ export function BottomSheet({
           ) : (
             <SafeAreaView edges={['bottom']} />
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -779,9 +955,65 @@ export function ConfirmationDialog({
   onConfirm,
   onCancel,
 }: ConfirmationDialogProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const spec = useMemo(
+    () => resolveModalMotionSpec('dialog', true, prefersReducedMotion),
+    [prefersReducedMotion]
+  );
+
+  const [rendered, setRendered] = useState(visible);
+  const progressAnim = useRef(new Animated.Value(visible ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      if (spec.enterDuration === 0) {
+        progressAnim.stopAnimation();
+        progressAnim.setValue(1);
+        return;
+      }
+      progressAnim.setValue(0);
+      const anim = Animated.timing(progressAnim, {
+        toValue: 1,
+        duration: spec.enterDuration,
+        easing: EASING_DECELERATE,
+        useNativeDriver: true,
+      });
+      anim.start();
+      return () => {
+        anim.stop();
+      };
+    }
+
+    if (!rendered) return;
+    if (spec.exitDuration === 0) {
+      progressAnim.stopAnimation();
+      progressAnim.setValue(0);
+      setRendered(false);
+      return;
+    }
+
+    const exitAnim = Animated.timing(progressAnim, {
+      toValue: 0,
+      duration: spec.exitDuration,
+      easing: EASING_ACCELERATE,
+      useNativeDriver: true,
+    });
+    exitAnim.start(({ finished }) => {
+      if (finished) {
+        setRendered(false);
+      }
+    });
+    return () => {
+      exitAnim.stop();
+    };
+  }, [visible, rendered, spec.enterDuration, spec.exitDuration, progressAnim]);
+
+  if (!rendered) return null;
+
   return (
     <Modal
-      visible={visible}
+      visible={rendered}
       transparent
       animationType="none"
       onRequestClose={() => {
@@ -789,7 +1021,15 @@ export function ConfirmationDialog({
       }}
       statusBarTranslucent
     >
-      <View style={[localStyles.modalBackdrop, localStyles.modalCenter]}>
+      <View style={[localStyles.modalBackdropWrapper, localStyles.modalCenter]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            localStyles.modalScrimLayer,
+            !prefersReducedMotion && { opacity: progressAnim },
+          ]}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dismiss confirmation"
@@ -798,7 +1038,23 @@ export function ConfirmationDialog({
             if (!loading) onCancel();
           }}
         />
-        <View accessibilityViewIsModal style={localStyles.dialogCard}>
+        <Animated.View
+          accessibilityViewIsModal
+          style={[
+            localStyles.dialogCard,
+            !prefersReducedMotion && {
+              opacity: progressAnim,
+              transform: [
+                {
+                  scale: progressAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [spec.dialogScale, 1],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
           <View style={localStyles.dialogHeader}>
             <View
               style={[
@@ -839,7 +1095,7 @@ export function ConfirmationDialog({
               />
             </View>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -900,11 +1156,13 @@ const localStyles = StyleSheet.create({
     gap: space.sm,
     paddingVertical: space.sm,
   },
-  modalBackdrop: {
+  modalBackdropWrapper: {
     flex: 1,
-    backgroundColor: colors.scrim,
     zIndex: zIndex.modal,
     paddingHorizontal: layout.screenPaddingHorizontal,
+  },
+  modalScrimLayer: {
+    backgroundColor: colors.scrim,
   },
   modalBottom: {
     justifyContent: 'flex-end',

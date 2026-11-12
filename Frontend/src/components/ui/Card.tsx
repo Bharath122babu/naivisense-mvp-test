@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -7,7 +8,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { useReducedMotion } from '../../theme/ThemeProvider';
+import { usePressScale } from '../../motion/hooks';
 import {
   borders,
   colors,
@@ -15,7 +16,6 @@ import {
   radius,
   shadow,
   space,
-  typography,
   typographyStyles,
 } from '../../theme/tokens';
 import { Icon, type IconName } from '../Icons';
@@ -135,7 +135,10 @@ export function Card({
   accessibilityLabel,
   style,
 }: CardProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const { onPressIn, onPressOut, animatedStyle, prefersReducedMotion } = usePressScale(
+    'card',
+    Boolean(disabled || !onPress)
+  );
 
   const statusSpec = status ? resolveStatusBadgeSpec(status) : null;
   const clinicalAccentColor = clinicalCategoryAccent
@@ -281,28 +284,38 @@ export function Card({
   );
 
   if (onPress) {
+    const flattenedStyle = StyleSheet.flatten(style);
+    const wrapperFlex =
+      flattenedStyle && typeof flattenedStyle.flex === 'number'
+        ? { flex: flattenedStyle.flex }
+        : undefined;
+
     return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? title}
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.panel,
-          variantContainerStyle,
-          paddingStyle,
-          disabled && { opacity: 0.55 },
-          pressed &&
-            !disabled &&
-            (prefersReducedMotion
-              ? localStyles.interactivePressedReduced
-              : localStyles.interactivePressed),
-          style,
-        ]}
-      >
-        {bodyContent}
-      </Pressable>
+      <Animated.View style={[wrapperFlex, animatedStyle]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel ?? title}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPressIn={onPressIn}
+          onPressOut={onPressOut}
+          onPress={onPress}
+          style={({ pressed }) => [
+            styles.panel,
+            variantContainerStyle,
+            paddingStyle,
+            disabled && { opacity: 0.55 },
+            pressed &&
+              !disabled &&
+              (prefersReducedMotion
+                ? localStyles.interactivePressedReduced
+                : localStyles.interactivePressed),
+            style,
+          ]}
+        >
+          {bodyContent}
+        </Pressable>
+      </Animated.View>
     );
   }
 
@@ -325,7 +338,10 @@ export function Panel({
   onPress?: () => void;
   variant?: 'default' | 'elevated' | 'subtle' | 'primary';
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const { onPressIn, onPressOut, animatedStyle, prefersReducedMotion } = usePressScale(
+    'card',
+    !onPress
+  );
   const panelStyle = [
     styles.panel,
     variant === 'elevated' && styles.panelElevated,
@@ -335,17 +351,27 @@ export function Panel({
   ];
 
   if (onPress) {
+    const flattenedStyle = StyleSheet.flatten(style);
+    const wrapperFlex =
+      flattenedStyle && typeof flattenedStyle.flex === 'number'
+        ? { flex: flattenedStyle.flex }
+        : undefined;
+
     return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={onPress}
-        style={({ pressed }) => [
-          ...panelStyle,
-          pressed && (prefersReducedMotion ? styles.pressedReducedMotion : styles.pressedState),
-        ]}
-      >
-        {children}
-      </Pressable>
+      <Animated.View style={[wrapperFlex, animatedStyle]}>
+        <Pressable
+          accessibilityRole="button"
+          onPressIn={onPressIn}
+          onPressOut={onPressOut}
+          onPress={onPress}
+          style={({ pressed }) => [
+            ...panelStyle,
+            pressed && (prefersReducedMotion ? styles.pressedReducedMotion : styles.pressedState),
+          ]}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
     );
   }
   return <View style={panelStyle}>{children}</View>;

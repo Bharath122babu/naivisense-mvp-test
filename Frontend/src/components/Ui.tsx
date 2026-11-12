@@ -58,6 +58,16 @@ export {
 } from './ui/FormFields';
 
 export {
+  ExpandableSection,
+  type ExpandableSectionProps,
+} from './ui/ExpandableSection';
+
+export {
+  SuccessFeedback,
+  type SuccessFeedbackProps,
+} from './ui/SuccessFeedback';
+
+export {
   AppHeader,
   BottomSheet,
   ConfirmationDialog,

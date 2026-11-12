@@ -131,30 +131,59 @@ const MobileTabItem = memo(function MobileTabItem({
   onPress: () => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
-  const scale = useRef(new Animated.Value(selected ? 1 : 0.96)).current;
+  const scale = useRef(new Animated.Value(1)).current;
   const indicatorScaleX = useRef(new Animated.Value(selected ? 1 : 0)).current;
+  const prevSelectedRef = useRef(selected);
 
   useEffect(() => {
+    const becameSelected = !prevSelectedRef.current && selected;
+    prevSelectedRef.current = selected;
+
     if (prefersReducedMotion) {
+      scale.stopAnimation();
+      indicatorScaleX.stopAnimation();
       scale.setValue(1);
       indicatorScaleX.setValue(selected ? 1 : 0);
       return;
     }
 
-    Animated.parallel([
-      Animated.timing(scale, {
-        toValue: selected ? 1 : 0.96,
-        duration: motion.duration.fast,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
+    const halfNav = Math.round(motion.nav.duration / 2);
+    const scaleSequence = becameSelected
+      ? Animated.sequence([
+          Animated.timing(scale, {
+            toValue: motion.nav.tabPulseScale,
+            duration: halfNav,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(scale, {
+            toValue: 1,
+            duration: halfNav,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ])
+      : Animated.timing(scale, {
+          toValue: 1,
+          duration: motion.duration.fast,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        });
+
+    const anim = Animated.parallel([
+      scaleSequence,
       Animated.timing(indicatorScaleX, {
         toValue: selected ? 1 : 0,
-        duration: motion.duration.fast,
+        duration: motion.nav.duration,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
+
+    anim.start();
+    return () => {
+      anim.stop();
+    };
   }, [selected, prefersReducedMotion, scale, indicatorScaleX]);
 
   return (

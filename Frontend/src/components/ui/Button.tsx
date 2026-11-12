@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
+  StyleSheet,
   Text,
   View,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { useReducedMotion } from '../../theme/ThemeProvider';
+import { usePressScale } from '../../motion/hooks';
 import { colors, componentDimensions } from '../../theme/tokens';
 import { Icon, type IconName } from '../Icons';
 import {
@@ -26,6 +28,7 @@ export interface ButtonProps {
   loading?: boolean;
   busy?: boolean;
   disabled?: boolean;
+  successConfirmed?: boolean;
   leadingIcon?: IconName;
   trailingIcon?: IconName;
   fullWidth?: boolean;
@@ -37,7 +40,7 @@ export interface ButtonProps {
 /**
  * Reusable Button system across NaiviSense.
  * Supports primary (Clinical Teal), secondary, outline, ghost, and destructive variants
- * with small/medium/large sizing and duplicate-submit protection when loading.
+ * with tactile GPU press scaling, layout-stable loading state, and duplicate-submit protection.
  */
 export function Button({
   label,
@@ -47,6 +50,7 @@ export function Button({
   loading = false,
   busy = false,
   disabled = false,
+  successConfirmed = false,
   leadingIcon,
   trailingIcon,
   fullWidth = true,
@@ -55,10 +59,13 @@ export function Button({
   style,
 }: ButtonProps) {
   const [focused, setFocused] = useState(false);
-  const prefersReducedMotion = useReducedMotion();
 
   const isLoading = Boolean(loading || busy);
   const inactive = Boolean(disabled || isLoading);
+  const { onPressIn, onPressOut, animatedStyle, prefersReducedMotion } = usePressScale(
+    'button',
+    inactive
+  );
   const geometry = resolveButtonGeometry(size);
 
   let containerVariantStyle: ViewStyle = styles.button;
@@ -108,52 +115,80 @@ export function Button({
         ? styles.buttonTextLarge
         : {};
 
+  const flattenedStyle = StyleSheet.flatten(style);
+  const wrapperFlex =
+    flattenedStyle && typeof flattenedStyle.flex === 'number'
+      ? { flex: flattenedStyle.flex }
+      : undefined;
+
+  const resolvedLeadingIcon = successConfirmed && !isLoading ? 'check-circle' : leadingIcon;
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: inactive, busy: isLoading }}
-      disabled={inactive}
-      hitSlop={
-        geometry.hitSlopVertical > 0
-          ? {
-              top: geometry.hitSlopVertical,
-              bottom: geometry.hitSlopVertical,
-              left: 0,
-              right: 0,
-            }
-          : undefined
-      }
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      onPress={() => {
-        if (!inactive) {
-          onPress();
-        }
-      }}
-      style={({ pressed }) => [
-        containerVariantStyle,
-        sizeStyle,
-        !fullWidth && { alignSelf: 'flex-start' },
-        focused && styles.buttonFocused,
-        inactive && styles.buttonDisabled,
-        pressed && !inactive && (prefersReducedMotion ? styles.pressedReducedMotion : styles.pressedState),
-        style,
+    <Animated.View
+      style={[
+        !fullWidth && localStyles.inlineSelfStart,
+        wrapperFlex,
+        animatedStyle,
       ]}
     >
-      {isLoading ? (
-        <ActivityIndicator color={contentColor} size="small" />
-      ) : (
-        <View style={styles.buttonInner}>
-          {leadingIcon ? <Icon name={leadingIcon} size={geometry.iconSize} color={contentColor} /> : null}
-          <Text style={[textVariantStyle, sizeTextStyle]} numberOfLines={1}>
-            {label}
-          </Text>
-          {trailingIcon ? <Icon name={trailingIcon} size={geometry.iconSize} color={contentColor} /> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: inactive, busy: isLoading }}
+        disabled={inactive}
+        hitSlop={
+          geometry.hitSlopVertical > 0
+            ? {
+                top: geometry.hitSlopVertical,
+                bottom: geometry.hitSlopVertical,
+                left: 0,
+                right: 0,
+              }
+            : undefined
+        }
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => {
+          if (!inactive) {
+            onPress();
+          }
+        }}
+        style={({ pressed }) => [
+          containerVariantStyle,
+          sizeStyle,
+          !fullWidth && localStyles.inlineSelfStart,
+          focused && styles.buttonFocused,
+          inactive && styles.buttonDisabled,
+          pressed && !inactive && (prefersReducedMotion ? styles.pressedReducedMotion : styles.pressedState),
+          style,
+        ]}
+      >
+        <View style={localStyles.contentShell}>
+          <View
+            style={[styles.buttonInner, isLoading && localStyles.hiddenWhileLoading]}
+            pointerEvents={isLoading ? 'none' : 'auto'}
+          >
+            {resolvedLeadingIcon ? (
+              <Icon name={resolvedLeadingIcon} size={geometry.iconSize} color={contentColor} />
+            ) : null}
+            <Text style={[textVariantStyle, sizeTextStyle]} numberOfLines={1}>
+              {label}
+            </Text>
+            {trailingIcon && !successConfirmed ? (
+              <Icon name={trailingIcon} size={geometry.iconSize} color={contentColor} />
+            ) : null}
+          </View>
+          {isLoading ? (
+            <View style={localStyles.spinnerOverlay} pointerEvents="none">
+              <ActivityIndicator color={contentColor} size="small" />
+            </View>
+          ) : null}
         </View>
-      )}
-    </Pressable>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -256,8 +291,11 @@ export function IconButton({
   style,
 }: IconButtonProps) {
   const [focused, setFocused] = useState(false);
-  const prefersReducedMotion = useReducedMotion();
   const inactive = Boolean(disabled || loading);
+  const { onPressIn, onPressOut, animatedStyle, prefersReducedMotion } = usePressScale(
+    'button',
+    inactive
+  );
 
   const iconColor =
     customColor ?? (variant === 'destructive' ? colors.error : colors.textSecondary);
@@ -276,35 +314,62 @@ export function IconButton({
   const isCompact = variant === 'compact';
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: inactive, busy: loading }}
-      disabled={inactive}
-      hitSlop={isCompact ? { top: 4, bottom: 4, left: 4, right: 4 } : undefined}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      onPress={() => {
-        if (!inactive) {
-          onPress();
-        }
-      }}
-      style={({ pressed }) => [
-        styles.iconButton,
-        isCompact && styles.iconButtonCompact,
-        variantStyle,
-        focused && styles.buttonFocused,
-        inactive && styles.buttonDisabled,
-        pressed && !inactive && (prefersReducedMotion ? styles.pressedReducedMotion : styles.pressedState),
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={iconColor} size="small" />
-      ) : (
-        <Icon name={name} size={isCompact ? 16 : size} color={iconColor} />
-      )}
-    </Pressable>
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: inactive, busy: loading }}
+        disabled={inactive}
+        hitSlop={isCompact ? { top: 4, bottom: 4, left: 4, right: 4 } : undefined}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => {
+          if (!inactive) {
+            onPress();
+          }
+        }}
+        style={({ pressed }) => [
+          styles.iconButton,
+          isCompact && styles.iconButtonCompact,
+          variantStyle,
+          focused && styles.buttonFocused,
+          inactive && styles.buttonDisabled,
+          pressed && !inactive && (prefersReducedMotion ? styles.pressedReducedMotion : styles.pressedState),
+          style,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={iconColor} size="small" />
+        ) : (
+          <Icon name={name} size={isCompact ? 16 : size} color={iconColor} />
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
+
+const localStyles = StyleSheet.create({
+  inlineSelfStart: {
+    alignSelf: 'flex-start',
+  },
+  contentShell: {
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  hiddenWhileLoading: {
+    opacity: 0,
+  },
+  spinnerOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});

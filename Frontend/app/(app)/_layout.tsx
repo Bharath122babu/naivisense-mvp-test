@@ -1,14 +1,17 @@
 import React from 'react';
 import { Redirect, Stack, usePathname } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { Shell } from '../../src/components/Shell';
+import { resolveStackTransitionMode } from '../../src/motion/specs';
 import { canRoleAccessPath, normalizeAppPath } from '../../src/navigation/config';
-import { colors } from '../../src/theme/tokens';
+import { useReducedMotion } from '../../src/theme/ThemeProvider';
+import { colors, motion } from '../../src/theme/tokens';
 
 export default function AppLayout() {
   const { state } = useAuth();
   const pathname = usePathname();
+  const prefersReducedMotion = useReducedMotion();
 
   if (state.status === 'boot') {
     return (
@@ -35,7 +38,14 @@ export default function AppLayout() {
 
   return (
     <Shell key={`${state.user?._id ?? state.user?.id}:${state.user?.center_id ?? ''}:${state.user?.role}`}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: resolveStackTransitionMode(Platform.OS, prefersReducedMotion),
+          animationDuration: motion.resolveDuration(motion.duration.standard, prefersReducedMotion),
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      />
     </Shell>
   );
 }
