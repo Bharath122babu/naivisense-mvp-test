@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, StatusBadge, Tag, type Tone } from '../Ui';
 import { Icon, type IconName } from '../Icons';
 import { colors, radius, space, typographyStyles } from '../../theme/tokens';
@@ -48,47 +48,51 @@ export function PendingActionCard({
 }: PendingActionCardProps) {
   const palette = TONE_MAP[tone];
 
-  return (
-    <Card
-      variant="standard"
-      onPress={onPress}
-      padding="compact"
-      accessibilityLabel={title}
-      style={localStyles.card}
-    >
-      <View style={localStyles.topRow}>
-        <View style={[localStyles.iconCircle, { backgroundColor: palette.bg }]}>
-          <Icon name={icon} size={17} color={palette.fg} />
-        </View>
-        <View style={localStyles.content}>
-          <View style={localStyles.badgesRow}>
-            {tagLabel ? (
-              <Tag tone={tagTone} size="compact">
-                {tagLabel}
-              </Tag>
-            ) : null}
-            {status ? <StatusBadge status={status} label={statusLabel} size="compact" /> : null}
-            {meta ? (
-              <Text style={localStyles.metaText} numberOfLines={1}>
-                {meta}
-              </Text>
-            ) : null}
-          </View>
-          <Text style={localStyles.title} numberOfLines={2}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text style={localStyles.subtitle} numberOfLines={2}>
-              {subtitle}
+  const topContent = (
+    <View style={localStyles.topRow}>
+      <View style={[localStyles.iconCircle, { backgroundColor: palette.bg }]}>
+        <Icon name={icon} size={17} color={palette.fg} />
+      </View>
+      <View style={localStyles.content}>
+        <View style={localStyles.badgesRow}>
+          {tagLabel ? (
+            <Tag tone={tagTone} size="compact">
+              {tagLabel}
+            </Tag>
+          ) : null}
+          {status ? <StatusBadge status={status} label={statusLabel} size="compact" /> : null}
+          {meta ? (
+            <Text style={localStyles.metaText} numberOfLines={1}>
+              {meta}
             </Text>
           ) : null}
         </View>
-        {onPress && !onAction ? (
-          <Icon name="chevron-right" size={16} color={colors.textSecondary} />
+        <Text style={localStyles.title} numberOfLines={2}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={localStyles.subtitle} numberOfLines={2}>
+            {subtitle}
+          </Text>
         ) : null}
       </View>
+      {onPress && !onAction ? (
+        <Icon name="chevron-right" size={16} color={colors.textSecondary} />
+      ) : null}
+    </View>
+  );
 
-      {actionLabel && onAction ? (
+  // Avoid nesting <button> (Card.onPress) around an inner <Button onPress={onAction}> on web.
+  if (actionLabel && onAction) {
+    return (
+      <Card variant="standard" padding="compact" style={localStyles.card}>
+        {onPress ? (
+          <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title}>
+            {topContent}
+          </Pressable>
+        ) : (
+          topContent
+        )}
         <View style={localStyles.footerRow}>
           <Button
             label={actionLabel}
@@ -99,7 +103,19 @@ export function PendingActionCard({
             onPress={onAction}
           />
         </View>
-      ) : null}
+      </Card>
+    );
+  }
+
+  return (
+    <Card
+      variant="standard"
+      onPress={onPress}
+      padding="compact"
+      accessibilityLabel={title}
+      style={localStyles.card}
+    >
+      {topContent}
     </Card>
   );
 }

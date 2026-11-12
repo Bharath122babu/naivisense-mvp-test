@@ -90,7 +90,11 @@ export function useScreenEntrance(enabled = true) {
       return;
     }
 
-    if (hasPlayedRef.current) return;
+    if (hasPlayedRef.current) {
+      opacityAnim.setValue(1);
+      translateYAnim.setValue(0);
+      return;
+    }
     hasPlayedRef.current = true;
 
     opacityAnim.setValue(0);
@@ -111,9 +115,16 @@ export function useScreenEntrance(enabled = true) {
       }),
     ]);
 
-    anim.start();
+    anim.start(({ finished }) => {
+      if (!finished) {
+        opacityAnim.setValue(1);
+        translateYAnim.setValue(0);
+      }
+    });
     return () => {
       anim.stop();
+      opacityAnim.setValue(1);
+      translateYAnim.setValue(0);
     };
   }, [enabled, prefersReducedMotion, spec.duration, spec.translateY, opacityAnim, translateYAnim]);
 
