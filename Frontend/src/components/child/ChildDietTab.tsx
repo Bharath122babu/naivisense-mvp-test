@@ -13,7 +13,6 @@ import type {
 } from '../../data/domain';
 import { prettyDate, recordId } from '../../data/domain';
 import { useRemote } from '../../hooks/useRemote';
-import { planCurrent } from '../../lib/schedule';
 import { borders, colors, radius, space, typography, typographyStyles } from '../../theme/tokens';
 import {
   Button,
@@ -27,17 +26,21 @@ import {
   RecordRow,
   SectionHeader,
   SelectField,
-  StatusBadge,
   Tag,
 } from '../Ui';
 import { Icon } from '../Icons';
 import { EditableDietPlan, type EditableDietData } from '../EditableDietPlan';
 import { DietMealCheckIn } from '../DietMealCheckIn';
 import {
-  formatPlanRecurrence,
+  DietPlanHeader,
+  DietPlanStatus,
+  MealCard,
+  NutritionSectionHeader,
+  resolveDietPlanState,
+  sortMealsChronologically,
+} from '../nutrition';
+import {
   normalizeGuidelineEntry,
-  normalizeMealFood,
-  sortMealsByTime,
   type ChildProfileCapabilities,
 } from './helpers';
 
@@ -314,12 +317,13 @@ export function ChildDietTab({
     );
   }
 
-  const sortedMeals = sortMealsByTime(plan?.meals);
+  const sortedMeals = sortMealsChronologically(plan?.meals);
   const recentMealLogs = [...(mealLogs.data ?? [])].reverse().slice(0, 6);
+  const planState = resolveDietPlanState(plan, Boolean(draft));
 
   return (
     <View style={localStyles.container}>
-      <SectionHeader title="Nutrition & Diet Plan" />
+      <NutritionSectionHeader title="Nutrition & Diet Plan" icon="diet" />
       {planFeedback ? <NoticeBanner tone="teal" title="Nutrition Plan Updated" message={planFeedback} /> : null}
       <InlineError message={planError} />
 
@@ -335,17 +339,17 @@ export function ChildDietTab({
               title="Pending AI Nutrition Draft"
               message="Proposed nutrition schedule created from the child's allergy and sensory feeding baseline."
             />
-            <Text style={localStyles.draftTitle}>
-              {draftContent?.title || 'Proposed Nutrition Plan'}
-            </Text>
-            {draftContent?.description ? (
-              <Text style={localStyles.draftDesc}>{draftContent.description}</Text>
-            ) : null}
+            <DietPlanHeader
+              title={draftContent?.title || 'Proposed Nutrition Plan'}
+              status="draft"
+              description={draftContent?.description}
+              mealCount={sortMealsChronologically(draftContent?.meals).length}
+            />
 
             <Text style={localStyles.subHeading}>
-              Proposed Meals ({sortMealsByTime(draftContent?.meals).length})
+              Proposed Meals ({sortMealsChronologically(draftContent?.meals).length})
             </Text>
-            {sortMealsByTime(draftContent?.meals).map((m: Meal, idx: number) => (
+            {sortMealsChronologically(draftContent?.meals).map((m: Meal, idx: number) => (
               <RecordRow
                 key={m.meal_id || idx}
                 icon="diet"
@@ -387,28 +391,16 @@ export function ChildDietTab({
 
         {plan ? (
           <Card variant="clinical" clinicalCategoryAccent>
-            <View style={localStyles.planHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <View style={localStyles.tagRow}>
-                  <Tag tone={planCurrent(plan) ? 'teal' : 'amber'} size="compact">
-                    {planCurrent(plan) ? 'Active Plan' : 'Past / Inactive Plan'}
-                  </Tag>
-                  {plan.start_date && plan.end_date ? (
-                    <Tag tone="neutral" size="compact">
-                      {plan.start_date.slice(0, 10)} → {plan.end_date.slice(0, 10)}
-                    </Tag>
-                  ) : null}
-                </View>
-                <Text style={localStyles.planTitle}>{plan.title || 'Personalized Nutrition Plan'}</Text>
-              </View>
-            </View>
-
-            {plan.description ? (
-              <Text style={localStyles.planDesc}>{plan.description}</Text>
-            ) : null}
-            {!isParent && plan.notes ? (
-              <Text style={localStyles.internalNote}>Clinical note: {plan.notes}</Text>
-            ) : null}
+            <DietPlanHeader
+              title={plan.title || 'Personalized Nutrition Plan'}
+              status={planState.status}
+              statusLabel={planState.label}
+              startDate={plan.start_date}
+              endDate={plan.end_date}
+              mealCount={sortedMeals.length}
+              description={plan.description}
+              internalNotes={!isParent ? plan.notes : undefined}
+            />
 
             {caps.canManageDietPlan ? (
               <View style={localStyles.manageRow}>
@@ -440,53 +432,22 @@ export function ChildDietTab({
               </View>
             ) : null}
 
-            <SectionHeader title="Daily Meal Schedule" count={sortedMeals.length} style={{ marginTop: space.md }} />
-            {sortedMeals.map((meal, idx) => {
-              const mid = String(meal.meal_id ?? meal.id ?? idx);
-              const isLogged = loggedMealIds.has(mid);
-              const foods = Array.isArray(meal.foods) ? meal.foods.map(normalizeMealFood) : [];
-              return (
-                <View key={mid} style={localStyles.mealCard}>
-                  <View style={localStyles.mealHeader}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={localStyles.mealName}>{meal.name || meal.title || `Meal ${idx + 1}`}</Text>
-                      <Text style={localStyles.mealMeta}>
-                        {[
-                          (meal.meal_time || meal.time_of_day || 'meal').replace(/^./, (c) => c.toUpperCase()),
-                          meal.scheduled_time,
-                          typeof meal.calories_approx === 'number' && meal.calories_approx > 0
-                            ? `${meal.calories_approx} kcal`
-                            : undefined,
-                          formatPlanRecurrence(meal.frequency, meal.days_of_week),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Text>
-                    </View>
+            <NutritionSectionHeader title="Daily Meal Schedule" count={sortedMeals.length} icon="diet" />
+            <View style={{ gap: space.sm }}>
+              {sortedMeals.map((meal, idx) => {
+                const mid = String(meal.meal_id ?? meal.id ?? idx);
+                const isLogged = loggedMealIds.has(mid);
+                return (
+                  <MealCard key={mid} meal={meal} index={idx}>
                     {!isParent && isLogged ? (
                       <Tag tone="amber" size="compact" icon="lock">
                         Has logs
                       </Tag>
                     ) : null}
-                  </View>
-
-                  {foods.length > 0 ? (
-                    <View style={localStyles.foodChips}>
-                      {foods.map((food, fIdx) => (
-                        <Tag key={fIdx} tone="teal" size="compact">
-                          {food.portion ? `${food.name} (${food.portion})` : food.name}
-                        </Tag>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {meal.description ? <Text style={localStyles.mealDesc}>{meal.description}</Text> : null}
-                  {meal.instructions ? (
-                    <Text style={localStyles.mealInstructions}>{meal.instructions}</Text>
-                  ) : null}
-                </View>
-              );
-            })}
+                  </MealCard>
+                );
+              })}
+            </View>
 
             {(plan.general_guidelines?.length ||
               plan.dos?.length ||
@@ -690,7 +651,7 @@ export function ChildDietTab({
                           {req.created_at ? ` · ${prettyDate(req.created_at)}` : ''}
                         </Text>
                       </View>
-                      <StatusBadge status={req.status} size="compact" />
+                      <DietPlanStatus status={req.status} />
                     </View>
 
                     {req.notes ? <Text style={localStyles.requestNotes}>{req.notes}</Text> : null}

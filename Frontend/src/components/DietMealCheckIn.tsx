@@ -1,26 +1,23 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { asMessage } from '../api/client';
 import { workflows } from '../api/workflowRuntime';
 import { data } from '../data/repositories';
 import type { DietPlan, Meal } from '../data/domain';
 import { centreDate, isScheduled, loggedFor, planCurrent } from '../lib/schedule';
 import { useRemote } from '../hooks/useRemote';
-import { colors, space, typography, typographyStyles } from '../theme/tokens';
+import { space } from '../theme/tokens';
 import {
   Button,
-  Card,
   ConfirmationDialog,
   EmptyState,
   FormField,
   InlineError,
   LoadState,
   NoticeBanner,
-  SectionHeader,
-  StatusBadge,
   Tag,
 } from './Ui';
-import { normalizeMealFood, sortMealsByTime } from './child/helpers';
+import { MealCard, NutritionSectionHeader, sortMealsChronologically } from './nutrition';
 
 /** Parent meal completion with ConfirmationDialog; no local status is trusted until the server responds. */
 export function DietMealCheckIn({
@@ -39,7 +36,7 @@ export function DietMealCheckIn({
 
   const centreDay = centreDate(new Date(), plan.center_utc_offset_seconds);
   const scheduledMeals = planCurrent(plan)
-    ? sortMealsByTime((plan.meals ?? []).filter((m) => isScheduled(m, centreDay)))
+    ? sortMealsChronologically((plan.meals ?? []).filter((m) => isScheduled(m, centreDay)))
     : [];
 
   const mark = async (meal: Meal) => {
@@ -64,7 +61,11 @@ export function DietMealCheckIn({
 
   return (
     <View style={localStyles.container}>
-      <SectionHeader title="Record Today's Meals" count={scheduledMeals.length} />
+      <NutritionSectionHeader
+        title="Record Today's Meals"
+        count={scheduledMeals.length}
+        icon="check-circle"
+      />
 
       {feedback ? <NoticeBanner tone="teal" title="Meal Recorded" message={feedback} /> : null}
       <InlineError message={error} />
@@ -81,46 +82,14 @@ export function DietMealCheckIn({
               maxLength={5000}
             />
 
-            {scheduledMeals.map((meal, i) => {
-              const id = meal.meal_id ?? meal.id ?? '';
-              const done = loggedFor(meal, logs.data ?? [], centreDay, plan.center_utc_offset_seconds);
-              const foods = Array.isArray(meal.foods)
-                ? meal.foods.map((f) => normalizeMealFood(f).name).filter(Boolean)
-                : [];
-              const timeMeta = [
-                meal.meal_time ?? meal.time_of_day,
-                meal.scheduled_time,
-              ]
-                .filter(Boolean)
-                .join(' · ');
+            <View style={localStyles.mealsStack}>
+              {scheduledMeals.map((meal, i) => {
+                const id = meal.meal_id ?? meal.id ?? '';
+                const done = loggedFor(meal, logs.data ?? [], centreDay, plan.center_utc_offset_seconds);
 
-              return (
-                <Card
-                  key={id || i}
-                  variant={done ? 'clinical' : 'standard'}
-                  padding="compact"
-                  style={localStyles.mealCard}
-                >
-                  <View style={localStyles.mealTopRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={localStyles.mealTitle}>
-                        {meal.name ?? meal.title ?? `Meal ${i + 1}`}
-                      </Text>
-                      {timeMeta ? <Text style={localStyles.mealMeta}>{timeMeta}</Text> : null}
-                    </View>
-                    <StatusBadge
-                      status={done ? 'approved' : 'pending'}
-                      label={done ? 'Recorded' : 'Due today'}
-                      size="compact"
-                    />
-                  </View>
-
-                  {foods.length > 0 ? (
-                    <Text style={localStyles.mealFoods}>{foods.join(' · ')}</Text>
-                  ) : null}
-
-                  {!done ? (
-                    <View style={localStyles.actionRow}>
+                return (
+                  <MealCard key={id || i} meal={meal} index={i} logged={done}>
+                    {!done ? (
                       <Button
                         label={busyId === id ? 'Recording…' : 'Mark Meal Complete'}
                         variant="primary"
@@ -131,17 +100,17 @@ export function DietMealCheckIn({
                         loading={busyId === id}
                         onPress={() => setConfirmMeal(meal)}
                       />
-                    </View>
-                  ) : (
-                    <View style={localStyles.recordedFooter}>
-                      <Tag tone="teal" size="compact" icon="check">
-                        Logged today
-                      </Tag>
-                    </View>
-                  )}
-                </Card>
-              );
-            })}
+                    ) : (
+                      <View style={localStyles.recordedFooter}>
+                        <Tag tone="teal" size="compact" icon="check">
+                          Logged today
+                        </Tag>
+                      </View>
+                    )}
+                  </MealCard>
+                );
+              })}
+            </View>
           </>
         ) : (
           <EmptyState
@@ -172,35 +141,10 @@ const localStyles = StyleSheet.create({
     marginTop: space.md,
     gap: space.sm,
   },
-  mealCard: {
-    marginBottom: space.sm,
-  },
-  mealTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+  mealsStack: {
     gap: space.sm,
   },
-  mealTitle: {
-    ...typographyStyles.cardTitle,
-  },
-  mealMeta: {
-    ...typographyStyles.caption,
-    textTransform: 'capitalize',
-    marginTop: 2,
-  },
-  mealFoods: {
-    ...typographyStyles.bodySecondary,
-    color: colors.accentDeep,
-    marginTop: space.xs,
-  },
-  actionRow: {
-    marginTop: space.md,
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-  },
   recordedFooter: {
-    marginTop: space.sm,
     flexDirection: 'row',
   },
 });

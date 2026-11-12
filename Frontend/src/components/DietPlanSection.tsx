@@ -5,8 +5,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { data } from '../data/repositories';
 import type { AiHomePlanDraft, Child, DietPlan, Meal } from '../data/domain';
 import { recordId } from '../data/domain';
-import { planCurrent } from '../lib/schedule';
 import { useRemote } from '../hooks/useRemote';
+import { borders, colors, space, typographyStyles } from '../theme/tokens';
 import {
   Button,
   Card,
@@ -16,14 +16,17 @@ import {
   LoadState,
   NoticeBanner,
   RecordRow,
-  SectionHeader,
-  Tag,
 } from './Ui';
-import { borders, colors, radius, space, typography, typographyStyles } from '../theme/tokens';
 import { ApiError, asMessage } from '../api/client';
 import { EditableDietPlan, type EditableDietData } from './EditableDietPlan';
 import { DietMealCheckIn } from './DietMealCheckIn';
-import { sortMealsByTime } from './child/helpers';
+import {
+  DietPlanHeader,
+  MealCard,
+  NutritionSectionHeader,
+  resolveDietPlanState,
+  sortMealsChronologically,
+} from './nutrition';
 
 function optional<T>(promiseFn: () => Promise<T>): Promise<T | null> {
   return promiseFn().catch((err) => {
@@ -152,6 +155,7 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
   const draft = pendingDraft.data;
   const draftContent = draft?.structured_content as Partial<DietPlan> | undefined;
   const plan = activePlan.data;
+  const planState = resolveDietPlanState(plan, Boolean(draft));
 
   if (mode === 'edit-draft' && draft && canEdit) {
     return (
@@ -177,6 +181,8 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
     );
   }
 
+  const sortedMeals = sortMealsChronologically(plan?.meals);
+
   return (
     <View style={localStyles.container}>
       {feedback ? <NoticeBanner tone="teal" title="Nutrition Plan Updated" message={feedback} /> : null}
@@ -197,17 +203,17 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
             />
 
             <View style={localStyles.draftContentPreview}>
-              <Text style={localStyles.draftTitle}>
-                {draftContent?.title || 'Proposed Nutrition Plan'}
-              </Text>
-              {draftContent?.description ? (
-                <Text style={localStyles.draftDesc}>{draftContent.description}</Text>
-              ) : null}
+              <DietPlanHeader
+                title={draftContent?.title || 'Proposed Nutrition Plan'}
+                status="draft"
+                description={draftContent?.description}
+                mealCount={(draftContent?.meals ?? []).length}
+              />
 
               <Text style={localStyles.subHeading}>
                 Proposed Meals ({(draftContent?.meals ?? []).length})
               </Text>
-              {sortMealsByTime(draftContent?.meals).map((m: Meal, i: number) => (
+              {sortMealsChronologically(draftContent?.meals).map((m: Meal, i: number) => (
                 <RecordRow
                   key={m.meal_id || i}
                   title={m.name || `Meal ${i + 1}`}
@@ -250,37 +256,23 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
 
         {plan ? (
           <Card variant="clinical" style={localStyles.activePlanCard}>
-            <View style={localStyles.planHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <View style={localStyles.tagRow}>
-                  <Tag tone={planCurrent(plan) ? 'teal' : 'amber'} size="compact">
-                    {planCurrent(plan) ? 'Active Nutritional Plan' : 'Past Plan'}
-                  </Tag>
-                </View>
-                <Text style={localStyles.planTitle}>{plan.title || 'Personalized Diet Chart'}</Text>
-              </View>
+            <DietPlanHeader
+              title={plan.title || 'Personalized Diet Chart'}
+              status={planState.status}
+              statusLabel={planState.label}
+              startDate={plan.start_date}
+              endDate={plan.end_date}
+              mealCount={sortedMeals.length}
+              description={plan.description}
+              internalNotes={!parent ? plan.notes : undefined}
+            />
+
+            <NutritionSectionHeader title="Scheduled Daily Meals" count={sortedMeals.length} icon="diet" />
+            <View style={localStyles.mealsStack}>
+              {sortedMeals.map((meal: Meal, idx: number) => (
+                <MealCard key={meal.meal_id || idx} meal={meal} index={idx} />
+              ))}
             </View>
-
-            {plan.notes ? <Text style={localStyles.planDescription}>{plan.notes}</Text> : null}
-
-            <SectionHeader title="Scheduled Daily Meals" count={(plan.meals ?? []).length} />
-            {sortMealsByTime(plan.meals).map((meal: Meal, idx: number) => {
-              const foods = Array.isArray(meal.foods)
-                ? meal.foods.map((f) => (typeof f === 'string' ? f : f.name || 'Food item')).join(', ')
-                : '';
-              return (
-                <View key={meal.meal_id || idx} style={localStyles.mealItem}>
-                  <View style={localStyles.mealTop}>
-                    <Text style={localStyles.mealName}>{meal.name || `Meal ${idx + 1}`}</Text>
-                    <Tag tone="blue" size="compact">
-                      {meal.meal_time || 'Meal'}
-                    </Tag>
-                  </View>
-                  {foods ? <Text style={localStyles.mealFoods}>Includes: {foods}</Text> : null}
-                  {meal.description ? <Text style={localStyles.mealDesc}>{meal.description}</Text> : null}
-                </View>
-              );
-            })}
 
             {parent ? <DietMealCheckIn plan={plan} /> : null}
 
@@ -313,7 +305,7 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
               detail="Personalized pediatric nutrition plans outline daily meal schedules, sensory adaptations, and allergen safety."
               icon="diet"
             />
-            {(canEdit || canRequest) ? (
+            {canEdit || canRequest ? (
               <View style={localStyles.emptyActionRow}>
                 {canEdit ? (
                   <>
@@ -388,17 +380,11 @@ const localStyles = StyleSheet.create({
   },
   draftContentPreview: {
     marginVertical: space.md,
-  },
-  draftTitle: {
-    ...typographyStyles.sectionTitle,
-  },
-  draftDesc: {
-    ...typographyStyles.bodySecondary,
-    marginTop: space.xs,
+    gap: space.xs,
   },
   subHeading: {
     ...typographyStyles.label,
-    marginTop: space.md,
+    marginTop: space.sm,
     marginBottom: space.xs,
   },
   btnRow: {
@@ -410,57 +396,16 @@ const localStyles = StyleSheet.create({
   },
   activePlanCard: {
     marginBottom: space.md,
+    gap: space.md,
   },
-  planHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: space.xs,
-  },
-  tagRow: {
-    flexDirection: 'row',
-    marginBottom: space.xs,
-  },
-  planTitle: {
-    ...typographyStyles.sectionTitle,
-  },
-  planDescription: {
-    ...typographyStyles.bodySecondary,
-    marginVertical: space.xs,
-  },
-  mealItem: {
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
-    padding: space.sm,
-    marginBottom: space.xs,
-    borderWidth: borders.thin,
-    borderColor: colors.border,
-  },
-  mealTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: space.xxs,
-  },
-  mealName: {
-    ...typographyStyles.cardTitle,
-    fontSize: typography.size.sub,
-  },
-  mealFoods: {
-    ...typographyStyles.caption,
-    color: colors.accentDeep,
-    fontWeight: typography.weight.medium,
-    marginTop: space.xxs,
-  },
-  mealDesc: {
-    ...typographyStyles.caption,
-    marginTop: space.xxs,
+  mealsStack: {
+    gap: space.sm,
   },
   actionsColumn: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.sm,
-    marginTop: space.md,
+    marginTop: space.sm,
   },
   emptyContainer: {
     marginVertical: space.sm,

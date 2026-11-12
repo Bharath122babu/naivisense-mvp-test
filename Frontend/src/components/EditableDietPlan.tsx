@@ -208,6 +208,8 @@ export function EditableDietPlan({
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [confirmDiscardCancel, setConfirmDiscardCancel] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [limitNotice, setLimitNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -220,6 +222,7 @@ export function EditableDietPlan({
       setLimitNotice('A nutrition plan supports up to 8 daily meals.');
       return;
     }
+    setDirty(true);
     const idx = meals.length + 1;
     setMeals([
       ...meals,
@@ -249,12 +252,14 @@ export function EditableDietPlan({
       setLimitNotice('A clinical diet plan must contain at least 1 scheduled meal.');
       return;
     }
+    setDirty(true);
     setMeals(meals.filter((_, i) => i !== index));
   };
 
   const updateMeal = (index: number, patch: Partial<EditableMeal>) => {
     const current = meals[index];
     if (!current || isMealLocked(current.meal_id)) return;
+    setDirty(true);
     const next = [...meals];
     next[index] = { ...current, ...patch };
     setMeals(next);
@@ -379,24 +384,48 @@ export function EditableDietPlan({
       <FormField
         label="Plan Title"
         value={title}
-        onChange={setTitle}
+        onChange={(v) => {
+          setDirty(true);
+          setTitle(v);
+        }}
         placeholder="e.g. Pediatric Nutrition Plan"
         required
       />
       <FormField
         label="Clinical Diet Notes"
         value={notes}
-        onChange={setNotes}
+        onChange={(v) => {
+          setDirty(true);
+          setNotes(v);
+        }}
         type="multiline"
         placeholder="Sensory feeding adaptations, calorie objectives, and clinical notes..."
       />
 
       <View style={localStyles.datesRow}>
         <View style={localStyles.halfCol}>
-          <DateField label="Start Date" value={startDate} onChange={setStartDate} allowTodayAction={false} required />
+          <DateField
+            label="Start Date"
+            value={startDate}
+            onChange={(v) => {
+              setDirty(true);
+              setStartDate(v);
+            }}
+            allowTodayAction={false}
+            required
+          />
         </View>
         <View style={localStyles.halfCol}>
-          <DateField label="End Date" value={endDate} onChange={setEndDate} allowTodayAction={false} required />
+          <DateField
+            label="End Date"
+            value={endDate}
+            onChange={(v) => {
+              setDirty(true);
+              setEndDate(v);
+            }}
+            allowTodayAction={false}
+            required
+          />
         </View>
       </View>
 
@@ -601,7 +630,20 @@ export function EditableDietPlan({
       <InlineError message={error} />
 
       <View style={localStyles.actionsFooter}>
-        <Button label="Cancel" variant="outline" size="small" fullWidth={false} onPress={onCancel} disabled={saving} />
+        <Button
+          label="Cancel"
+          variant="outline"
+          size="small"
+          fullWidth={false}
+          onPress={() => {
+            if (dirty) {
+              setConfirmDiscardCancel(true);
+            } else {
+              onCancel();
+            }
+          }}
+          disabled={saving}
+        />
         {onRegenerate ? (
           <Button
             label={regenerating ? 'Regenerating…' : 'Regenerate Draft'}
@@ -633,6 +675,20 @@ export function EditableDietPlan({
         loading={regenerating}
         onConfirm={() => void handleConfirmRegenerate()}
         onCancel={() => setConfirmRegenerate(false)}
+      />
+
+      <ConfirmationDialog
+        visible={confirmDiscardCancel}
+        title="Discard Unsaved Nutrition Changes?"
+        message="You have unsaved edits to this nutrition plan. Returning now discards your local changes."
+        confirmLabel="Discard Changes"
+        cancelLabel="Continue Editing"
+        destructive
+        onConfirm={() => {
+          setConfirmDiscardCancel(false);
+          onCancel();
+        }}
+        onCancel={() => setConfirmDiscardCancel(false)}
       />
     </Card>
   );

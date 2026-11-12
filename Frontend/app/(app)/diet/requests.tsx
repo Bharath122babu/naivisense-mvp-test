@@ -1,41 +1,43 @@
-import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../../src/auth/AuthProvider';
 import { api } from '../../../src/api/session';
 import { asMessage } from '../../../src/api/client';
 import { createDietRequestPayload, transitionDietRequest } from '../../../src/api/dietRequests';
 import { data } from '../../../src/data/repositories';
-import { recordId } from '../../../src/data/domain';
+import { prettyDate, recordId, type Child, type DietRequestItem, type User } from '../../../src/data/domain';
 import { useRemote } from '../../../src/hooks/useRemote';
+import { isValidObjectId } from '../../../src/components/child/helpers';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   LoadState,
   NoticeBanner,
-  Panel,
-  RecordRow,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SelectField,
   Tag,
-  styles,
 } from '../../../src/components/Ui';
-import { color, radius, typography } from '../../../src/theme/tokens';
-import { Icon } from '../../../src/components/Icons';
+import {
+  DietPlanStatus,
+  NutritionSectionHeader,
+  filterDietRequests,
+  resolveDietRequestCapabilities,
+  type DietRequestFilter,
+} from '../../../src/components/nutrition';
+import { borders, colors, radius, space, typography, typographyStyles } from '../../../src/theme/tokens';
 import { useSafeBack } from '../../../src/navigation/back';
 
-interface DietRequestRow {
-  _id: string;
-  child_id: string;
-  reason: string;
-  status: string;
-  notes?: string;
-  assigned_dietician_id?: string | null;
-}
+const QUEUE_FILTERS: readonly { key: DietRequestFilter; label: string }[] = [
+  { key: 'all', label: 'All Referrals' },
+  { key: 'active', label: 'Active Queue' },
+  { key: 'completed', label: 'Completed' },
+];
 
 export default function DietQueue() {
   const { childId } = useLocalSearchParams<{ childId?: string }>();
@@ -43,36 +45,105 @@ export default function DietQueue() {
   const router = useRouter();
   const goBack = useSafeBack();
   const role = state.user?.role;
-  const canCreate = role === 'therapist' || role === 'center_head';
-  const canReview = role === 'dietician';
-  const canView = canCreate || canReview || role === 'lead_therapist';
+  const queueCaps = resolveDietRequestCapabilities(role);
+  const canView = queueCaps.canViewQueue;
+  const canCreate = queueCaps.canCreate;
+  const canAssign = queueCaps.canAssignDietician;
 
+  const initialChild = typeof childId === 'string' && isValidObjectId(childId) ? childId : '';
+  const [formChild, setFormChild] = useState(initialChild);
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
-  const [formChild] = useState(typeof childId === 'string' ? childId : '');
+  const [filter, setFilter] = useState<DietRequestFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
-  const requests = useRemote(
-    () => (canView ? data.utility.dietRequests() : Promise.resolve([])),
+  const requests = useRemote<DietRequestItem[]>(
+    () => (canView ? (data.utility.dietRequests() as unknown as Promise<DietRequestItem[]>) : Promise.resolve([])),
     [state.user?._id, role]
+  );
+
+  const children = useRemote<Child[]>(
+    () => (canView ? data.children.list() : Promise.resolve([])),
+    [canView, state.user?._id]
+  );
+
+  const dieticians = useRemote<User[]>(
+    () => (canAssign ? data.users.staff('dietician') : Promise.resolve([])),
+    [canAssign, state.user?._id]
+  );
+
+  const childMap = useMemo(() => {
+    const map = new Map<string, Child>();
+    for (const c of children.data ?? []) {
+      map.set(recordId(c), c);
+    }
+    return map;
+  }, [children.data]);
+
+  const childNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of children.data ?? []) {
+      map.set(recordId(c), c.name);
+    }
+    return map;
+  }, [children.data]);
+
+  const dieticianOptions = useMemo(
+    () =>
+      (dieticians.data ?? []).map((u) => ({
+        value: recordId(u),
+        label: u.name,
+        description: u.email || u.phone || 'Clinical Dietician',
+      })),
+    [dieticians.data]
+  );
+
+  const dieticianNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of dieticians.data ?? []) {
+      map.set(recordId(u), u.name);
+    }
+    return map;
+  }, [dieticians.data]);
+
+  const childOptions = useMemo(
+    () =>
+      (children.data ?? []).map((c) => {
+        const dt = c.nutrition_profile?.diet_type;
+        return {
+          value: recordId(c),
+          label: c.name,
+          description: typeof dt === 'string' && dt.trim() ? dt.trim() : 'Active Child Profile',
+        };
+      }),
+    [children.data]
+  );
+
+  const visibleRequests = useMemo(
+    () => filterDietRequests(requests.data ?? [], filter, searchQuery, childNames),
+    [requests.data, filter, searchQuery, childNames]
   );
 
   if (!canView) {
     return (
       <Screen>
-        <AppHeader title="Diet Requests" onBack={goBack} />
-        <Heading
+        <PageHeader title="Nutrition Requests" onBack={goBack} />
+        <EmptyState
           title="Access Restricted"
-          description="You do not have clinical permission to access the nutrition request queue."
+          detail="You do not have clinical permission to access the nutrition consultation queue."
+          icon="shield"
         />
       </Screen>
     );
   }
 
   async function create() {
-    if (busy || created) return;
+    if (busy) return;
+    setConfirmSubmitOpen(false);
     let payload: ReturnType<typeof createDietRequestPayload>;
     try {
       payload = createDietRequestPayload({ childId: formChild, reason, notes });
@@ -82,11 +153,12 @@ export default function DietQueue() {
     }
     setBusy('create');
     setError(null);
+    setFeedback(null);
     try {
       await api.post('/diet-requests', payload);
-      setCreated(true);
       setReason('');
       setNotes('');
+      setFeedback('Diet plan referral registered and added to the clinical queue.');
       await requests.reload();
     } catch (e) {
       setError(asMessage(e));
@@ -95,19 +167,42 @@ export default function DietQueue() {
     }
   }
 
-  async function advance(item: DietRequestRow, next: 'accepted' | 'in_progress') {
-    if (busy) return;
+  async function advance(item: DietRequestItem, next: 'accepted' | 'in_progress') {
+    const reqId = recordId(item);
+    if (busy || !reqId) return;
     let action: ReturnType<typeof transitionDietRequest>;
     try {
-      action = transitionDietRequest(item._id, item.status, next);
+      action = transitionDietRequest(reqId, item.status, next);
     } catch (e) {
       setError(asMessage(e));
       return;
     }
-    setBusy(item._id);
+    setBusy(reqId);
     setError(null);
+    setFeedback(null);
     try {
       await api.patch(action.path, action.body);
+      setFeedback(
+        next === 'accepted'
+          ? 'Referral accepted for nutrition evaluation.'
+          : 'Referral moved to In Progress.'
+      );
+      await requests.reload();
+    } catch (e) {
+      setError(asMessage(e));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function assignDietician(reqId: string, dieticianId: string) {
+    if (!canAssign || busy) return;
+    setBusy(reqId);
+    setError(null);
+    setFeedback(null);
+    try {
+      await data.dietRequests.update(reqId, { assigned_dietician_id: dieticianId });
+      setFeedback('Assigned clinical dietician updated.');
       await requests.reload();
     } catch (e) {
       setError(asMessage(e));
@@ -117,160 +212,312 @@ export default function DietQueue() {
   }
 
   return (
-    <Screen>
-      <AppHeader
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={requests.loading}
+          onRefresh={() => void requests.reload()}
+          tintColor={colors.primary}
+        />
+      }
+    >
+      <PageHeader
+        eyebrow="Clinical Nutrition Coordination"
         title="Nutrition Requests"
-        subtitle="Dietician Clinical Queue"
+        subtitle="Dietician Consultation Queue"
         onBack={goBack}
       />
 
-      <Heading
-        eyebrow="Clinical Nutrition Coordination"
-        title="Diet Plan Request Queue"
-        description="Centre requests for pediatric meal plans. Dieticians review clinical reasons and author tailored plans."
-      />
-
-      {canCreate && formChild ? (
-        <Panel style={localStyles.createCard}>
-          <SectionHeading>Request Nutritional Evaluation for Child</SectionHeading>
-          <Input
+      {canCreate ? (
+        <Card variant="clinical">
+          <NutritionSectionHeader
+            title="New Nutrition Evaluation Referral"
+            icon="diet"
+          />
+          {childOptions.length > 0 ? (
+            <SelectField
+              label="Child"
+              value={formChild || null}
+              options={childOptions}
+              placeholder="Select authorized child…"
+              onSelect={setFormChild}
+              required
+            />
+          ) : null}
+          <FormField
             label="Clinical Reason & Symptoms"
             value={reason}
             onChange={setReason}
-            multiline
+            type="multiline"
             placeholder="e.g. Selective eating, sensory food refusal, gastrointestinal discomfort..."
+            required
           />
-          <Input
-            label="Additional Dietary Observations"
+          <FormField
+            label="Additional Dietary Observations (Optional)"
             value={notes}
             onChange={setNotes}
-            multiline
+            type="multiline"
             placeholder="Family mealtime routines, known texture preferences..."
           />
-
-          {!created ? (
-            <Action
-              label="Submit Request to Dietician"
-              busy={busy === 'create'}
-              disabled={!reason.trim() || !!busy}
-              onPress={() =>
-                Alert.alert(
-                  'Submit Nutrition Request?',
-                  'This sends a formal referral to the centre dietician team.',
-                  [
-                    { text: 'Back', style: 'cancel' },
-                    { text: 'Submit Request', onPress: () => void create() },
-                  ]
-                )
-              }
-            />
-          ) : (
-            <NoticeBanner
-              tone="teal"
-              title="Referral Registered"
-              message="Diet plan referral submitted to the clinical team. It now appears in the active queue below."
-            />
-          )}
-        </Panel>
+          <Button
+            label="Submit Request to Dietician"
+            variant="primary"
+            leadingIcon="check"
+            loading={busy === 'create'}
+            disabled={!formChild || !reason.trim() || Boolean(busy)}
+            onPress={() => setConfirmSubmitOpen(true)}
+          />
+        </Card>
       ) : null}
 
+      {feedback ? <NoticeBanner tone="teal" title="Queue Updated" message={feedback} /> : null}
       <InlineError message={error} />
 
-      <SectionHeading count={requests.data?.length}>Active Centre Requests</SectionHeading>
+      <Card variant="standard" padding="compact">
+        <View style={localStyles.filterRow}>
+          {QUEUE_FILTERS.map((item) => {
+            const active = filter === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setFilter(item.key)}
+                style={[localStyles.filterChip, active && localStyles.filterChipActive]}
+              >
+                <Text style={[localStyles.filterText, active && localStyles.filterTextActive]}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <FormField
+          label="Filter Referrals"
+          placeholder="Search by child name, clinical reason, or notes…"
+          value={searchQuery}
+          onChange={setSearchQuery}
+        />
+      </Card>
+
+      <NutritionSectionHeader
+        title="Centre Consultation Queue"
+        count={visibleRequests.length}
+        icon="diet"
+      />
 
       <LoadState loading={requests.loading} error={requests.error} retry={() => void requests.reload()}>
-        {requests.data?.length ? (
-          requests.data.map((item) => {
-            const row = item as unknown as DietRequestRow;
-            const key = recordId(row);
-            const status = String(row.status || 'unknown');
-            const mayAdvance = canReview && ['requested', 'accepted'].includes(status);
-            const next = status === 'requested' ? 'accepted' : 'in_progress';
-            const statusTone =
-              status === 'completed' ? 'green' : status === 'in_progress' ? 'blue' : 'amber';
+        {visibleRequests.length > 0 ? (
+          <View style={localStyles.listStack}>
+            {visibleRequests.map((row) => {
+              const key = recordId(row);
+              const status = String(row.status || 'requested').toLowerCase();
+              const itemCaps = resolveDietRequestCapabilities(role, status);
+              const childRecord = childMap.get(row.child_id);
+              const childLabel = childRecord?.name || 'Assigned Child';
+              const rawAllergies = childRecord?.nutrition_profile?.allergies;
+              const allergies = Array.isArray(rawAllergies)
+                ? rawAllergies.map(String).filter(Boolean)
+                : [];
+              const assignedName = row.assigned_dietician_id
+                ? dieticianNames.get(row.assigned_dietician_id) || 'Assigned dietician'
+                : 'Unassigned';
 
-            return (
-              <Panel key={key || String(row.child_id)} style={localStyles.requestCard}>
-                <View style={localStyles.requestHeader}>
-                  <Text style={localStyles.requestTitle}>
-                    {String(row.reason || 'Diet plan requested')}
-                  </Text>
-                  <Tag tone={statusTone}>
-                    {status.replace(/_/g, ' ').toUpperCase()}
-                  </Tag>
-                </View>
+              return (
+                <Card key={key || String(row.child_id)} variant="standard">
+                  <View style={localStyles.requestHeader}>
+                    <View style={localStyles.titleCol}>
+                      <Text style={localStyles.childName}>{childLabel}</Text>
+                      <Text style={localStyles.requestTitle}>
+                        {row.reason || 'Diet plan requested'}
+                      </Text>
+                      <Text style={localStyles.metaText}>
+                        Assigned: {assignedName}
+                        {row.created_at ? ` · ${prettyDate(row.created_at)}` : ''}
+                      </Text>
+                    </View>
+                    <DietPlanStatus status={status} />
+                  </View>
 
-                <Text style={localStyles.childRef}>Child ID: {row.child_id}</Text>
+                  {allergies.length > 0 ? (
+                    <View style={localStyles.allergyRow}>
+                      <Tag tone="amber" size="compact" icon="alert-triangle">
+                        {`Allergies: ${allergies.join(', ')}`}
+                      </Tag>
+                    </View>
+                  ) : null}
 
-                {row.notes ? (
-                  <Text style={styles.body}>{row.notes}</Text>
-                ) : null}
+                  {row.notes ? <Text style={localStyles.notesText}>{row.notes}</Text> : null}
 
-                {mayAdvance && (
-                  <Action
-                    busy={busy === key}
-                    disabled={!!busy}
-                    label={status === 'requested' ? 'Accept Referral' : 'Start Nutrition Plan'}
-                    secondary
-                    onPress={() => void advance(row, next)}
-                  />
-                )}
+                  {canAssign && dieticianOptions.length > 0 ? (
+                    <View style={localStyles.assignBox}>
+                      <SelectField
+                        label="Assign Clinical Dietician"
+                        value={row.assigned_dietician_id ?? null}
+                        options={dieticianOptions}
+                        placeholder="Select dietician…"
+                        disabled={Boolean(busy)}
+                        onSelect={(val) => void assignDietician(key, val)}
+                      />
+                    </View>
+                  ) : null}
 
-                {canReview && status !== 'completed' && (
-                  <Action
-                    label="Author New Diet Plan for Child"
-                    disabled={!/^[a-f\d]{24}$/.test(row.child_id)}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/(app)/diet/new',
-                        params: { childId: row.child_id, requestId: key },
-                      })
-                    }
-                  />
-                )}
-              </Panel>
-            );
-          })
+                  <View style={localStyles.actionsRow}>
+                    {itemCaps.canAdvanceToAccepted ? (
+                      <Button
+                        label="Accept Referral"
+                        variant="secondary"
+                        size="small"
+                        fullWidth={false}
+                        loading={busy === key}
+                        disabled={Boolean(busy)}
+                        onPress={() => void advance(row, 'accepted')}
+                      />
+                    ) : null}
+
+                    {itemCaps.canAdvanceToInProgress ? (
+                      <Button
+                        label="Start Nutrition Plan"
+                        variant="secondary"
+                        size="small"
+                        fullWidth={false}
+                        loading={busy === key}
+                        disabled={Boolean(busy)}
+                        onPress={() => void advance(row, 'in_progress')}
+                      />
+                    ) : null}
+
+                    {itemCaps.canAuthorPlanForRequest ? (
+                      <Button
+                        label="Author Diet Plan"
+                        variant="primary"
+                        size="small"
+                        leadingIcon="diet"
+                        fullWidth={false}
+                        disabled={!isValidObjectId(row.child_id)}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/(app)/diet/new',
+                            params: { childId: row.child_id, requestId: key },
+                          })
+                        }
+                      />
+                    ) : null}
+
+                    {isValidObjectId(row.child_id) ? (
+                      <Button
+                        label="Open Child Profile"
+                        variant="outline"
+                        size="small"
+                        fullWidth={false}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/(app)/child/[id]',
+                            params: { id: row.child_id, tab: 'diet' },
+                          })
+                        }
+                      />
+                    ) : null}
+                  </View>
+                </Card>
+              );
+            })}
+          </View>
         ) : (
-          <Empty
-            title="No Active Requests"
-            detail="The centre nutrition queue has no pending referrals or evaluations."
+          <EmptyState
+            title="No Matching Requests"
+            detail="No nutrition referrals match the selected status or search filter."
+            icon="diet"
           />
         )}
       </LoadState>
 
-      <Action label="Refresh Referral Queue" secondary onPress={() => void requests.reload()} />
+      <ConfirmationDialog
+        visible={confirmSubmitOpen}
+        title="Submit Nutrition Request?"
+        message="Send this formal nutrition referral to the centre dietician team?"
+        confirmLabel="Submit Referral"
+        loading={busy === 'create'}
+        onConfirm={() => void create()}
+        onCancel={() => setConfirmSubmitOpen(false)}
+      />
     </Screen>
   );
 }
 
 const localStyles = StyleSheet.create({
-  createCard: {
-    padding: 16,
-    gap: 10,
-    marginBottom: 8,
+  filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
+    marginBottom: space.sm,
   },
-  requestCard: {
-    padding: 16,
-    gap: 10,
-    marginBottom: 8,
+  filterChip: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.full,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+  },
+  filterChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterText: {
+    ...typographyStyles.caption,
+    fontFamily: typography.fontFamily.medium,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
+  },
+  filterTextActive: {
+    color: colors.primaryForeground,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
+  },
+  listStack: {
+    gap: space.sm,
   },
   requestHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: 8,
+    gap: space.sm,
+  },
+  titleCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  childName: {
+    ...typographyStyles.label,
+    color: colors.accentDeep,
   },
   requestTitle: {
-    fontFamily: typography.font,
-    fontSize: 15,
-    fontWeight: '700',
-    color: color.ink,
-    flex: 1,
+    ...typographyStyles.cardTitle,
+    color: colors.textPrimary,
   },
-  childRef: {
-    fontFamily: typography.font,
-    fontSize: 12,
-    color: color.inkMuted,
+  metaText: {
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
+  },
+  allergyRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: space.xs,
+  },
+  notesText: {
+    ...typographyStyles.bodySecondary,
+    color: colors.textSecondary,
+    marginTop: space.xs,
+  },
+  assignBox: {
+    marginTop: space.sm,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginTop: space.md,
   },
 });

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../../src/auth/AuthProvider';
 import { api } from '../../../src/api/session';
@@ -8,26 +8,45 @@ import {
   buildDietPlan,
   localDay,
   type DietPlanInput,
+  type MealFrequency,
   type MealInput,
   type MealTime,
-  type MealFrequency,
 } from '../../../src/api/dietAuthoring';
+import { data } from '../../../src/data/repositories';
+import type { Child } from '../../../src/data/domain';
+import { useRemote } from '../../../src/hooks/useRemote';
+import { isValidObjectId } from '../../../src/components/child/helpers';
 import {
-  Action,
-  AppHeader,
-  Heading,
+  Button,
+  Card,
+  ConfirmationDialog,
+  DateField,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   NoticeBanner,
-  Panel,
+  PageHeader,
   Screen,
-  SectionHeading,
   Tag,
-  styles,
 } from '../../../src/components/Ui';
-import { color, radius, typography } from '../../../src/theme/tokens';
-import { Icon } from '../../../src/components/Icons';
+import {
+  DietPlanStatus,
+  NutritionSectionHeader,
+} from '../../../src/components/nutrition';
+import { borders, colors, radius, space, typography, typographyStyles } from '../../../src/theme/tokens';
 import { useSafeBack } from '../../../src/navigation/back';
+
+const MEAL_TIME_OPTIONS: readonly { key: MealTime; label: string }[] = [
+  { key: 'breakfast', label: 'Breakfast' },
+  { key: 'lunch', label: 'Lunch' },
+  { key: 'snack', label: 'Snack' },
+  { key: 'dinner', label: 'Dinner' },
+];
+
+const FREQUENCY_OPTIONS: readonly { key: MealFrequency; label: string }[] = [
+  { key: 'daily', label: 'Daily Schedule' },
+  { key: 'weekly', label: 'Specific Weekdays' },
+];
 
 function newMeal(index: number): MealInput {
   return {
@@ -44,10 +63,18 @@ function newMeal(index: number): MealInput {
 
 export default function AuthorDiet() {
   const { childId, requestId } = useLocalSearchParams<{ childId: string; requestId?: string }>();
-  const child = typeof childId === 'string' ? childId : '';
+  const child = typeof childId === 'string' ? childId.trim() : '';
   const { state } = useAuth();
   const router = useRouter();
   const goBack = useSafeBack();
+
+  const permitted = state.user?.role === 'therapist' || state.user?.role === 'dietician';
+  const validChild = isValidObjectId(child);
+
+  const childRecord = useRemote<Child | null>(
+    () => (permitted && validChild ? data.children.one(child) : Promise.resolve(null)),
+    [child, permitted, validChild]
+  );
 
   const [form, setForm] = useState<DietPlanInput>(() => ({
     childId: child,
@@ -62,28 +89,48 @@ export default function AuthorDiet() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingPayload, setPendingPayload] = useState<ReturnType<typeof buildDietPlan> | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  const permitted = state.user?.role === 'therapist' || state.user?.role === 'dietician';
+  const isDirty = useMemo(() => {
+    if (saved) return false;
+    return (
+      form.title !== 'Pediatric Nutritional Plan' ||
+      form.notes.trim().length > 0 ||
+      form.meals.length > 1 ||
+      form.meals.some((m) => m.name.trim().length > 0 || m.foods.trim().length > 0 || m.description.trim().length > 0)
+    );
+  }, [form, saved]);
+
+  const handleBackRequest = () => {
+    if (isDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    goBack();
+  };
 
   if (!permitted) {
     return (
       <Screen>
-        <AppHeader title="Access Restricted" onBack={goBack} />
-        <Heading
+        <PageHeader title="Access Restricted" onBack={goBack} />
+        <EmptyState
           title="Clinical Authorization Required"
-          description="Diet charts may only be authored by certified dieticians or assigned therapists."
+          detail="Diet charts may only be authored by certified dieticians or assigned therapists."
+          icon="shield"
         />
       </Screen>
     );
   }
 
-  if (child !== form.childId) {
+  if (!validChild || child !== form.childId) {
     return (
       <Screen>
-        <AppHeader title="Session Error" onBack={goBack} />
-        <Heading
+        <PageHeader title="Child Context Unavailable" onBack={goBack} />
+        <EmptyState
           title="Record Context Changed"
-          description="Please reopen the diet plan creator from the active child profile."
+          detail="Reopen the diet plan builder directly from an authorized child profile."
+          icon="diet"
         />
       </Screen>
     );
@@ -98,28 +145,20 @@ export default function AuthorDiet() {
       meals: prev.meals.map((m, j) => (j === i ? { ...m, ...patch } : m)),
     }));
 
-  async function submit() {
+  function submit() {
     if (busy || saved) return;
-    let payload: ReturnType<typeof buildDietPlan>;
     try {
-      payload = buildDietPlan(form);
+      const payload = buildDietPlan(form);
+      setError(null);
+      setPendingPayload(payload);
     } catch (e) {
       setError(asMessage(e));
-      return;
     }
-    setError(null);
-    Alert.alert(
-      'Activate New Nutrition Plan?',
-      'Creating this diet chart automatically retires any prior active diet plan for this child on the server. Confirm foods, timings, and allergen notes before activating.',
-      [
-        { text: 'Review again', style: 'cancel' },
-        { text: 'Activate plan', onPress: () => void save(payload) },
-      ]
-    );
   }
 
   async function save(payload: ReturnType<typeof buildDietPlan>) {
     if (busy || saved) return;
+    setPendingPayload(null);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -129,6 +168,7 @@ export default function AuthorDiet() {
       if (typeof requestId === 'string' && /^[a-f0-9]{24}$/.test(requestId)) {
         try {
           await api.patch(`/diet-requests/${requestId}`, { status: 'completed' });
+          setNotice('Diet plan activated and linked consultation request marked completed.');
         } catch (e) {
           setNotice(
             `Diet plan saved, but its request remains open: ${asMessage(e)}. Please update the request separately.`
@@ -144,196 +184,279 @@ export default function AuthorDiet() {
     }
   }
 
+  const rawAllergies = childRecord.data?.nutrition_profile?.allergies;
+  const allergies = Array.isArray(rawAllergies)
+    ? rawAllergies.map(String).filter(Boolean)
+    : [];
+  const rawDietPref = childRecord.data?.nutrition_profile?.diet_type;
+  const dietPref = typeof rawDietPref === 'string' && rawDietPref.trim() ? rawDietPref.trim() : undefined;
+
   return (
     <Screen>
-      <AppHeader
-        title="Author Nutritional Plan"
-        subtitle="Diet Chart Builder"
-        onBack={goBack}
-      />
-
-      <Heading
+      <PageHeader
         eyebrow="Clinical Nutrition"
-        title="Pediatric Diet Plan"
-        description="Author an evidence-backed meal plan. Activating this plan retires any prior active plan for this child."
+        title="Author Nutritional Plan"
+        subtitle={childRecord.data?.name ? `Child: ${childRecord.data.name}` : 'Pediatric Diet Chart Builder'}
+        onBack={handleBackRequest}
+        rightAction={<DietPlanStatus status={saved ? 'active' : 'draft'} />}
       />
 
-      <Panel style={{ padding: 16, gap: 10 }}>
-        <Input
+      {allergies.length > 0 || dietPref ? (
+        <NoticeBanner
+          tone="warning"
+          title="Baseline Dietary & Allergy Notes"
+          message={[
+            dietPref ? `Diet preference: ${dietPref}` : null,
+            allergies.length ? `Recorded allergies: ${allergies.join(', ')}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
+      ) : (
+        <NoticeBanner
+          tone="info"
+          title="Activation Rule"
+          message="Activating a new manual diet plan automatically retires any previously active diet plan for this child."
+        />
+      )}
+
+      <Card variant="clinical">
+        <NutritionSectionHeader title="Plan Schedule & Scope" icon="diet" />
+        <FormField
           label="Plan Title"
           value={form.title}
           onChange={(title) => change({ title })}
           placeholder="Balanced Sensory Nutritional Schedule"
+          required
+          disabled={saved}
         />
         <View style={localStyles.dateRow}>
-          <View style={{ flex: 1 }}>
-            <Input
-              label="Start Date (YYYY-MM-DD)"
+          <View style={localStyles.dateCol}>
+            <DateField
+              label="Start Date"
               value={form.startDate}
               onChange={(startDate) => change({ startDate })}
-              autoCapitalize="none"
-              placeholder="2026-11-10"
+              allowTodayAction
+              required
+              disabled={saved}
             />
           </View>
-          <View style={{ flex: 1 }}>
-            <Input
-              label="End Date (YYYY-MM-DD)"
+          <View style={localStyles.dateCol}>
+            <DateField
+              label="End Date"
               value={form.endDate}
               onChange={(endDate) => change({ endDate })}
-              autoCapitalize="none"
-              placeholder="2026-12-10"
+              allowTodayAction={false}
+              required
+              disabled={saved}
             />
           </View>
         </View>
-      </Panel>
+      </Card>
 
-      <SectionHeading count={form.meals.length}>Planned Meals & Snacks</SectionHeading>
+      <NutritionSectionHeader
+        title="Planned Meals & Snacks"
+        count={form.meals.length}
+        icon="diet"
+      />
 
       {form.meals.map((meal, index) => (
-        <Panel key={meal.id} style={localStyles.mealCard}>
+        <Card key={meal.id} variant="standard" style={localStyles.mealCard}>
           <View style={localStyles.mealHeader}>
-            <Text style={localStyles.mealIndexTitle}>Meal {index + 1}</Text>
-            {form.meals.length > 1 && (
-              <Action
-                label="Remove Meal"
-                danger
-                compact
+            <View style={localStyles.mealTitleBadge}>
+              <Tag tone="teal" size="compact">
+                {`Meal ${index + 1}`}
+              </Tag>
+              <Text style={localStyles.mealIndexTitle}>
+                {meal.name.trim() || `${meal.mealTime.charAt(0).toUpperCase() + meal.mealTime.slice(1)} Slot`}
+              </Text>
+            </View>
+            {form.meals.length > 1 && !saved ? (
+              <Button
+                label="Remove"
+                variant="destructive"
+                size="small"
+                fullWidth={false}
                 onPress={() => change({ meals: form.meals.filter((m) => m.id !== meal.id) })}
               />
-            )}
+            ) : null}
           </View>
 
-          <Input
+          <FormField
             label="Meal Name"
             value={meal.name}
             onChange={(name) => modify(index, { name })}
             placeholder="e.g. Morning Oat Porridge with Chia"
+            required
+            disabled={saved}
           />
 
-          <Text style={styles.fieldLabel}>Scheduled Timing</Text>
-          <View style={localStyles.timingRow}>
-            {(['breakfast', 'lunch', 'dinner', 'snack'] as MealTime[]).map((time) => {
-              const isSelected = meal.mealTime === time;
+          <Text style={localStyles.groupLabel}>Scheduled Timing</Text>
+          <View style={localStyles.chipRow}>
+            {MEAL_TIME_OPTIONS.map((opt) => {
+              const selected = meal.mealTime === opt.key;
               return (
-                <Action
-                  key={time}
-                  compact
-                  secondary={!isSelected}
-                  label={time.charAt(0).toUpperCase() + time.slice(1)}
-                  onPress={() => modify(index, { mealTime: time })}
-                />
+                <Pressable
+                  key={opt.key}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  disabled={saved}
+                  onPress={() => modify(index, { mealTime: opt.key })}
+                  style={[localStyles.chip, selected && localStyles.chipActive]}
+                >
+                  <Text style={[localStyles.chipText, selected && localStyles.chipTextActive]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
               );
             })}
           </View>
 
-          <Input
-            label="Description & Preparation Tips (optional)"
+          <FormField
+            label="Description & Preparation Tips (Optional)"
             value={meal.description}
             onChange={(description) => modify(index, { description })}
-            multiline
+            type="multiline"
             placeholder="Soft texture, blended for sensory comfort..."
+            disabled={saved}
           />
 
-          <View style={localStyles.calorieRow}>
-            <View style={{ flex: 1 }}>
-              <Input
-                label="Estimated Energy (kCal)"
-                keyboardType="numeric"
+          <View style={localStyles.dateRow}>
+            <View style={localStyles.calorieCol}>
+              <FormField
+                label="Approx. Energy (kcal)"
+                type="number"
                 value={meal.calories}
                 onChange={(calories) => modify(index, { calories })}
                 placeholder="250"
+                disabled={saved}
               />
             </View>
-            <View style={{ flex: 2 }}>
-              <Input
-                label="Foods (comma-separated)"
+            <View style={localStyles.foodsCol}>
+              <FormField
+                label="Foods (Comma-Separated)"
                 value={meal.foods}
                 onChange={(foods) => modify(index, { foods })}
                 placeholder="Rolled oats, almond milk, banana"
-                hint="Do not invent unverified allergies."
+                helperText="Only record verified, allergen-safe foods."
+                disabled={saved}
               />
             </View>
           </View>
 
-          <Text style={styles.fieldLabel}>Schedule Recurrence</Text>
-          <View style={localStyles.timingRow}>
-            {(['daily', 'weekly'] as MealFrequency[]).map((f) => {
-              const isSelected = meal.frequency === f;
+          <Text style={localStyles.groupLabel}>Schedule Recurrence</Text>
+          <View style={localStyles.chipRow}>
+            {FREQUENCY_OPTIONS.map((opt) => {
+              const selected = meal.frequency === opt.key;
               return (
-                <Action
-                  key={f}
-                  compact
-                  secondary={!isSelected}
-                  label={f === 'daily' ? 'Daily Schedule' : 'Specific Weekdays'}
-                  onPress={() => modify(index, { frequency: f })}
-                />
+                <Pressable
+                  key={opt.key}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  disabled={saved}
+                  onPress={() => modify(index, { frequency: opt.key })}
+                  style={[localStyles.chip, selected && localStyles.chipActive]}
+                >
+                  <Text style={[localStyles.chipText, selected && localStyles.chipTextActive]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
               );
             })}
           </View>
 
-          {meal.frequency === 'weekly' && (
-            <Input
-              label="Selected Weekdays (e.g. Mon, Wed, Fri)"
+          {meal.frequency === 'weekly' ? (
+            <FormField
+              label="Selected Weekdays"
               value={meal.weekDays}
               onChange={(weekDays) => modify(index, { weekDays })}
-              autoCapitalize="none"
               placeholder="Mon, Wed, Fri"
+              helperText="Comma-separated unique weekdays (e.g. Mon, Wed, Fri)."
+              disabled={saved}
             />
-          )}
-        </Panel>
+          ) : null}
+        </Card>
       ))}
 
-      <Action
-        secondary
-        label="Add Another Meal / Snack"
-        disabled={busy || saved || form.meals.length >= 30}
-        onPress={() =>
-          change({
-            meals: [
-              ...form.meals,
-              newMeal(
-                Math.max(0, ...form.meals.map((m) => Number(m.id.split('-')[1]) || 0)) + 1
-              ),
-            ],
-          })
-        }
-      />
+      {!saved ? (
+        <Button
+          label="Add Another Meal / Snack"
+          variant="secondary"
+          leadingIcon="plus"
+          disabled={busy || form.meals.length >= 30}
+          onPress={() =>
+            change({
+              meals: [
+                ...form.meals,
+                newMeal(
+                  Math.max(0, ...form.meals.map((m) => Number(m.id.split('-')[1]) || 0)) + 1
+                ),
+              ],
+            })
+          }
+        />
+      ) : null}
 
-      <Panel style={{ marginTop: 8, padding: 16 }}>
-        <Input
-          label="Clinical Nutritionist Instructions (optional)"
+      <Card variant="standard">
+        <FormField
+          label="Clinical Nutritionist Instructions (Optional)"
           value={form.notes}
           onChange={(notes) => change({ notes })}
-          multiline
+          type="multiline"
           placeholder="Hydration guidelines, behavioral feeding recommendations, sensory accommodations..."
+          disabled={saved}
         />
-      </Panel>
+      </Card>
 
       <InlineError message={error} />
 
-      {notice && (
-        <NoticeBanner
-          tone="teal"
-          title="Plan Activated"
-          message={notice}
-        />
-      )}
+      {notice ? <NoticeBanner tone="teal" title="Plan Activated" message={notice} /> : null}
 
       {!saved ? (
-        <Action
-          busy={busy}
+        <Button
           label="Review & Activate Diet Plan"
-          onPress={() => void submit()}
+          variant="primary"
+          leadingIcon="check-circle"
+          loading={busy}
+          onPress={submit}
         />
       ) : (
-        <Action
-          secondary
+        <Button
           label="Return to Child Record"
+          variant="secondary"
+          leadingIcon="arrow-left"
           onPress={() =>
-            router.replace({ pathname: '/(app)/child/[id]', params: { id: child } })
+            router.replace({ pathname: '/(app)/child/[id]', params: { id: child, tab: 'diet' } })
           }
         />
       )}
+
+      <ConfirmationDialog
+        visible={Boolean(pendingPayload)}
+        title="Activate New Nutrition Plan?"
+        message="Activating this diet chart retires any prior active diet plan for this child on the server. Confirm foods, timings, and allergen safety before proceeding."
+        confirmLabel="Activate Plan"
+        cancelLabel="Review Again"
+        loading={busy}
+        onConfirm={() => {
+          if (pendingPayload) void save(pendingPayload);
+        }}
+        onCancel={() => setPendingPayload(null)}
+      />
+
+      <ConfirmationDialog
+        visible={confirmDiscard}
+        title="Discard Unsaved Diet Plan?"
+        message="You have unsaved meal entries. Returning now will discard this draft."
+        confirmLabel="Discard"
+        cancelLabel="Keep Editing"
+        destructive
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          goBack();
+        }}
+        onCancel={() => setConfirmDiscard(false)}
+      />
     </Screen>
   );
 }
@@ -341,32 +464,73 @@ export default function AuthorDiet() {
 const localStyles = StyleSheet.create({
   dateRow: {
     flexDirection: 'row',
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: space.md,
+  },
+  dateCol: {
+    flex: 1,
+    minWidth: 150,
+  },
+  calorieCol: {
+    flex: 1,
+    minWidth: 130,
+  },
+  foodsCol: {
+    flex: 2,
+    minWidth: 190,
   },
   mealCard: {
-    padding: 16,
-    gap: 10,
-    marginBottom: 8,
+    gap: space.sm,
   },
   mealHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  mealTitleBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    flex: 1,
+    minWidth: 0,
   },
   mealIndexTitle: {
-    fontFamily: typography.font,
-    fontSize: 15,
-    fontWeight: '700',
-    color: color.ink,
+    ...typographyStyles.cardTitle,
+    color: colors.textPrimary,
+    flexShrink: 1,
   },
-  timingRow: {
+  groupLabel: {
+    ...typographyStyles.label,
+    marginTop: space.xs,
+  },
+  chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginVertical: 4,
+    gap: space.xs,
   },
-  calorieRow: {
-    flexDirection: 'row',
-    gap: 12,
+  chip: {
+    paddingVertical: space.xs,
+    paddingHorizontal: space.md,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+  },
+  chipActive: {
+    backgroundColor: colors.surfaceSoftTeal,
+    borderColor: colors.accent,
+  },
+  chipText: {
+    ...typographyStyles.caption,
+    fontFamily: typography.fontFamily.medium,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
+  },
+  chipTextActive: {
+    color: colors.accentDeep,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
   },
 });
