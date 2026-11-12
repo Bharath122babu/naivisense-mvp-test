@@ -1,16 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Linking,
   Platform,
-  Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { data } from '../../src/data/repositories';
 import { useRemote } from '../../src/hooks/useRemote';
@@ -21,26 +17,24 @@ import { api } from '../../src/api/session';
 import { locationService } from '../../src/services/LocationService';
 import { pickDocument } from '../../src/lib/nativePicker';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
+  Button,
+  Card,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   Labeled,
   LoadState,
   NoticeBanner,
-  Panel,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SectionHeader,
   Tag,
 } from '../../src/components/Ui';
-import { Icon } from '../../src/components/Icons';
-import { color, round, shadow, space, typography } from '../../src/theme/tokens';
+import { DocumentCard, MAX_DOCUMENT_UPLOAD_BYTES, redactMediaSecrets } from '../../src/components/media';
+import { borders, colors, radius, space, typographyStyles } from '../../src/theme/tokens';
 import { useSafeBack } from '../../src/navigation/back';
 
 export default function CentreProfileScreen() {
-  const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
   const role = state.user?.role;
@@ -61,11 +55,11 @@ export default function CentreProfileScreen() {
   const [geofenceM, setGeofenceM] = useState('500');
 
   const [busy, setBusy] = useState(false);
+  const [docBusy, setDocBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [detectingLocation, setDetectingLocation] = useState(false);
 
-  // Sync profile data into form state
   useEffect(() => {
     if (profile.data) {
       const p = profile.data;
@@ -82,22 +76,54 @@ export default function CentreProfileScreen() {
     }
   }, [profile.data]);
 
-  // Native high-accuracy geolocation detection handler
   const handleDetectLocation = async () => {
     setDetectingLocation(true);
     setError(null);
+    setSuccess(null);
     try {
       const coords = await locationService.getCurrentPosition();
       setLatitude(coords.latitude.toFixed(6));
       setLongitude(coords.longitude.toFixed(6));
-      Alert.alert(
-        'Location Detected',
-        `GPS Coordinates set to ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}.`
+      setSuccess(
+        `GPS coordinates detected (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}). Save profile to apply.`
       );
-    } catch (err: any) {
-      setError(`Location error: ${err?.message || 'Failed to detect location'}. Enter coordinates manually.`);
+    } catch (err) {
+      setError(`Location error: ${asMessage(err)}. Enter coordinates manually.`);
     } finally {
       setDetectingLocation(false);
+    }
+  };
+
+  const handleUploadRegistrationDoc = async () => {
+    if (!isCenterHead || docBusy) return;
+    setError(null);
+    setSuccess(null);
+    try {
+      const picked = await pickDocument({
+        allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png'],
+        maxSizeBytes: MAX_DOCUMENT_UPLOAD_BYTES,
+      });
+      if (!picked) return;
+      setDocBusy(true);
+      const form = new FormData();
+      if (Platform.OS === 'web' && typeof fetch !== 'undefined') {
+        const res = await fetch(picked.uri);
+        const blob = await res.blob();
+        form.append('file', blob, picked.name);
+      } else {
+        form.append('file', {
+          uri: picked.uri,
+          name: picked.name,
+          type: picked.mimeType,
+        } as unknown as Blob);
+      }
+      await data.centre.uploadDoc(form);
+      await profile.reload();
+      setSuccess('Centre registration document securely uploaded and verified.');
+    } catch (e) {
+      setError(redactMediaSecrets(asMessage(e)));
+    } finally {
+      setDocBusy(false);
     }
   };
 
@@ -136,8 +162,8 @@ export default function CentreProfileScreen() {
       }
     }
 
-    const radius = parseInt(geofenceM.trim(), 10);
-    if (Number.isNaN(radius) || radius < 100 || radius > 5000) {
+    const parsedRadius = parseInt(geofenceM.trim(), 10);
+    if (Number.isNaN(parsedRadius) || parsedRadius < 100 || parsedRadius > 5000) {
       setError('Check-in geofence radius must be between 100 and 5000 metres.');
       return;
     }
@@ -149,7 +175,7 @@ export default function CentreProfileScreen() {
     const payload: Record<string, unknown> = {
       center_name: trimmedName,
       timezone: trimmedTz,
-      geofence_m: radius,
+      geofence_m: parsedRadius,
       address: address.trim() || null,
       city: city.trim() || null,
       contact_phone: contactPhone.trim() || null,
@@ -162,8 +188,7 @@ export default function CentreProfileScreen() {
     try {
       await data.centre.update(payload);
       await profile.reload();
-      setSuccess('Centre configuration and operational profile saved successfully.');
-      Alert.alert('Profile Saved', 'Centre operations and geolocation settings have been updated.');
+      setSuccess('Centre configuration, geolocation, and operational profile saved.');
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -181,197 +206,185 @@ export default function CentreProfileScreen() {
         <RefreshControl
           refreshing={profile.loading}
           onRefresh={() => void profile.reload()}
-          tintColor={color.primary}
+          tintColor={colors.primary}
         />
       }
     >
-      <AppHeader
+      <PageHeader
+        eyebrow="Administrative Profile"
         title="Centre Operations"
         subtitle="Facility Identity, Geofence & Governance"
         onBack={goBack}
       />
 
-      <Heading
-        eyebrow="Administrative Profile"
-        title="Centre Operations & Profile"
-        description="Comprehensive facility credentials, geographic boundaries for clinical attendance check-in, and contact identity."
-      />
-
       <LoadState loading={profile.loading} error={profile.error} retry={() => void profile.reload()}>
         {profile.data ? (
           <>
-            {/* Status & Identification Banner */}
-            <Panel style={styles.heroPanel}>
-              <View style={styles.heroHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.centreTitle}>
+            <Card variant="clinical">
+              <View style={localStyles.heroHeader}>
+                <View style={localStyles.heroTitleCol}>
+                  <Text style={localStyles.centreTitle}>
                     {profile.data.center_name || 'Healthcare Facility'}
                   </Text>
-                  <Text style={styles.centreCode}>
+                  <Text style={localStyles.centreCode}>
                     Centre Unique Code: {profile.data.centre_code || '—'}
                   </Text>
                 </View>
-                <Tag tone={isActive ? 'teal' : 'amber'}>
+                <Tag tone={isActive ? 'teal' : 'amber'} size="compact">
                   {String(profile.data.status || 'Active').toUpperCase()}
                 </Tag>
               </View>
 
               {profile.data.status_reason ? (
-                <Text style={styles.statusReason}>{profile.data.status_reason}</Text>
+                <Text style={localStyles.statusReason}>{profile.data.status_reason}</Text>
               ) : null}
 
-              <View style={styles.summaryGrid}>
+              <View style={localStyles.summaryGrid}>
                 <Labeled label="Operating City" value={profile.data.city || 'Not configured'} icon="home" />
                 <Labeled label="Facility Timezone" value={profile.data.timezone || 'Asia/Kolkata'} icon="clock" />
                 <Labeled label="Attendance Radius" value={`${profile.data.geofence_m ?? 500} metres`} icon="shield" />
               </View>
-            </Panel>
+            </Card>
 
-            {/* Profile Management Form */}
-            <Panel style={styles.formPanel}>
-              <SectionHeading>Facility Identity</SectionHeading>
+            <Card variant="standard">
+              <SectionHeader title="Facility Identity" />
 
-              <Input
-                label="Centre Name *"
+              <FormField
+                label="Centre Name"
                 value={centerName}
                 onChange={setCenterName}
                 placeholder="e.g. Hope Child Therapy Centre"
-                hint="Between 2 and 160 characters"
-                editable={isCenterHead && !busy}
+                helperText="Between 2 and 160 characters"
+                disabled={!isCenterHead || busy}
+                required
               />
 
-              <Input
+              <FormField
                 label="Registration / License Number"
                 value={registrationNumber}
                 onChange={setRegistrationNumber}
                 placeholder="e.g. REG-KA-2024-8842"
-                editable={isCenterHead && !busy}
+                disabled={!isCenterHead || busy}
               />
 
-              <SectionHeading>Contact Information</SectionHeading>
+              <SectionHeader title="Contact Information" />
 
-              <Input
+              <FormField
                 label="Facility Address"
                 value={address}
                 onChange={setAddress}
                 placeholder="Street address, building, floor"
-                editable={isCenterHead && !busy}
+                disabled={!isCenterHead || busy}
               />
 
-              <Input
+              <FormField
                 label="City"
                 value={city}
                 onChange={setCity}
                 placeholder="e.g. Bengaluru"
-                editable={isCenterHead && !busy}
+                disabled={!isCenterHead || busy}
               />
 
-              <Input
+              <FormField
                 label="Primary Contact Phone"
                 value={contactPhone}
                 onChange={setContactPhone}
                 placeholder="+919876543210 or 10-digit number"
-                keyboardType="phone-pad"
-                editable={isCenterHead && !busy}
+                type="phone"
+                disabled={!isCenterHead || busy}
               />
 
-              <Input
+              <FormField
                 label="Administrative Email"
                 value={contactEmail}
                 onChange={setContactEmail}
                 placeholder="admin@centre.org"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                editable={isCenterHead && !busy}
+                type="email"
+                disabled={!isCenterHead || busy}
               />
 
-              <SectionHeading>Timezone & Attendance Geofence</SectionHeading>
+              <SectionHeader title="Timezone & Attendance Geofence" />
 
-              <Input
-                label="Operational Timezone *"
+              <FormField
+                label="Operational Timezone"
                 value={timezone}
                 onChange={setTimezone}
                 placeholder="e.g. Asia/Kolkata"
-                hint="Authoritative timezone for all appointments and attendance"
-                editable={isCenterHead && !busy}
+                helperText="Authoritative timezone for all appointments and attendance"
+                disabled={!isCenterHead || busy}
+                required
               />
 
-              <View style={styles.coordRow}>
-                <View style={{ flex: 1 }}>
-                  <Input
+              <View style={localStyles.coordRow}>
+                <View style={localStyles.coordCol}>
+                  <FormField
                     label="Latitude"
                     value={latitude}
                     onChange={setLatitude}
                     placeholder="e.g. 12.9716"
-                    keyboardType="numeric"
-                    editable={isCenterHead && !busy}
+                    type="number"
+                    disabled={!isCenterHead || busy}
                   />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Input
+                <View style={localStyles.coordCol}>
+                  <FormField
                     label="Longitude"
                     value={longitude}
                     onChange={setLongitude}
                     placeholder="e.g. 77.5946"
-                    keyboardType="numeric"
-                    editable={isCenterHead && !busy}
+                    type="number"
+                    disabled={!isCenterHead || busy}
                   />
                 </View>
               </View>
 
-              {isCenterHead && (
-                <Action
-                  label="Detect & Use Current GPS Location"
-                  icon="refresh"
-                  secondary
-                  compact
-                  busy={detectingLocation}
-                  onPress={handleDetectLocation}
+              {isCenterHead ? (
+                <Button
+                  label="Detect Current GPS Coordinates"
+                  variant="secondary"
+                  size="small"
+                  leadingIcon="refresh"
+                  fullWidth={false}
+                  loading={detectingLocation}
+                  onPress={() => void handleDetectLocation()}
                 />
-              )}
+              ) : null}
 
-              <Input
-                label="Attendance Check-in Radius (Metres) *"
+              <FormField
+                label="Attendance Check-in Radius (Metres)"
                 value={geofenceM}
                 onChange={setGeofenceM}
                 placeholder="500"
-                keyboardType="numeric"
-                hint="Allowed distance from centre coordinates for valid attendance (100–5000m)"
-                editable={isCenterHead && !busy}
+                type="number"
+                helperText="Allowed distance from centre coordinates for valid attendance (100–5000 m)"
+                disabled={!isCenterHead || busy}
+                required
               />
 
-              {/* Registration Proof Section */}
-              <SectionHeading>Registration Proof Document</SectionHeading>
-              {signedDocUrl ? (
-                <View style={styles.docRow}>
-                  <Icon name="file-text" size={18} color={color.primary} />
-                  <Text style={styles.docText}>Official Registration Proof Uploaded</Text>
-                  {docMediaUri ? (
-                    <Action
-                      label="View"
-                      compact
-                      secondary
-                      onPress={() => void Linking.openURL(docMediaUri)}
-                    />
-                  ) : null}
-                </View>
-              ) : (
-                <Text style={styles.noDocText}>No registration proof document uploaded yet.</Text>
-              )}
+              <SectionHeader title="Registration Proof Document" />
+              <DocumentCard
+                title="Centre Registration Proof"
+                subtitle="PDF or scanned registration certificate (max 10 MB)"
+                icon="shield"
+                status={signedDocUrl ? 'verified' : 'missing'}
+                statusLabel={signedDocUrl ? 'On Record' : 'Missing'}
+                uploadLabel={signedDocUrl ? 'Replace Registration Proof' : 'Upload Registration Proof'}
+                busy={docBusy}
+                readOnly={!isCenterHead}
+                onView={docMediaUri ? () => void Linking.openURL(docMediaUri) : undefined}
+                onUpload={() => void handleUploadRegistrationDoc()}
+              />
 
-              {success && (
-                <NoticeBanner tone="teal" title="Saved" message={success} />
-              )}
-
+              {success ? <NoticeBanner tone="teal" title="Saved" message={success} /> : null}
               <InlineError message={error} />
 
               {isCenterHead ? (
-                <Action
+                <Button
                   label="Save Centre Profile"
-                  icon="check"
-                  busy={busy}
+                  variant="primary"
+                  leadingIcon="check"
+                  loading={busy}
                   onPress={() => void handleSave()}
-                  style={{ marginTop: space.sm }}
                 />
               ) : (
                 <NoticeBanner
@@ -380,73 +393,56 @@ export default function CentreProfileScreen() {
                   message="Only the designated Centre Head may modify facility coordinates and operational parameters."
                 />
               )}
-            </Panel>
+            </Card>
           </>
         ) : (
-          <Empty title="Centre Information Unavailable" />
+          <EmptyState title="Centre Information Unavailable" icon="home" />
         )}
       </LoadState>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  heroPanel: {
-    gap: space.sm,
-    marginBottom: space.sm,
-  },
+const localStyles = StyleSheet.create({
   heroHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: space.sm,
   },
+  heroTitleCol: {
+    flex: 1,
+    minWidth: 0,
+  },
   centreTitle: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.sectionTitle,
+    color: colors.textPrimary,
   },
   centreCode: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   statusReason: {
-    fontSize: typography.size.small,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
     fontStyle: 'italic',
-  },
-  summaryGrid: {
-    backgroundColor: color.bgSubtle,
-    borderRadius: round.md,
-    padding: space.sm,
-    gap: space.xs,
     marginTop: space.xs,
   },
-  formPanel: {
-    gap: space.sm,
+  summaryGrid: {
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
+    padding: space.sm,
+    gap: space.xs,
+    marginTop: space.sm,
   },
   coordRow: {
     flexDirection: 'row',
     gap: space.sm,
   },
-  docRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    padding: space.sm,
-    backgroundColor: color.bgSubtle,
-    borderRadius: round.md,
-  },
-  docText: {
+  coordCol: {
     flex: 1,
-    fontSize: typography.size.body,
-    color: color.ink,
-  },
-  noDocText: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
-    fontStyle: 'italic',
-    paddingVertical: space.xs,
   },
 });

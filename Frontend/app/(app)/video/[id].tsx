@@ -1,33 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Platform, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useAuth } from '../../../src/auth/AuthProvider';
 import { api, sessionStorage } from '../../../src/api/session';
-import { asMessage } from '../../../src/api/client';
 import { parsePrivateVideoMetadata } from '../../../src/api/protectedVideo';
+import { isValidObjectId } from '../../../src/components/child/helpers';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
-  InlineError,
+  Button,
+  EmptyState,
   NoticeBanner,
-  Panel,
+  PageHeader,
   Screen,
-  styles,
 } from '../../../src/components/Ui';
-import { color, radius, typography } from '../../../src/theme/tokens';
-import { Icon } from '../../../src/components/Icons';
+import { VideoPlayerContainer, redactMediaSecrets } from '../../../src/components/media';
+import { colors, radius } from '../../../src/theme/tokens';
 import { useSafeBack } from '../../../src/navigation/back';
 
 export default function ProtectedVideo() {
-  const router = useRouter();
   const goBack = useSafeBack();
   const { id: raw } = useLocalSearchParams<{ id: string }>();
   const { state } = useAuth();
-  const videoId = typeof raw === 'string' && /^[a-f\d]{24}$/i.test(raw) ? raw : '';
+  const videoId = typeof raw === 'string' && isValidObjectId(raw) ? raw : '';
   const accountId = state.user?._id ?? state.user?.id ?? '';
   const player = useVideoPlayer(null);
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
@@ -84,11 +79,11 @@ export default function ProtectedVideo() {
         setReady(true);
       } catch (e) {
         if (!cancelled) {
-          setError(
-            e instanceof Error && e.message.includes('protected video')
+          const rawMsg =
+            e instanceof Error && e.message.includes('protected')
               ? e.message
-              : 'Could not stream this protected video. Verify permissions and network connection, then retry.'
-          );
+              : 'Could not stream this protected video. Verify permissions and network connection, then retry.';
+          setError(redactMediaSecrets(rawMsg));
         }
       } finally {
         if (!cancelled) setBusy(false);
@@ -108,46 +103,44 @@ export default function ProtectedVideo() {
   if (!videoId) {
     return (
       <Screen>
-        <AppHeader title="Video Playback" onBack={goBack} />
-        <Heading title="Video Not Found" />
-        <Empty title="Invalid Identifier" detail="The specified recording identifier is malformed." />
+        <PageHeader title="Video Playback" onBack={goBack} />
+        <EmptyState
+          title="Invalid Video Identifier"
+          detail="The requested clinical recording identifier is malformed."
+          icon="video"
+        />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <AppHeader
-        title="Protected Media Player"
-        subtitle="Confidential Observation Recording"
+      <PageHeader
+        eyebrow="Protected Media Player"
+        title={title}
+        subtitle="Zero-Cache Confidential Stream"
         onBack={() => {
           player.pause();
           goBack();
         }}
       />
 
-      <Heading
-        eyebrow="Clinical Video Player"
-        title={title}
-        description="Streamed in real-time using authenticated bearer tokens. No video frames are cached on the local file system."
-      />
-
       <NoticeBanner
         tone="teal"
         title="Zero-Cache Clinical Stream"
-        message="Observation media is ephemeral and monitored by audit logs. Screen capture and redistribution violate clinical consent agreements."
+        message="Streamed with authenticated bearer verification. Observation frames are never persisted locally and access is audited."
       />
 
-      {busy && (
-        <Panel style={{ padding: 18, alignItems: 'center' }}>
-          <Text style={styles.body}>Initiating authenticated media stream…</Text>
-        </Panel>
-      )}
-
-      <InlineError message={error} />
-
-      {ready && !error && Platform.OS === 'web' && webBlobUrl ? (
-        <View style={localStyles.playerContainer}>
+      <VideoPlayerContainer
+        loading={busy}
+        error={error}
+        ready={ready}
+        onRetry={() => {
+          player.pause();
+          setGeneration((i) => i + 1);
+        }}
+      >
+        {Platform.OS === 'web' && webBlobUrl ? (
           <video
             controls
             autoPlay
@@ -155,15 +148,10 @@ export default function ProtectedVideo() {
             style={{
               width: '100%',
               aspectRatio: '16/9',
-              backgroundColor: '#0F172A',
-              borderRadius: 16,
+              backgroundColor: colors.primaryDeep,
             }}
           />
-        </View>
-      ) : null}
-
-      {ready && !error && Platform.OS !== 'web' && (
-        <View style={localStyles.playerContainer}>
+        ) : Platform.OS !== 'web' ? (
           <VideoView
             player={player}
             style={localStyles.videoView}
@@ -172,18 +160,24 @@ export default function ProtectedVideo() {
             contentFit="contain"
             allowsPictureInPicture={false}
           />
-          <View style={localStyles.controlsRow}>
-            <Action
-              label={isPlaying ? 'Pause Video Stream' : 'Resume Playback'}
-              onPress={() => (isPlaying ? player.pause() : player.play())}
-            />
-          </View>
-        </View>
-      )}
+        ) : null}
+      </VideoPlayerContainer>
 
-      <Action
-        secondary
-        label="Reload Stream & Renew Access Token"
+      {ready && !error && Platform.OS !== 'web' ? (
+        <View style={localStyles.controlsRow}>
+          <Button
+            label={isPlaying ? 'Pause Stream' : 'Resume Playback'}
+            variant="primary"
+            leadingIcon="video"
+            onPress={() => (isPlaying ? player.pause() : player.play())}
+          />
+        </View>
+      ) : null}
+
+      <Button
+        label="Reload Stream & Renew Token"
+        variant="secondary"
+        leadingIcon="refresh"
         onPress={() => {
           player.pause();
           setGeneration((i) => i + 1);
@@ -194,14 +188,10 @@ export default function ProtectedVideo() {
 }
 
 const localStyles = StyleSheet.create({
-  playerContainer: {
-    marginVertical: 12,
-    gap: 12,
-  },
   videoView: {
     width: '100%',
     aspectRatio: 16 / 9,
-    backgroundColor: '#0F172A',
+    backgroundColor: colors.primaryDeep,
     borderRadius: radius.lg,
     overflow: 'hidden',
   },

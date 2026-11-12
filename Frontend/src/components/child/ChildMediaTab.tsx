@@ -1,17 +1,15 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { Child, VideoItem } from '../../data/domain';
 import { prettyDate, recordId } from '../../data/domain';
-import { borders, colors, space, typography, typographyStyles } from '../../theme/tokens';
+import { space } from '../../theme/tokens';
 import {
   Button,
-  Card,
-  EmptyState,
   LoadState,
   NoticeBanner,
   SectionHeader,
-  Tag,
 } from '../Ui';
+import { DocumentCard, MediaEmptyState, VideoCard } from '../media';
 import type { ChildProfileCapabilities } from './helpers';
 
 export interface ChildMediaTabProps {
@@ -78,43 +76,28 @@ export function ChildMediaTab({
 
       <LoadState loading={loading && !(videos ?? []).length} error={error} retry={onRetry}>
         {(videos ?? []).length > 0 ? (
-          (videos ?? []).map((video) => {
-            const vid = recordId(video);
-            const isParentVisible = video.visibility === 'parent_visible';
-            return (
-              <Card
-                key={vid}
-                variant="interactive"
-                leadingIcon="video"
-                title={video.title}
-                subtitle={
-                  [
-                    video.category.replace(/_/g, ' '),
-                    video.created_at ? prettyDate(video.created_at) : undefined,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                }
-                trailing={
-                  <Tag tone={isParentVisible ? 'teal' : 'neutral'} size="compact">
-                    {isParentVisible ? 'Parent Visible' : 'Internal Team'}
-                  </Tag>
-                }
-                onPress={() => {
-                  if (vid) onOpenVideo(vid);
-                }}
-              >
-                {video.description ? (
-                  <Text style={localStyles.videoDesc}>{video.description}</Text>
-                ) : null}
-              </Card>
-            );
-          })
+          <View style={localStyles.stack}>
+            {(videos ?? []).map((video) => {
+              const vid = recordId(video);
+              return (
+                <VideoCard
+                  key={vid}
+                  video={video}
+                  childName={child.name}
+                  onPlay={() => {
+                    if (vid) onOpenVideo(vid);
+                  }}
+                />
+              );
+            })}
+          </View>
         ) : (
-          <EmptyState
+          <MediaEmptyState
             title="No observation videos uploaded"
             detail="Therapy observation clips and family improvement videos linked to this child appear here."
             icon="video"
+            actionLabel={caps.canUploadVideo ? 'Upload Observation Video' : undefined}
+            onAction={caps.canUploadVideo ? onUploadVideo : undefined}
           />
         )}
       </LoadState>
@@ -125,30 +108,26 @@ export function ChildMediaTab({
           <NoticeBanner
             tone="info"
             title="Protected Intake Records"
-            message="Intake files are read-only metadata attached at enrolment and hidden from parent portals."
+            message="Intake attachments recorded at enrolment are hidden from caregiver portals."
           />
           {docs.length > 0 ? (
-            <Card variant="standard">
+            <View style={localStyles.stack}>
               {docs.map((doc, idx) => {
                 const parsed = formatDocEntry(doc, idx);
                 return (
-                  <View
+                  <DocumentCard
                     key={idx}
-                    style={[
-                      localStyles.docRow,
-                      idx === docs.length - 1 && localStyles.docRowLast,
-                    ]}
-                  >
-                    <Text style={localStyles.docTitle}>{parsed.title}</Text>
-                    {parsed.subtitle ? (
-                      <Text style={localStyles.docSub}>{parsed.subtitle}</Text>
-                    ) : null}
-                  </View>
+                    title={parsed.title}
+                    subtitle={parsed.subtitle}
+                    status="read_only"
+                    statusLabel="Intake Record"
+                    readOnly
+                  />
                 );
               })}
-            </Card>
+            </View>
           ) : (
-            <EmptyState
+            <MediaEmptyState
               title="No intake documents attached"
               detail="Diagnostic reports or signed intake attachments uploaded during child enrolment appear here."
               icon="file-text"
@@ -169,28 +148,11 @@ const localStyles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: space.sm,
   },
-  videoDesc: {
-    ...typographyStyles.bodySecondary,
+  stack: {
+    gap: space.sm,
   },
   docsSection: {
     marginTop: space.md,
     gap: space.sm,
-  },
-  docRow: {
-    paddingVertical: space.sm,
-    borderBottomWidth: borders.hairline,
-    borderBottomColor: colors.borderSubtle,
-  },
-  docRowLast: {
-    borderBottomWidth: borders.none,
-    paddingBottom: space.none,
-  },
-  docTitle: {
-    ...typographyStyles.cardTitle,
-    fontSize: typography.size.body,
-  },
-  docSub: {
-    ...typographyStyles.caption,
-    marginTop: 2,
   },
 });

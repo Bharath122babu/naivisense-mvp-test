@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../../src/auth/AuthProvider';
 import { api } from '../../../src/api/session';
@@ -13,22 +13,21 @@ import {
   type StaffFields,
 } from '../../../src/api/memberEnrollment';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   LoadState,
   NoticeBanner,
-  Panel,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SectionHeader,
   Tag,
-  styles,
 } from '../../../src/components/Ui';
 import { useRemote } from '../../../src/hooks/useRemote';
-import { color, round, space, typography } from '../../../src/theme/tokens';
+import { borders, colors, radius, space, typography, typographyStyles } from '../../../src/theme/tokens';
 import { TherapistDocumentManager } from '../../../src/components/TherapistDocumentManager';
 import { useSafeBack } from '../../../src/navigation/back';
 
@@ -106,9 +105,11 @@ export default function MemberEnrollment() {
   const [staff, setStaff] = useState<StaffFields>(initialStaff);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [invitation, setInvitation] = useState<string | null>(null);
   const [complete, setComplete] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const user = useRemote<Record<string, unknown> | null>(
     () => (editId ? api.get(`/users/${encodeURIComponent(editId)}`) : Promise.resolve(null)),
@@ -142,8 +143,10 @@ export default function MemberEnrollment() {
 
   async function submit() {
     if (busy || complete) return;
+    setConfirmOpen(false);
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const payload = buildMemberPayload({
         role,
@@ -155,14 +158,15 @@ export default function MemberEnrollment() {
       if (editId) {
         delete (payload as Record<string, unknown>).role;
         await api.patch(`/users/${encodeURIComponent(editId)}`, payload);
+        setNotice('The centre member record and schedule have been saved.');
         setComplete(true);
-        Alert.alert('Member Updated', 'The centre member record has been saved.');
       } else {
         const response = await api.post<Record<string, unknown>>(memberCreatePath(role), payload);
         const link = response.invite_url;
-        const newId = String(response._id || (response.user as any)?._id || '');
+        const newId = String(response._id || (response.user as Record<string, unknown> | undefined)?._id || '');
         if (newId) setCreatedId(newId);
         setInvitation(isUsableInvite(link) ? String(link) : null);
+        setNotice('Member account enrolled. Share the private activation invitation securely.');
         setComplete(true);
         if (!isUsableInvite(link)) {
           setError(
@@ -177,34 +181,29 @@ export default function MemberEnrollment() {
     }
   }
 
-  function confirm() {
-    Alert.alert(
-      editId ? 'Update Member?' : 'Enroll Member?',
-      editId
-        ? 'Review changes to this member profile before submitting.'
-        : 'A one-time private invitation link will be issued. Verify recipient identity before sharing.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: editId ? 'Save' : 'Enroll', onPress: () => void submit() },
-      ]
-    );
-  }
-
-  const copyInvitation = () => {
+  const copyInvitation = async () => {
     if (!invitation) return;
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(invitation);
-      Alert.alert('Copied', 'Invitation link copied to clipboard.');
-    } else {
-      Alert.alert('Invitation Link', invitation);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(invitation);
+        setNotice('One-time activation invitation copied to clipboard.');
+        return;
+      }
+    } catch {
+      // ignore clipboard errors
     }
+    setNotice('Copy the private invitation link directly from the field above.');
   };
 
   if (!allowed) {
     return (
       <Screen>
-        <Heading title="Enroll Members" />
-        <Empty title="Centre Head authorization required" />
+        <PageHeader title="Enroll Members" onBack={goBack} />
+        <EmptyState
+          title="Centre Head Authorization Required"
+          detail="Only the designated Centre Head may onboard or update member credentials."
+          icon="shield"
+        />
       </Screen>
     );
   }
@@ -215,58 +214,70 @@ export default function MemberEnrollment() {
 
     return (
       <Screen>
-        <AppHeader
+        <PageHeader
+          eyebrow="Centre Administration"
           title={editId ? 'Member Updated' : 'Member Enrolled'}
-          subtitle="Centre Administration"
+          subtitle="Onboarding Summary"
           onBack={() => router.replace('/(app)/members')}
         />
-        <Panel>
-          <Tag tone="teal">{editId ? 'Saved' : 'Enrolled Successfully'}</Tag>
-          <Text style={[styles.body, { marginTop: 8 }]}>
+
+        {notice ? <NoticeBanner tone="teal" title="Saved" message={notice} /> : null}
+
+        <Card variant="clinical">
+          <Tag tone="teal" size="compact">
+            {editId ? 'Saved' : 'Enrolled Successfully'}
+          </Tag>
+          <Text style={localStyles.summaryBody}>
             {editId
-              ? 'The member’s profile details and weekly booking schedule have been updated.'
-              : 'The member record has been created. The member must activate their account using the private invitation before signing in.'}
+              ? 'The member profile details and weekly booking schedule have been updated.'
+              : 'The member record has been created. The recipient must activate their account using the private invitation before signing in.'}
           </Text>
 
-          {!!invitation && (
-            <>
-              <SectionHeading>One-Time Activation Invitation</SectionHeading>
-              <Text style={styles.body}>
+          {invitation ? (
+            <View style={localStyles.inviteSection}>
+              <SectionHeader title="One-Time Activation Invitation" />
+              <Text style={localStyles.slotNote}>
                 Only disclose this link to the verified recipient through a secure private channel.
-                Treat it as credentials.
+                Treat it as sensitive credentials.
               </Text>
               <View style={localStyles.inviteBox}>
                 <Text selectable style={localStyles.inviteText}>
                   {invitation}
                 </Text>
               </View>
-              <Action label="Copy Invitation Link" icon="edit" onPress={copyInvitation} />
-            </>
-          )}
+              <Button
+                label="Copy Invitation Link"
+                variant="secondary"
+                size="small"
+                leadingIcon="check"
+                onPress={() => void copyInvitation()}
+              />
+            </View>
+          ) : null}
 
-          {/* Document Upload for newly enrolled staff */}
-          {targetUserId && isStaff && (
-            <View style={{ marginTop: space.md }}>
+          {targetUserId && isStaff ? (
+            <View style={localStyles.docsWrap}>
               <TherapistDocumentManager
                 userId={targetUserId}
                 userName={name}
                 onUploaded={async () => {
-                  Alert.alert('Document Recorded', 'The credential document has been uploaded.');
+                  setNotice('Clinician credential document uploaded and stored securely.');
                 }}
               />
             </View>
-          )}
+          ) : null}
 
           <InlineError message={error} />
-          <Action
+
+          <Button
             label="Return to Team Management"
+            variant="primary"
             onPress={() => {
               setInvitation(null);
               router.replace('/(app)/members');
             }}
-            style={{ marginTop: space.md }}
           />
-        </Panel>
+        </Card>
       </Screen>
     );
   }
@@ -276,27 +287,26 @@ export default function MemberEnrollment() {
 
   return (
     <Screen>
-      <AppHeader
+      <PageHeader
+        eyebrow="Centre Administration"
         title={editId ? 'Edit Member' : 'Enroll New Member'}
         subtitle="Staff & Family Onboarding"
         onBack={goBack}
       />
 
-      <Heading
-        title={editId ? 'Edit Profile' : 'Member Registration'}
-        eyebrow="Centre Administration"
-        description="Configure contact credentials, professional qualifications, and bookable weekly schedules in parity with clinical operations."
-      />
-
       {editId ? (
         <LoadState loading={user.loading} error={user.error} retry={() => void user.reload()}>
-          <Tag tone="amber">Editing Existing Account</Tag>
+          <Tag tone="amber" size="compact">
+            Editing Existing Account
+          </Tag>
         </LoadState>
       ) : null}
 
-      {!editId && (
-        <>
-          <SectionHeading>Member Account Role</SectionHeading>
+      {notice ? <NoticeBanner tone="teal" title="Updated" message={notice} /> : null}
+
+      {!editId ? (
+        <Card variant="standard">
+          <SectionHeader title="Member Account Role" />
           <View style={localStyles.roleRow}>
             {roles.map((item) => (
               <Pressable
@@ -304,122 +314,119 @@ export default function MemberEnrollment() {
                 accessibilityState={{ checked: role === item }}
                 key={item}
                 onPress={() => setRole(item)}
-                style={[
-                  localStyles.roleChip,
-                  role === item && localStyles.roleChipActive,
-                ]}
+                style={[localStyles.roleChip, role === item && localStyles.roleChipActive]}
               >
                 <Text
-                  style={[
-                    localStyles.roleChipText,
-                    role === item && localStyles.roleChipTextActive,
-                  ]}
+                  style={[localStyles.roleChipText, role === item && localStyles.roleChipTextActive]}
                 >
                   {item.replace(/_/g, ' ').toUpperCase()}
                 </Text>
               </Pressable>
             ))}
           </View>
-        </>
-      )}
+        </Card>
+      ) : null}
 
-      {/* Contact Details */}
-      <Panel>
-        <SectionHeading>Contact Details</SectionHeading>
-        <Input label="Full Name *" value={name} onChange={setName} placeholder="e.g. Dr. Priya Sharma" />
-        <Input
-          label="Phone (International or 10-Digit) *"
+      <Card variant="standard">
+        <SectionHeader title="Contact Details" />
+        <FormField
+          label="Full Name"
+          value={name}
+          onChange={setName}
+          placeholder="e.g. Dr. Priya Sharma"
+          required
+        />
+        <FormField
+          label="Phone (International or 10-Digit)"
           value={phone}
           onChange={setPhone}
-          keyboardType="phone-pad"
-          hint="E.g. +919876543210; standard 10-digit Indian numbers auto-prefix +91"
+          type="phone"
+          helperText="E.g. +919876543210; 10-digit Indian numbers auto-prefix +91"
+          required
         />
-        <Input
+        <FormField
           label="Recovery Email (Optional)"
           value={email}
           onChange={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
+          type="email"
           placeholder="priya@centre.org"
         />
-      </Panel>
+      </Card>
 
-      {/* Professional Details for Clinicians */}
-      {isStaffRole && (
-        <Panel style={{ marginTop: space.sm }}>
-          <SectionHeading>Professional Qualifications</SectionHeading>
-          <Input
+      {isStaffRole ? (
+        <Card variant="standard">
+          <SectionHeader title="Professional Qualifications" />
+          <FormField
             label="Highest Qualification"
             value={staff.qualification}
             onChange={(v) => patchStaff('qualification', v)}
             placeholder="e.g. Masters in Speech-Language Pathology (MASLP)"
           />
-          <Input
+          <FormField
             label="Years of Clinical Experience"
             value={staff.yearsExperience}
             onChange={(v) => patchStaff('yearsExperience', v)}
-            keyboardType="numeric"
+            type="number"
             placeholder="5"
           />
-          <Input
+          <FormField
             label="License / RCI Registration Number"
             value={staff.licenseNumber}
             onChange={(v) => patchStaff('licenseNumber', v)}
             placeholder="RCI-CR-2024-XXXX"
           />
-          <Input
+          <FormField
             label="Certifications (Comma-separated)"
             value={staff.certifications}
             onChange={(v) => patchStaff('certifications', v)}
             placeholder="e.g. PROMPT Certified, Oral Placement Therapy"
           />
-          <Input
+          <FormField
             label="Conditions Handled (Comma-separated)"
             value={staff.conditions}
             onChange={(v) => patchStaff('conditions', v)}
             placeholder="e.g. Autism, ADHD, Apraxia, Dyslexia"
           />
-          <Input
+          <FormField
             label="Therapy Methods (Comma-separated)"
             value={staff.methods}
             onChange={(v) => patchStaff('methods', v)}
             placeholder="e.g. Play Therapy, PECS, Sensory Integration"
           />
-          <Input
+          <FormField
             label="Target Age Groups (Comma-separated)"
             value={staff.ageGroups}
             onChange={(v) => patchStaff('ageGroups', v)}
             placeholder="e.g. 2-6 years, 7-12 years"
           />
-          <Input
+          <FormField
             label="Workplace Practice Type"
             value={staff.workplaceType}
             onChange={(v) => patchStaff('workplaceType', v)}
             placeholder="clinic, hospital, home-care"
           />
-          <Input
+          <FormField
             label="Affiliated Organization (Optional)"
             value={staff.organizationName}
             onChange={(v) => patchStaff('organizationName', v)}
             placeholder="Centre name or hospital"
           />
-          <Input
+          <FormField
             label="Standard Session Duration (Minutes)"
             value={staff.duration}
             onChange={(v) => patchStaff('duration', v)}
-            keyboardType="numeric"
+            type="number"
             placeholder="45"
           />
 
-          {/* Availability Slot Editor */}
-          <SectionHeading>Bookable Weekly Availability Slots</SectionHeading>
-          <Text style={localStyles.slotNote}>
-            Appointments can only be scheduled during these verified working slots.
-          </Text>
+          <SectionHeader
+            title="Bookable Weekly Availability Slots"
+            subtitle="Appointments can only be scheduled during these working slots."
+          />
 
           {staff.slots.map((slot, i) => (
-            <Panel key={i} style={localStyles.slotCard}>
-              <Text style={styles.fieldLabel}>Operating Day</Text>
+            <Card key={i} variant="information" padding="compact" style={localStyles.slotCard}>
+              <Text style={localStyles.fieldLabel}>Operating Day</Text>
               <View style={localStyles.dayStrip}>
                 {DAY.map((day, d) => {
                   const active = slot.day === d;
@@ -440,16 +447,16 @@ export default function MemberEnrollment() {
               </View>
 
               <View style={localStyles.timeRow}>
-                <View style={{ flex: 1 }}>
-                  <Input
+                <View style={localStyles.timeCol}>
+                  <FormField
                     label="From (HH:mm)"
                     value={slot.from_time}
                     onChange={(v) => patchSlot(i, { from_time: v })}
                     placeholder="09:00"
                   />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Input
+                <View style={localStyles.timeCol}>
+                  <FormField
                     label="To (HH:mm)"
                     value={slot.to_time}
                     onChange={(v) => patchSlot(i, { to_time: v })}
@@ -458,7 +465,7 @@ export default function MemberEnrollment() {
                 </View>
               </View>
 
-              <Text style={styles.fieldLabel}>Session Mode</Text>
+              <Text style={localStyles.fieldLabel}>Session Mode</Text>
               <View style={localStyles.modeRow}>
                 {(['offline', 'online'] as const).map((m) => {
                   const active = slot.mode === m;
@@ -478,10 +485,11 @@ export default function MemberEnrollment() {
                 })}
               </View>
 
-              <Action
-                label="Remove This Slot"
-                danger
-                compact
+              <Button
+                label="Remove Slot"
+                variant="destructive"
+                size="small"
+                fullWidth={false}
                 disabled={staff.slots.length === 1}
                 onPress={() =>
                   setStaff((s) => ({
@@ -490,12 +498,14 @@ export default function MemberEnrollment() {
                   }))
                 }
               />
-            </Panel>
+            </Card>
           ))}
 
-          <Action
+          <Button
             label="Add Another Working Slot"
-            secondary
+            variant="secondary"
+            size="small"
+            leadingIcon="plus"
             disabled={staff.slots.length >= 50}
             onPress={() =>
               setStaff((s) => ({
@@ -507,11 +517,10 @@ export default function MemberEnrollment() {
               }))
             }
           />
-        </Panel>
-      )}
+        </Card>
+      ) : null}
 
-      {/* If editing an existing therapist, show credential document manager */}
-      {editId && isStaffRole && (
+      {editId && isStaffRole ? (
         <TherapistDocumentManager
           userId={editId}
           userName={name}
@@ -519,98 +528,130 @@ export default function MemberEnrollment() {
           degreeUrl={profileData.degree_certificate_url as string}
           identityUrl={profileData.identity_proof_url as string}
           identityProofType={profileData.identity_proof_type as string}
-          onProofTypeChange={(newType) => {
-            patchStaff('licenseNumber', staff.licenseNumber);
-          }}
           onUploaded={async () => {
             await user.reload();
           }}
         />
-      )}
+      ) : null}
 
       <InlineError message={error} />
 
-      <Action
-        label={editId ? 'Save Changes' : 'Enroll and Issue Invitation'}
-        busy={busy}
-        disabled={!!editId && (!user.data || user.loading || !!user.error)}
-        onPress={confirm}
-        style={{ marginVertical: space.md }}
+      <Button
+        label={editId ? 'Save Changes' : 'Enroll & Issue Invitation'}
+        variant="primary"
+        loading={busy}
+        disabled={Boolean(editId) && (!user.data || user.loading || Boolean(user.error))}
+        onPress={() => setConfirmOpen(true)}
+      />
+
+      <ConfirmationDialog
+        visible={confirmOpen}
+        title={editId ? 'Update Member?' : 'Enroll Member?'}
+        message={
+          editId
+            ? 'Save changes to this member profile and weekly clinical availability?'
+            : 'Issue a one-time private activation link? Verify recipient identity before disclosing.'
+        }
+        confirmLabel={editId ? 'Save Changes' : 'Enroll Member'}
+        loading={busy}
+        onConfirm={() => void submit()}
+        onCancel={() => setConfirmOpen(false)}
       />
     </Screen>
   );
 }
 
 const localStyles = StyleSheet.create({
+  summaryBody: {
+    ...typographyStyles.body,
+    color: colors.textSecondary,
+    marginTop: space.sm,
+  },
+  inviteSection: {
+    marginTop: space.md,
+    gap: space.xs,
+  },
+  docsWrap: {
+    marginTop: space.md,
+  },
   roleRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.xs,
-    marginBottom: space.sm,
   },
   roleChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: round.md,
-    backgroundColor: color.bgSubtle,
-    borderWidth: 1,
-    borderColor: color.divider,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
   },
   roleChipActive: {
-    backgroundColor: color.primary,
-    borderColor: color.primary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   roleChipText: {
-    fontSize: typography.size.small,
+    ...typographyStyles.caption,
+    fontFamily: typography.fontFamily.medium,
     fontWeight: typography.weight.medium,
-    color: color.ink,
+    color: colors.textPrimary,
   },
   roleChipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: typography.weight.bold,
+    color: colors.primaryForeground,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
   },
   slotNote: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
     marginBottom: space.xs,
   },
   slotCard: {
-    backgroundColor: color.bgSubtle,
-    padding: space.sm,
     gap: space.xs,
-    marginBottom: space.xs,
+    marginBottom: space.sm,
+  },
+  fieldLabel: {
+    ...typographyStyles.label,
+    marginTop: space.xs,
   },
   dayStrip: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 4,
+    gap: space.xxs,
     marginBottom: space.xs,
   },
   dayPill: {
     flex: 1,
-    paddingVertical: 6,
-    borderRadius: round.sm,
-    backgroundColor: color.surface,
+    paddingVertical: space.xs,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: color.divider,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
   },
   dayPillActive: {
-    backgroundColor: color.primary,
-    borderColor: color.primary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   dayPillText: {
-    fontSize: 11,
-    color: color.ink,
+    ...typographyStyles.caption,
+    fontSize: typography.size.tiny,
+    color: colors.textPrimary,
+    fontFamily: typography.fontFamily.medium,
     fontWeight: typography.weight.medium,
   },
   dayPillTextActive: {
-    color: '#FFFFFF',
-    fontWeight: typography.weight.bold,
+    color: colors.primaryForeground,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
   },
   timeRow: {
     flexDirection: 'row',
     gap: space.sm,
+  },
+  timeCol: {
+    flex: 1,
   },
   modeRow: {
     flexDirection: 'row',
@@ -619,37 +660,37 @@ const localStyles = StyleSheet.create({
   },
   modeChip: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: round.sm,
-    backgroundColor: color.surface,
+    paddingVertical: space.xs,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: color.divider,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
   },
   modeChipActive: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primaryBorder,
+    backgroundColor: colors.primaryPale,
+    borderColor: colors.primaryBorder,
   },
   modeChipText: {
-    fontSize: typography.size.small,
-    color: color.ink,
+    ...typographyStyles.caption,
+    color: colors.textPrimary,
   },
   modeChipTextActive: {
-    color: color.primary,
-    fontWeight: typography.weight.bold,
+    color: colors.primary,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
   },
   inviteBox: {
-    backgroundColor: color.bgSubtle,
+    backgroundColor: colors.surfaceMuted,
     padding: space.sm,
-    borderRadius: round.md,
-    borderWidth: 1,
-    borderColor: color.divider,
-    marginVertical: space.sm,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    marginVertical: space.xs,
   },
   inviteText: {
-    fontSize: typography.size.small,
+    ...typographyStyles.caption,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    color: color.ink,
-    lineHeight: 18,
+    color: colors.textPrimary,
   },
 });

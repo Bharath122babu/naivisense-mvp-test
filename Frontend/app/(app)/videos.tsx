@@ -1,50 +1,73 @@
-import React, { useState } from 'react';
-import { Alert, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { api, sessionStorage } from '../../src/api/session';
 import { data } from '../../src/data/repositories';
-import type { VideoItem, Child } from '../../src/data/domain';
-import { prettyDate, recordId } from '../../src/data/domain';
+import type { Child, VideoItem } from '../../src/data/domain';
+import { recordId } from '../../src/data/domain';
 import { useRemote } from '../../src/hooks/useRemote';
 import { asMessage } from '../../src/api/client';
 import { pickVideo as pickNativeVideo } from '../../src/lib/nativePicker';
+import { isValidObjectId } from '../../src/components/child/helpers';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
+  Button,
+  Card,
+  ConfirmationDialog,
+  FormField,
   InlineError,
-  Input,
   LoadState,
   NoticeBanner,
-  Panel,
-  RecordRow,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SectionHeader,
+  SelectField,
   Tag,
-  type Tone,
 } from '../../src/components/Ui';
-import { Icon } from '../../src/components/Icons';
-import { color, round, space, typography } from '../../src/theme/tokens';
+import {
+  MAX_VIDEO_UPLOAD_BYTES,
+  MediaEmptyState,
+  UploadProgress,
+  VIDEO_CATEGORIES,
+  VideoCard,
+  allowedUploadCategoriesForRole,
+  canManageVideoRecord,
+  canUploadClinicalVideo,
+  formatMediaBytes,
+  formatVideoCategoryLabel,
+  redactMediaSecrets,
+  validateVideoUploadSelection,
+  type MediaUploadState,
+} from '../../src/components/media';
+import { borders, colors, layout, radius, space, typography, typographyStyles } from '../../src/theme/tokens';
 import { useSafeBack } from '../../src/navigation/back';
 
-const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 MB
+const PAGE_SIZE = 20;
+
+interface SelectedVideoFile {
+  name: string;
+  size: number;
+  mimeType: string;
+  uri: string;
+}
 
 export default function ClinicalVideos() {
   const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
-  const user = state.user!;
-  const role = user.role;
+  const user = state.user;
+  const userId = user?._id ?? user?.id ?? '';
+  const role = user?.role;
   const params = useLocalSearchParams<{ childId?: string }>();
-  const initialChildId = typeof params.childId === 'string' && /^[a-f\d]{24}$/i.test(params.childId) ? params.childId : '';
+  const initialChildId =
+    typeof params.childId === 'string' && isValidObjectId(params.childId) ? params.childId : '';
 
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [selectedChildId, setSelectedChildId] = useState<string>(initialChildId);
-  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showUploadForm, setShowUploadForm] = useState(Boolean(initialChildId));
 
   // Upload Form State
+  const roleCategories = useMemo(() => allowedUploadCategoriesForRole(role), [role]);
   const defaultCategory =
     role === 'clinical_psychologist'
       ? 'clinical_observation'
@@ -58,37 +81,31 @@ export default function ClinicalVideos() {
   const [uploadVisibility, setUploadVisibility] = useState<'internal' | 'parent_visible'>(
     role === 'parent' ? 'parent_visible' : 'internal'
   );
-  const [selectedFile, setSelectedFile] = useState<{
-    name: string;
-    size: number;
-    fileObj?: File | Blob;
-    uri?: string;
-  } | null>(null);
+  const [selectedFile, setSelectedFile] = useState<SelectedVideoFile | null>(null);
 
-  // Upload Progress & State
-  const [uploading, setUploading] = useState(false);
+  // Upload Progress & Retry State (retains selectedFile cleanly across transient failures)
+  const [uploadState, setUploadState] = useState<MediaUploadState>('idle');
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadError, setCreateError] = useState<string | null>(null);
-  const [activeXhr, setActiveXhr] = useState<XMLHttpRequest | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const xhrRef = useRef<XMLHttpRequest | null>(null);
+
+  // Paginated Video List State
+  const [items, setItems] = useState<VideoItem[]>([]);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [listLoading, setListLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+
+  // Manage actions (visibility toggle / delete confirmation)
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [confirmVisibilityTarget, setConfirmVisibilityTarget] = useState<VideoItem | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<VideoItem | null>(null);
 
   const children = useRemote<Child[]>(() => data.children.list(), []);
-  const videos = useRemote<VideoItem[]>(
-    () =>
-      data.videos.list(
-        selectedChildId || undefined,
-        activeCategory === 'all' ? undefined : activeCategory
-      ),
-    [selectedChildId, activeCategory]
-  );
+  const canUpload = canUploadClinicalVideo(role);
 
-  const canUpload =
-    role === 'clinical_psychologist' ||
-    role === 'parent' ||
-    role === 'therapist' ||
-    role === 'lead_therapist' ||
-    role === 'center_head';
-
-  const childMap = React.useMemo(() => {
+  const childMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of children.data ?? []) {
       map.set(recordId(c), c.name);
@@ -96,50 +113,142 @@ export default function ClinicalVideos() {
     return map;
   }, [children.data]);
 
-  // Pick Video File using native camera/gallery with 150 MB check
+  const childOptions = useMemo(
+    () => [
+      ...(selectedChildId ? [{ value: '', label: 'All Authorized Children', description: 'Show recordings across children' }] : []),
+      ...(children.data ?? []).map((c) => ({
+        value: recordId(c),
+        label: c.name,
+        description: c.age_years ? `Age ${c.age_years} yrs` : 'Active Child Record',
+      })),
+    ],
+    [children.data, selectedChildId]
+  );
+
+  const uploadChildOptions = useMemo(
+    () =>
+      (children.data ?? []).map((c) => ({
+        value: recordId(c),
+        label: c.name,
+        description: c.age_years ? `Age ${c.age_years} yrs` : 'Authorized Child Record',
+      })),
+    [children.data]
+  );
+
+  const loadVideos = useCallback(
+    async (offset = 0, append = false) => {
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setListLoading(true);
+        setListError(null);
+      }
+      try {
+        const res = await data.videos.listPage({
+          childId: selectedChildId || undefined,
+          category: activeCategory === 'all' ? undefined : activeCategory,
+          limit: PAGE_SIZE,
+          offset,
+        });
+        const rows = Array.isArray(res.data) ? res.data : [];
+        const rawNext = res.headers.get('x-next-offset');
+        const parsedNext = rawNext !== null && /^\d+$/.test(rawNext) ? Number(rawNext) : null;
+        setItems((prev) => {
+          if (!append) return rows;
+          const seen = new Set(prev.map((v) => recordId(v)));
+          const merged = [...prev];
+          for (const row of rows) {
+            const id = recordId(row);
+            if (!id || !seen.has(id)) merged.push(row);
+          }
+          return merged;
+        });
+        setNextOffset(parsedNext);
+      } catch (e) {
+        setListError(redactMediaSecrets(asMessage(e)));
+      } finally {
+        setListLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [selectedChildId, activeCategory]
+  );
+
+  useEffect(() => {
+    void loadVideos(0, false);
+  }, [loadVideos]);
+
   const pickVideo = async () => {
-    setCreateError(null);
+    setUploadError(null);
+    setUploadState('validating');
     try {
-      const picked = await pickNativeVideo({ maxSizeBytes: MAX_VIDEO_BYTES });
-      if (!picked) return;
+      const picked = await pickNativeVideo({ maxSizeBytes: MAX_VIDEO_UPLOAD_BYTES });
+      if (!picked) {
+        setUploadState(selectedFile ? 'idle' : 'idle');
+        return;
+      }
+      let resolvedSize = picked.size;
+      let resolvedMime = picked.mimeType;
+      if (Platform.OS === 'web' && typeof fetch !== 'undefined') {
+        const probe = await fetch(picked.uri);
+        const blob = await probe.blob();
+        if (blob.size > 0) resolvedSize = blob.size;
+        if (blob.type) resolvedMime = blob.type;
+      }
+      const check = validateVideoUploadSelection({
+        name: picked.name,
+        size: resolvedSize,
+        mimeType: resolvedMime,
+      });
+      if (!check.valid) {
+        setUploadState('failed');
+        setUploadError(check.error || 'Selected video failed clinical upload validation.');
+        return;
+      }
       setSelectedFile({
         name: picked.name,
-        size: picked.size,
+        size: resolvedSize,
+        mimeType: resolvedMime,
         uri: picked.uri,
       });
+      setUploadState('idle');
       if (!uploadTitle.trim()) {
         setUploadTitle(picked.name.replace(/\.[^/.]+$/, ''));
       }
-    } catch (e: any) {
-      setCreateError(asMessage(e));
+    } catch (e) {
+      setUploadState('failed');
+      setUploadError(redactMediaSecrets(asMessage(e)));
     }
   };
 
   const handleCancelUpload = () => {
-    if (activeXhr) {
-      activeXhr.abort();
-      setActiveXhr(null);
+    if (xhrRef.current) {
+      xhrRef.current.abort();
+      xhrRef.current = null;
     }
-    setUploading(false);
+    setUploadState('cancelled');
     setUploadProgress(0);
+    setUploadError('Upload cancelled. Your selected file remains attached so you can retry.');
   };
 
   const handleStartUpload = async () => {
+    if (!canUpload) return;
     if (!uploadChildId && role !== 'center_head') {
-      setCreateError('Please select a child for this video observation.');
+      setUploadError('Please select a child for this video observation.');
       return;
     }
     if (!uploadTitle.trim()) {
-      setCreateError('Please enter a descriptive title for this recording.');
+      setUploadError('Please enter a descriptive title for this recording.');
       return;
     }
     if (!selectedFile) {
-      setCreateError('Please choose a video file to upload.');
+      setUploadError('Please choose a video file to upload.');
       return;
     }
 
-    setCreateError(null);
-    setUploading(true);
+    setUploadError(null);
+    setNotice(null);
+    setUploadState('uploading');
     setUploadProgress(0);
 
     try {
@@ -155,49 +264,59 @@ export default function ClinicalVideos() {
       if (uploadDescription.trim()) formData.append('description', uploadDescription.trim());
       formData.append('visibility', role === 'parent' ? 'parent_visible' : uploadVisibility);
 
-      if (selectedFile.fileObj) {
-        formData.append('video', selectedFile.fileObj, selectedFile.name);
-      } else if (selectedFile.uri) {
+      if (Platform.OS === 'web' && typeof fetch !== 'undefined') {
+        const res = await fetch(selectedFile.uri);
+        const blob = await res.blob();
+        const check = validateVideoUploadSelection({
+          name: selectedFile.name,
+          size: blob.size || selectedFile.size,
+          mimeType: blob.type || selectedFile.mimeType,
+        });
+        if (!check.valid) {
+          throw new Error(check.error || 'Video exceeds the 150 MB upload limit.');
+        }
+        formData.append('video', blob, selectedFile.name);
+      } else {
         formData.append('video', {
           uri: selectedFile.uri,
           name: selectedFile.name,
-          type: 'video/mp4',
+          type: selectedFile.mimeType || 'video/mp4',
         } as unknown as Blob);
       }
 
-      // XHR for real upload progress
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        setActiveXhr(xhr);
+        xhrRef.current = xhr;
 
         xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            const pct = Math.round((event.loaded / event.total) * 100);
-            setUploadProgress(pct);
+          if (event.lengthComputable && event.total > 0) {
+            setUploadProgress(Math.round((event.loaded / event.total) * 100));
           }
         };
 
         xhr.onload = () => {
-          setActiveXhr(null);
+          xhrRef.current = null;
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve();
           } else {
-            let msg = `Upload failed (HTTP ${xhr.status})`;
+            let msg = `Upload failed (HTTP ${xhr.status}).`;
             try {
               const res = JSON.parse(xhr.responseText);
-              if (res.error?.message) msg = res.error.message;
-            } catch {}
+              if (res?.error?.message) msg = String(res.error.message);
+            } catch {
+              // ignore non-JSON payload
+            }
             reject(new Error(msg));
           }
         };
 
         xhr.onerror = () => {
-          setActiveXhr(null);
+          xhrRef.current = null;
           reject(new Error('Network connection failed during upload. Check connection and retry.'));
         };
 
         xhr.onabort = () => {
-          setActiveXhr(null);
+          xhrRef.current = null;
           reject(new Error('Upload cancelled.'));
         };
 
@@ -206,58 +325,110 @@ export default function ClinicalVideos() {
         xhr.send(formData);
       });
 
-      // Reset and refresh
+      setUploadState('completed');
+      setUploadProgress(100);
       setSelectedFile(null);
       setUploadTitle('');
       setUploadDescription('');
-      setShowUploadModal(false);
-      setUploading(false);
-      setUploadProgress(0);
-      await videos.reload();
-
-      Alert.alert(
-        'Upload Successful',
-        'Observation video has been securely encrypted and stored for authorized clinical access.'
-      );
+      setShowUploadForm(false);
+      setNotice('Observation video securely encrypted and saved for authorized clinical playback.');
+      await loadVideos(0, false);
     } catch (e) {
-      setUploading(false);
-      setCreateError(asMessage(e));
+      const msg = redactMediaSecrets(asMessage(e));
+      if (msg.toLowerCase().includes('cancelled')) {
+        setUploadState('cancelled');
+      } else {
+        setUploadState('failed');
+      }
+      setUploadError(msg);
     }
   };
 
-  const categories = [
-    { key: 'all', label: 'All Media' },
-    { key: 'clinical_observation', label: 'Clinical Observations' },
-    { key: 'session', label: 'Sessions' },
-    { key: 'improvement', label: 'Improvements' },
-    { key: 'concern', label: 'Concerns' },
-    { key: 'education', label: 'Education' },
-  ];
+  const confirmToggleVisibility = async (video: VideoItem) => {
+    const id = recordId(video);
+    if (!id) return;
+    const nextVis = video.visibility === 'parent_visible' ? 'internal' : 'parent_visible';
+    setConfirmVisibilityTarget(null);
+    setActionBusyId(id);
+    setListError(null);
+    setNotice(null);
+    try {
+      await data.videos.update(id, { visibility: nextVis });
+      setNotice(
+        nextVis === 'parent_visible'
+          ? 'Video shared with caregivers in the child profile.'
+          : 'Video restricted to internal clinical team visibility.'
+      );
+      await loadVideos(0, false);
+    } catch (e) {
+      setListError(redactMediaSecrets(asMessage(e)));
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const confirmDeleteVideo = async (video: VideoItem) => {
+    const id = recordId(video);
+    if (!id) return;
+    setConfirmDeleteTarget(null);
+    setActionBusyId(id);
+    setListError(null);
+    setNotice(null);
+    try {
+      await data.videos.delete(id);
+      setNotice('Observation recording permanently deleted.');
+      await loadVideos(0, false);
+    } catch (e) {
+      setListError(redactMediaSecrets(asMessage(e)));
+    } finally {
+      setActionBusyId(null);
+    }
+  };
 
   return (
     <Screen
       refreshControl={
         <RefreshControl
-          refreshing={videos.loading}
-          onRefresh={() => void videos.reload()}
-          tintColor={color.primary}
+          refreshing={listLoading && items.length > 0}
+          onRefresh={() => void loadVideos(0, false)}
+          tintColor={colors.primary}
         />
       }
     >
-      <AppHeader
-        title="Clinical Observation Videos"
-        subtitle="Confidential and Encrypted Observation Recordings"
+      <PageHeader
+        eyebrow="Protected Clinical Media"
+        title="Observation Videos"
+        subtitle="Encrypted Playback & Recordings"
         onBack={goBack}
+        rightAction={
+          canUpload ? (
+            <Button
+              label={showUploadForm ? 'Close' : 'Upload Video'}
+              variant={showUploadForm ? 'outline' : 'primary'}
+              size="small"
+              leadingIcon={showUploadForm ? 'x' : 'plus'}
+              fullWidth={false}
+              onPress={() => setShowUploadForm((prev) => !prev)}
+            />
+          ) : undefined
+        }
       />
 
-      {/* Top Banner and Upload Action */}
-      <View style={localStyles.topBar}>
-        <View style={localStyles.filterRow}>
-          {categories.map((cat) => {
+      {notice ? <NoticeBanner tone="teal" title="Media Updated" message={notice} /> : null}
+
+      <Card variant="standard" padding="compact">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={localStyles.filterRow}
+        >
+          {VIDEO_CATEGORIES.map((cat) => {
             const active = activeCategory === cat.key;
             return (
               <Pressable
                 key={cat.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
                 onPress={() => setActiveCategory(cat.key)}
                 style={[localStyles.catChip, active && localStyles.catChipActive]}
               >
@@ -267,91 +438,87 @@ export default function ClinicalVideos() {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
-        {canUpload ? (
-          <Action
-            label={showUploadModal ? 'Close Form' : 'Upload Video'}
-            icon={showUploadModal ? 'refresh' : 'plus'}
-            secondary={!showUploadModal}
-            compact
-            onPress={() => setShowUploadModal(!showUploadModal)}
-          />
-        ) : null}
-      </View>
-
-      {/* Upload Observation Video Form */}
-      {showUploadModal ? (
-        <Panel style={localStyles.uploadPanel}>
-          <SectionHeading>
-            {role === 'clinical_psychologist'
-              ? 'New Clinical Observation Recording'
-              : role === 'parent'
-              ? 'Upload Home Observation Video'
-              : 'Upload Clinical Therapy Video'}
-          </SectionHeading>
-          <Text style={localStyles.formHint}>
-            Max file size: 150 MB. Videos are stored securely with strictly audited role-based permissions.
-          </Text>
-
-          {/* Child Selection */}
-          <Text style={localStyles.inputLabel}>Child</Text>
-          <View style={localStyles.childPillRow}>
-            {(children.data ?? []).map((c) => {
-              const cid = recordId(c);
-              const selected = uploadChildId === cid;
-              return (
-                <Pressable
-                  key={cid}
-                  onPress={() => setUploadChildId(cid)}
-                  style={[localStyles.childPill, selected && localStyles.childPillSelected]}
-                >
-                  <Text style={[localStyles.childPillText, selected && localStyles.childPillTextSelected]}>
-                    {c.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
+        {childOptions.length > 0 ? (
+          <View style={localStyles.childFilterWrap}>
+            <SelectField
+              label="Filter by Child"
+              value={selectedChildId}
+              options={childOptions}
+              placeholder="All authorized children"
+              onSelect={setSelectedChildId}
+            />
           </View>
+        ) : null}
+      </Card>
 
-          {/* Category Picker */}
-          <Text style={[localStyles.inputLabel, { marginTop: space.sm }]}>Category</Text>
-          <View style={localStyles.childPillRow}>
-            {(role === 'clinical_psychologist'
-              ? ['clinical_observation', 'session', 'review', 'education']
-              : role === 'parent'
-              ? ['improvement', 'concern', 'session']
-              : ['session', 'clinical_observation', 'improvement', 'education']
-            ).map((cat) => {
+      {showUploadForm && canUpload ? (
+        <Card variant="clinical">
+          <SectionHeader
+            title={
+              role === 'clinical_psychologist'
+                ? 'New Clinical Observation'
+                : role === 'parent'
+                ? 'Upload Home Observation'
+                : 'Upload Therapy Video'
+            }
+          />
+          <NoticeBanner
+            tone="info"
+            title="Clinical Media Guardrails"
+            message="Max size 150 MB (MP4, MOV, WebM, AVI). All streams require authenticated bearer tokens with zero local caching."
+          />
+
+          {uploadChildOptions.length > 0 ? (
+            <SelectField
+              label="Child"
+              value={uploadChildId || null}
+              options={uploadChildOptions}
+              placeholder="Select authorized child…"
+              required={role !== 'center_head'}
+              disabled={uploadState === 'uploading'}
+              onSelect={setUploadChildId}
+            />
+          ) : null}
+
+          <Text style={localStyles.groupLabel}>Category</Text>
+          <View style={localStyles.chipRow}>
+            {roleCategories.map((cat) => {
               const selected = uploadCategory === cat;
               return (
                 <Pressable
                   key={cat}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  disabled={uploadState === 'uploading'}
                   onPress={() => setUploadCategory(cat)}
-                  style={[localStyles.childPill, selected && localStyles.childPillSelected]}
+                  style={[localStyles.formChip, selected && localStyles.formChipActive]}
                 >
-                  <Text style={[localStyles.childPillText, selected && localStyles.childPillTextSelected]}>
-                    {cat.replace('_', ' ').toUpperCase()}
+                  <Text style={[localStyles.formChipText, selected && localStyles.formChipTextActive]}>
+                    {formatVideoCategoryLabel(cat)}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
 
-          {/* Visibility Picker (non-parents) */}
           {role !== 'parent' ? (
             <>
-              <Text style={[localStyles.inputLabel, { marginTop: space.sm }]}>Visibility</Text>
-              <View style={localStyles.childPillRow}>
+              <Text style={localStyles.groupLabel}>Visibility</Text>
+              <View style={localStyles.chipRow}>
                 {(['internal', 'parent_visible'] as const).map((vis) => {
                   const selected = uploadVisibility === vis;
                   return (
                     <Pressable
                       key={vis}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected }}
+                      disabled={uploadState === 'uploading'}
                       onPress={() => setUploadVisibility(vis)}
-                      style={[localStyles.childPill, selected && localStyles.childPillSelected]}
+                      style={[localStyles.formChip, selected && localStyles.formChipActive]}
                     >
-                      <Text style={[localStyles.childPillText, selected && localStyles.childPillTextSelected]}>
+                      <Text style={[localStyles.formChipText, selected && localStyles.formChipTextActive]}>
                         {vis === 'internal' ? 'Internal Only (Clinical)' : 'Parent Visible'}
                       </Text>
                     </Pressable>
@@ -361,266 +528,253 @@ export default function ClinicalVideos() {
             </>
           ) : null}
 
-          <Input
+          <FormField
             label="Video Title"
             placeholder="e.g. Fine motor block-stacking assessment"
             value={uploadTitle}
             onChange={setUploadTitle}
+            required
+            disabled={uploadState === 'uploading'}
           />
 
-          <Input
+          <FormField
             label="Observation Notes (Optional)"
-            placeholder="Context, behavioural responses, therapist cues..."
+            placeholder="Context, behavioural responses, therapist cues…"
             value={uploadDescription}
             onChange={setUploadDescription}
-            multiline
+            type="multiline"
+            disabled={uploadState === 'uploading'}
           />
 
-          {/* File Picker Display */}
           <View style={localStyles.filePickerBox}>
-            <Text style={localStyles.fileNameText}>
-              {selectedFile ? `Selected: ${selectedFile.name} (${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)` : 'No video file chosen'}
-            </Text>
-            <Action
-              label={selectedFile ? 'Change Video' : 'Choose Video (Max 150 MB)'}
-              secondary
-              compact
-              icon="video"
-              onPress={pickVideo}
-            />
-          </View>
-
-          {/* Upload Progress Bar */}
-          {uploading ? (
-            <View style={localStyles.progressContainer}>
-              <View style={localStyles.progressTrack}>
-                <View style={[localStyles.progressBar, { width: `${uploadProgress}%` }]} />
-              </View>
-              <View style={localStyles.progressRow}>
-                <Text style={localStyles.progressText}>Uploading: {uploadProgress}%</Text>
-                <Action label="Cancel Upload" secondary compact onPress={handleCancelUpload} />
-              </View>
+            <View style={localStyles.fileMeta}>
+              <Text style={localStyles.fileNameText} numberOfLines={1}>
+                {selectedFile ? selectedFile.name : 'No video selected'}
+              </Text>
+              <Text style={localStyles.fileSizeText}>
+                {selectedFile
+                  ? `${formatMediaBytes(selectedFile.size)} · Ready for encrypted transfer`
+                  : 'Allowed: MP4, MOV, WebM, AVI (max 150 MB)'}
+              </Text>
             </View>
-          ) : null}
-
-          <InlineError message={uploadError} />
-
-          <View style={{ marginTop: space.sm }}>
-            <Action
-              label={uploading ? `Uploading (${uploadProgress}%)` : 'Upload Protected Video'}
-              busy={uploading}
-              disabled={!selectedFile || !uploadTitle.trim()}
-              icon="check"
-              onPress={() => void handleStartUpload()}
+            <Button
+              label={selectedFile ? 'Change File' : 'Choose Video'}
+              variant="secondary"
+              size="small"
+              leadingIcon="video"
+              fullWidth={false}
+              disabled={uploadState === 'uploading'}
+              onPress={() => void pickVideo()}
             />
           </View>
-        </Panel>
+
+          <UploadProgress
+            state={uploadState}
+            progressPct={uploadProgress}
+            fileName={selectedFile?.name}
+            fileSize={selectedFile?.size}
+            errorMessage={uploadError}
+            onCancel={handleCancelUpload}
+            onRetry={() => void handleStartUpload()}
+          />
+
+          {uploadState === 'idle' && uploadError ? <InlineError message={uploadError} /> : null}
+
+          <Button
+            label={uploadState === 'uploading' ? `Uploading (${uploadProgress}%)` : 'Upload Protected Video'}
+            variant="primary"
+            leadingIcon="check"
+            loading={uploadState === 'uploading'}
+            disabled={!selectedFile || !uploadTitle.trim() || uploadState === 'uploading'}
+            onPress={() => void handleStartUpload()}
+          />
+        </Card>
       ) : null}
 
-      {/* Video List */}
-      <SectionHeading count={videos.data?.length}>Accessible Recordings</SectionHeading>
+      <SectionHeader title="Accessible Recordings" count={items.length} />
 
-      <LoadState loading={videos.loading} error={videos.error} retry={() => void videos.reload()}>
-        {videos.data?.length ? (
-          <View style={{ gap: space.sm }}>
-            {videos.data.map((video) => {
+      <LoadState loading={listLoading && items.length === 0} error={listError} retry={() => void loadVideos(0, false)}>
+        {items.length > 0 ? (
+          <View style={localStyles.listStack}>
+            {items.map((video) => {
               const id = recordId(video);
-              const childName = video.child_id ? childMap.get(video.child_id) || 'Assigned Child' : 'General Reference';
-              const isInternal = video.visibility === 'internal';
+              const childName = video.child_id ? childMap.get(video.child_id) : undefined;
+              const manageable = canManageVideoRecord(video, userId, role);
 
               return (
-                <Panel key={id} style={localStyles.videoCard}>
-                  <View style={localStyles.videoMetaRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={localStyles.videoTitle}>{video.title || 'Therapy Video'}</Text>
-                      <Text style={localStyles.videoSubtitle}>
-                        {childName} · {video.category.replace('_', ' ').toUpperCase()} · {prettyDate(video.created_at)}
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: space.xs }}>
-                      {isInternal ? (
-                        <Tag tone="amber" size="compact">
-                          INTERNAL
-                        </Tag>
-                      ) : (
-                        <Tag tone="teal" size="compact">
-                          PARENT VISIBLE
-                        </Tag>
-                      )}
-                    </View>
-                  </View>
-
-                  {video.description ? (
-                    <Text style={localStyles.videoDesc}>{video.description}</Text>
-                  ) : null}
-
-                  <View style={{ marginTop: space.sm }}>
-                    <Action
-                      label="Stream Video Playback"
-                      icon="video"
-                      secondary
-                      compact
-                      onPress={() => {
-                        if (/^[a-f\d]{24}$/i.test(id)) {
-                          router.push({ pathname: '/(app)/video/[id]', params: { id } });
-                        }
-                      }}
-                    />
-                  </View>
-                </Panel>
+                <VideoCard
+                  key={id}
+                  video={video}
+                  childName={childName}
+                  canManage={manageable}
+                  busy={actionBusyId === id}
+                  onPlay={() => {
+                    if (isValidObjectId(id)) {
+                      router.push({ pathname: '/(app)/video/[id]', params: { id } });
+                    }
+                  }}
+                  onToggleVisibility={
+                    manageable ? () => setConfirmVisibilityTarget(video) : undefined
+                  }
+                  onDelete={manageable ? () => setConfirmDeleteTarget(video) : undefined}
+                />
               );
             })}
+
+            {nextOffset !== null ? (
+              <Button
+                label={loadingMore ? 'Loading More…' : 'Load Older Recordings'}
+                variant="outline"
+                loading={loadingMore}
+                onPress={() => void loadVideos(nextOffset, true)}
+              />
+            ) : null}
           </View>
         ) : (
-          <Empty
-            title="No Video Recordings"
-            detail="There are no observation recordings authorized for your account in this view."
+          <MediaEmptyState
+            title="No Observation Videos Found"
+            detail="Authorized observation recordings matching your filter appear here."
             icon="video"
+            actionLabel={canUpload ? 'Upload First Video' : undefined}
+            onAction={canUpload ? () => setShowUploadForm(true) : undefined}
           />
         )}
       </LoadState>
+
+      <ConfirmationDialog
+        visible={Boolean(confirmVisibilityTarget)}
+        title={
+          confirmVisibilityTarget?.visibility === 'parent_visible'
+            ? 'Restrict Video to Internal Clinical Team?'
+            : 'Share Video with Caregivers?'
+        }
+        message={
+          confirmVisibilityTarget?.visibility === 'parent_visible'
+            ? `Hides "${confirmVisibilityTarget?.title || 'this recording'}" from caregiver views while retaining clinical team access.`
+            : `Makes "${confirmVisibilityTarget?.title || 'this recording'}" visible to linked parents inside the child record.`
+        }
+        confirmLabel={
+          confirmVisibilityTarget?.visibility === 'parent_visible'
+            ? 'Make Internal Only'
+            : 'Share with Parent'
+        }
+        loading={Boolean(actionBusyId)}
+        onConfirm={() => {
+          if (confirmVisibilityTarget) void confirmToggleVisibility(confirmVisibilityTarget);
+        }}
+        onCancel={() => setConfirmVisibilityTarget(null)}
+      />
+
+      <ConfirmationDialog
+        visible={Boolean(confirmDeleteTarget)}
+        title="Delete Observation Video?"
+        message={`Permanently remove "${confirmDeleteTarget?.title || 'this recording'}" from encrypted storage? This action cannot be undone.`}
+        confirmLabel="Delete Permanently"
+        destructive
+        loading={Boolean(actionBusyId)}
+        onConfirm={() => {
+          if (confirmDeleteTarget) void confirmDeleteVideo(confirmDeleteTarget);
+        }}
+        onCancel={() => setConfirmDeleteTarget(null)}
+      />
     </Screen>
   );
 }
 
 const localStyles = StyleSheet.create({
-  topBar: {
-    marginBottom: space.md,
-    gap: space.sm,
-  },
   filterRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: space.xs,
+    paddingVertical: space.xxs,
   },
   catChip: {
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    borderRadius: round.full,
-    backgroundColor: color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: color.border,
+    minHeight: layout.minTouchTarget - 8,
+    paddingHorizontal: space.md,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   catChipActive: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   catChipText: {
-    fontSize: typography.size.small,
-    fontWeight: '500',
-    color: color.inkSecondary,
+    ...typographyStyles.caption,
+    fontFamily: typography.fontFamily.medium,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
   },
   catChipTextActive: {
-    color: color.primary,
-    fontWeight: '700',
+    color: colors.primaryForeground,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
   },
-  uploadPanel: {
-    marginBottom: space.lg,
-    borderColor: color.primary,
-    borderWidth: 1,
+  childFilterWrap: {
+    marginTop: space.sm,
   },
-  formHint: {
-    fontSize: typography.size.small,
-    color: color.inkSecondary,
-    marginBottom: space.md,
+  groupLabel: {
+    ...typographyStyles.label,
+    marginTop: space.xs,
   },
-  inputLabel: {
-    fontSize: typography.size.tiny,
-    fontWeight: '600',
-    color: color.inkSecondary,
-    marginBottom: space.xs,
-    textTransform: 'uppercase',
-  },
-  childPillRow: {
+  chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.xs,
-    marginBottom: space.sm,
   },
-  childPill: {
-    paddingHorizontal: space.sm,
+  formChip: {
+    paddingHorizontal: space.md,
     paddingVertical: space.xs,
-    borderRadius: round.md,
-    backgroundColor: color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: color.border,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
   },
-  childPillSelected: {
-    backgroundColor: color.primary,
-    borderColor: color.primary,
+  formChipActive: {
+    backgroundColor: colors.surfaceSoftTeal,
+    borderColor: colors.accent,
   },
-  childPillText: {
-    fontSize: typography.size.small,
-    color: color.ink,
+  formChipText: {
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
+    fontFamily: typography.fontFamily.medium,
+    fontWeight: typography.weight.medium,
   },
-  childPillTextSelected: {
-    color: color.surface,
-    fontWeight: '700',
+  formChipTextActive: {
+    color: colors.accentDeep,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
   },
   filePickerBox: {
-    padding: space.sm,
-    backgroundColor: color.surfaceMuted,
-    borderRadius: round.md,
-    borderWidth: 1,
-    borderColor: color.border,
-    marginVertical: space.sm,
+    padding: space.md,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: space.sm,
   },
-  fileNameText: {
-    fontSize: typography.size.small,
-    color: color.ink,
+  fileMeta: {
     flex: 1,
+    minWidth: 160,
+    gap: 2,
   },
-  progressContainer: {
-    marginVertical: space.sm,
+  fileNameText: {
+    ...typographyStyles.cardTitle,
+    fontSize: typography.size.sub,
+    color: colors.textPrimary,
   },
-  progressTrack: {
-    height: 8,
-    borderRadius: round.full,
-    backgroundColor: color.border,
-    overflow: 'hidden',
+  fileSizeText: {
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
   },
-  progressBar: {
-    height: '100%',
-    backgroundColor: color.primary,
-  },
-  progressRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: space.xs,
-  },
-  progressText: {
-    fontSize: typography.size.tiny,
-    fontWeight: '600',
-    color: color.inkSecondary,
-  },
-  videoCard: {
-    padding: space.md,
-  },
-  videoMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  videoTitle: {
-    fontSize: typography.size.titleSm,
-    fontWeight: '700',
-    color: color.ink,
-  },
-  videoSubtitle: {
-    fontSize: typography.size.tiny,
-    color: color.inkMuted,
-    marginTop: 2,
-  },
-  videoDesc: {
-    fontSize: typography.size.small,
-    color: color.inkSecondary,
-    lineHeight: 18,
-    marginTop: space.xs,
+  listStack: {
+    gap: space.sm,
   },
 });
