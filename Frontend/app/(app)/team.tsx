@@ -16,9 +16,11 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 export default function Team() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const isHead = state.user?.role === 'center_head';
 
@@ -27,7 +29,7 @@ export default function Team() {
       <AppHeader
         title="Clinical Team"
         subtitle="Centre Staff Directory"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

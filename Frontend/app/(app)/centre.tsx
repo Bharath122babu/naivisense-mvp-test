@@ -37,9 +37,11 @@ import {
 } from '../../src/components/Ui';
 import { Icon } from '../../src/components/Icons';
 import { color, round, shadow, space, typography } from '../../src/theme/tokens';
+import { useSafeBack } from '../../src/navigation/back';
 
 export default function CentreProfileScreen() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const role = state.user?.role;
   const isCenterHead = role === 'center_head';
@@ -186,7 +188,7 @@ export default function CentreProfileScreen() {
       <AppHeader
         title="Centre Operations"
         subtitle="Facility Identity, Geofence & Governance"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

@@ -27,6 +27,7 @@ import {
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
+import { useSafeBack } from '../../../src/navigation/back';
 
 function newMeal(index: number): MealInput {
   return {
@@ -46,6 +47,7 @@ export default function AuthorDiet() {
   const child = typeof childId === 'string' ? childId : '';
   const { state } = useAuth();
   const router = useRouter();
+  const goBack = useSafeBack();
 
   const [form, setForm] = useState<DietPlanInput>(() => ({
     childId: child,
@@ -66,7 +68,7 @@ export default function AuthorDiet() {
   if (!permitted) {
     return (
       <Screen>
-        <AppHeader title="Access Restricted" onBack={() => router.back()} />
+        <AppHeader title="Access Restricted" onBack={goBack} />
         <Heading
           title="Clinical Authorization Required"
           description="Diet charts may only be authored by certified dieticians or assigned therapists."
@@ -78,7 +80,7 @@ export default function AuthorDiet() {
   if (child !== form.childId) {
     return (
       <Screen>
-        <AppHeader title="Session Error" onBack={() => router.back()} />
+        <AppHeader title="Session Error" onBack={goBack} />
         <Heading
           title="Record Context Changed"
           description="Please reopen the diet plan creator from the active child profile."
@@ -147,7 +149,7 @@ export default function AuthorDiet() {
       <AppHeader
         title="Author Nutritional Plan"
         subtitle="Diet Chart Builder"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

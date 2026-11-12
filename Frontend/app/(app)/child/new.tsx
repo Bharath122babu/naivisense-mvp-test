@@ -9,8 +9,9 @@ import {buildChildEnrollment, defaultChildDraft, type ChildEnrollmentDraft,
   type ChildGender, type ChildSeverity, type ChildAssignment, type TherapyType, type ChildSchedule} from '../../../src/api/childEnrollment';
 import {recordId} from '../../../src/data/domain';
 import {useRemote} from '../../../src/hooks/useRemote';
-import {Action, Empty, Heading, InlineError, Input, LoadState, Panel, Screen, SectionHeading, Tag, styles} from '../../../src/components/Ui';
+import {Action, AppHeader, Empty, Heading, InlineError, Input, LoadState, Panel, Screen, SectionHeading, Tag, styles} from '../../../src/components/Ui';
 import {color} from '../../../src/theme/tokens';
+import {useSafeBack} from '../../../src/navigation/back';
 
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const TYPES:TherapyType[]=['speech','ot','behavior','special_ed','physical','social_skills','sensory_integration','aba'];
@@ -66,7 +67,7 @@ function Toggle({label,value,onChange}:{label:string;value:boolean;onChange:(nex
 }
 export default function ChildEnrollment(){
   const params=useLocalSearchParams<{id?:string}>();const editId=typeof params.id==='string'?params.id:'';
-  const {state}=useAuth();const router=useRouter();
+  const {state}=useAuth();const router=useRouter();const goBack=useSafeBack();
   const [step,setStep]=useState(0);const [draft,setDraft]=useState<ChildEnrollmentDraft>(defaultChildDraft);
   const [editVersion,setEditVersion]=useState('');const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);const [finished,setFinished]=useState(false);const [warning,setWarning]=useState('');
@@ -126,15 +127,15 @@ export default function ChildEnrollment(){
       setWarning(nextWarning);setFinished(true);
     }catch(e){setError(asMessage(e));}finally{setBusy(false);}
   }
-  if(state.user?.role!=='center_head')return <Screen><Heading title="Child enrollment"/><Empty title="Centre head authorization required"/></Screen>;
-  if(finished)return <Screen><Heading title={editId?'Child updated':'Child enrolled'}/><Panel>
+  if(state.user?.role!=='center_head')return <Screen><AppHeader title="Child Enrolment" onBack={goBack}/><Heading title="Child enrollment"/><Empty title="Centre head authorization required"/></Screen>;
+  if(finished)return <Screen><AppHeader title={editId?'Child Updated':'Child Enrolled'} onBack={goBack}/><Heading title={editId?'Child updated':'Child enrolled'}/><Panel>
     <Tag tone="green">Saved to centre</Tag><Text style={[styles.body,{marginVertical:12}]}>The server is authoritative for assigned therapy, scheduling, and clinical data.</Text>
     {warning?<><Tag tone="amber">Scheduling requires attention</Tag><Text style={styles.body}>{warning}</Text></>:null}
     <Action label="Return to children" onPress={()=>router.replace('/(app)/children')}/>
   </Panel></Screen>;
   const loading=parents.loading||therapists.loading||leaders.loading||(!!editId&&current.loading);
   const loadError=parents.error||therapists.error||leaders.error||(editId?current.error:null);
-  return <Screen><Heading eyebrow="Centre enrollment" title={editId?'Edit child intake':'Enroll child'}
+  return <Screen><AppHeader title={editId?'Edit Child Intake':'Child Enrolment'} subtitle="Centre Registration" onBack={goBack}/><Heading eyebrow="Centre enrollment" title={editId?'Edit child intake':'Enroll child'}
     description="Review every step. This saves a clinical record and may generate therapy bookings."/>
     <LoadState loading={loading} error={loadError} retry={()=>void Promise.all([parents.reload(),therapists.reload(),leaders.reload(),current.reload()])}>
       <Panel><Text style={styles.rowTitle}>Private form recovery</Text>

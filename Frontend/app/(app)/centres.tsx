@@ -26,6 +26,7 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 type Row = Record<string, unknown>;
 
@@ -126,6 +127,7 @@ function CentreCard({ row, reload }: { row: Row; reload: () => Promise<void> }) 
 
 export default function Centres() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const list = useRemote(
     () => (state.user?.role === 'platform_admin' ? data.centre.approvals() : Promise.resolve([])),
@@ -137,7 +139,7 @@ export default function Centres() {
       <AppHeader
         title="Platform Centres"
         subtitle="Administrator Facility Registry"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

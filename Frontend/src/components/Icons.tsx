@@ -1,47 +1,9 @@
 import React from 'react';
 import Svg, { Path, Circle, Rect, Polyline, Line, Polygon } from 'react-native-svg';
-import { color as defaultColor } from '../theme/tokens';
+import { colors, componentDimensions } from '../theme/tokens';
+import type { IconName } from './iconNames';
 
-export type IconName =
-  | 'home'
-  | 'users'
-  | 'calendar'
-  | 'chat'
-  | 'more'
-  | 'reviews'
-  | 'workspace'
-  | 'centres'
-  | 'diet'
-  | 'activity'
-  | 'check'
-  | 'check-circle'
-  | 'alert-circle'
-  | 'alert-triangle'
-  | 'info'
-  | 'clock'
-  | 'file-text'
-  | 'plus'
-  | 'search'
-  | 'settings'
-  | 'shield'
-  | 'chevron-right'
-  | 'chevron-left'
-  | 'chevron-down'
-  | 'arrow-left'
-  | 'refresh'
-  | 'logout'
-  | 'edit'
-  | 'trash'
-  | 'video'
-  | 'credit-card'
-  | 'bell'
-  | 'heart'
-  | 'lock'
-  | 'phone'
-  | 'mail'
-  | 'star'
-  | 'trending-up'
-  | 'x';
+export type { IconName };
 
 export interface IconProps {
   name: IconName;
@@ -52,8 +14,8 @@ export interface IconProps {
 
 export function Icon({
   name,
-  size = 20,
-  color = defaultColor.inkSecondary,
+  size = componentDimensions.iconSize.md,
+  color = colors.textSecondary,
   strokeWidth = 2,
 }: IconProps) {
   const props = {
@@ -350,6 +312,55 @@ export function Icon({
         <Svg {...props}>
           <Line x1="18" y1="6" x2="6" y2="18" />
           <Line x1="6" y1="6" x2="18" y2="18" />
+        </Svg>
+      );
+    case 'eye':
+      return (
+        <Svg {...props}>
+          <Path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+          <Circle cx="12" cy="12" r="3" />
+        </Svg>
+      );
+    case 'eye-off':
+      return (
+        <Svg {...props}>
+          <Path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+          <Line x1="1" y1="1" x2="23" y2="23" />
+        </Svg>
+      );
+    case 'user':
+      return (
+        <Svg {...props}>
+          <Path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <Circle cx="12" cy="7" r="4" />
+        </Svg>
+      );
+    case 'chevron-up':
+      return (
+        <Svg {...props}>
+          <Polyline points="18 15 12 9 6 15" />
+        </Svg>
+      );
+    case 'x-circle':
+      return (
+        <Svg {...props}>
+          <Circle cx="12" cy="12" r="10" />
+          <Line x1="15" y1="9" x2="9" y2="15" />
+          <Line x1="9" y1="9" x2="15" y2="15" />
+        </Svg>
+      );
+    case 'minus-circle':
+      return (
+        <Svg {...props}>
+          <Circle cx="12" cy="12" r="10" />
+          <Line x1="8" y1="12" x2="16" y2="12" />
+        </Svg>
+      );
+    case 'panel-left':
+      return (
+        <Svg {...props}>
+          <Rect x="3" y="3" width="18" height="18" rx="2" />
+          <Line x1="9" y1="3" x2="9" y2="21" />
         </Svg>
       );
     default:

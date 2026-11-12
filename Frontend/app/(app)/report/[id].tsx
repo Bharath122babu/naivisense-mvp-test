@@ -20,9 +20,11 @@ import {
   styles,
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
+import { useSafeBack } from '../../../src/navigation/back';
 
 export default function ChildProgressReport() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
   const childId = typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id) ? id : '';
@@ -50,7 +52,7 @@ export default function ChildProgressReport() {
   if (!allowed) {
     return (
       <Screen>
-        <AppHeader title="Progress Report" onBack={() => router.back()} />
+        <AppHeader title="Progress Report" onBack={goBack} />
         <Heading title="Clinical Progress Report" />
         <Empty title="Access Restricted" detail="This report is not available for your account role." />
       </Screen>
@@ -66,7 +68,7 @@ export default function ChildProgressReport() {
         subtitle="30-Day Developmental Trajectory"
         onBack={() => {
           if (childId) router.push({ pathname: '/(app)/child/[id]', params: { id: childId } });
-          else router.back();
+          else goBack();
         }}
       />
 

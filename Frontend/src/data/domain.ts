@@ -24,21 +24,68 @@ export interface User extends BaseRecord {
   centreStatus?: string; centreCode?: string; centreReason?: string;
   must_change_password?: boolean; is_verified?: boolean; photo_url_signed?: string;
 }
+export interface TherapistRoutineSlot {
+  enrollment_mode?: string;
+  days?: (string | number)[];
+  from_time?: string;
+  to_time?: string;
+}
+export interface TherapistUpcomingSession {
+  session_id: string;
+  scheduled_at: string;
+  end_at: string;
+  mode?: string;
+  status?: string;
+}
+export interface ChildTherapistAssignment {
+  therapist_id: string | { _id: string; name: string };
+  therapist_name?: string;
+  therapy_type: string;
+  schedule?: TherapistRoutineSlot[];
+  upcoming_sessions?: TherapistUpcomingSession[];
+}
 export interface Child extends BaseRecord {
-  name: string; age_years?: number; dob?: string; severity?: string; diagnosis?: string[] | string;
-  parent_id?: string | { _id: string; name: string }; therapists?: { therapist_id: string | { _id: string; name: string }; therapy_type: string }[];
-  avatar_url_signed?: string; center_id?: string; updated_at?: string;
+  name: string;
+  nickname?: string | null;
+  age_years?: number;
+  dob?: string;
+  gender?: string;
+  severity?: string;
+  diagnosis?: string[] | string;
+  primary_concerns?: string[];
+  therapy_targets?: string[];
+  parent_id?: string | { _id: string; name: string };
+  parent_name?: string;
+  parent_email?: string;
+  therapists?: ChildTherapistAssignment[];
+  home_context?: Record<string, unknown>;
+  goals?: Record<string, unknown>;
+  medical?: Record<string, unknown>;
+  emergency_contact?: Record<string, unknown>;
+  functional_baseline?: Record<string, unknown>;
+  nutrition_profile?: Record<string, unknown>;
+  previous_therapy?: Record<string, unknown>;
+  consent_record?: Record<string, unknown>;
+  documents?: unknown[];
+  photo_url?: string;
+  photo_url_signed?: string;
+  avatar_url?: string;
+  avatar_url_signed?: string;
+  center_id?: string;
+  updated_at?: string;
 }
 export interface Session extends BaseRecord {
-  child_id: string | { _id: string; name: string }; therapist_id?: string | { _id: string; name: string };
+  child_id: string | { _id: string; name: string }; child_name?: string;
+  therapist_id?: string | { _id: string; name: string }; therapist_name?: string;
   session_type?: string; therapy_type?: string; type?: string; status?: string; scheduled_at?: string;
   scheduled_at_utc?: string; date?: string; start_time?: string; end_time?: string;
-  notes?: Record<string, unknown>; notes_published?: boolean; center_scheduled_at?: string; duration_min?: number; mode?: string; attendance?: string; center_timezone?: string;
+  notes?: Record<string, unknown>; notes_published?: boolean; center_scheduled_at?: string; center_end_at?: string; duration_min?: number; mode?: string; offline_location?: string; attendance?: string; center_timezone?: string;
+  follow_up_due?: string; follow_up_status?: string; outcome_reason?: string; meeting_link?: string | null;
   hasPendingAttendance?: boolean; canMarkAttendanceNow?: boolean;
 }
 export interface Task {
   task_id?: string; id?: string; title?: string; description?: string; name?: string;
-  time_of_day?: string; frequency?: string; days_of_week?: string[];
+  time_of_day?: string; frequency?: string; days_of_week?: (string | number)[];
   icon?: string; duration_min?: number; goals?: string[]; benefits?: string[];
   materials?: string[]; instructions?: string[]; target_count?: number; notes?: string;
 }
@@ -81,7 +128,7 @@ export interface VideoItem extends BaseRecord {
 export interface AlertItem extends BaseRecord {
   child_id: string; raised_by: string; type: string; category?: string;
   description: string; severity: 'low' | 'medium' | 'high' | 'critical';
-  priority?: 'low' | 'normal' | 'high' | 'urgent'; status: 'open' | 'seen' | 'resolved';
+  priority?: 'low' | 'normal' | 'high' | 'urgent'; status: 'open' | 'seen' | 'in_progress' | 'resolved' | 'dismissed';
   resolution_note?: string | null; resolved_by?: string | null; resolved_at?: string | null;
   acknowledged_at?: string | null; source?: string; linked_video_id?: string | null; created_at?: string;
 }
@@ -95,8 +142,78 @@ export interface Meal {
 export interface DietPlan extends BaseRecord {
   child_id: string; title?: string; description?: string; notes?: string; meals?: Meal[];
   is_current?: boolean; is_active?: boolean; center_utc_offset_seconds?: number; start_date?: string; end_date?: string;
-  general_guidelines?: HomePlanGuideline[]; dos?: string[]; donts?: string[]; safety?: string[];
+  general_guidelines?: HomePlanGuideline[];
+  dos?: (string | HomePlanGuideline)[];
+  donts?: (string | HomePlanGuideline)[];
+  safety?: (string | HomePlanGuideline)[];
   caregiver_instructions?: Record<string, string[]>; draft_id?: string | null;
+}
+export interface ChildSnapshot {
+  child_id: string;
+  is_current: boolean;
+  version?: string;
+  updated_at?: string;
+  snapshot_token?: string;
+  metric_version?: string;
+  as_of: string;
+  valid_until: string;
+  metrics: {
+    home_plan_pct: number;
+    diet_plan_pct: number;
+    attendance_pct: number;
+    completed_sessions: number;
+  };
+}
+export interface GoalItem extends BaseRecord {
+  child_id: string;
+  created_by?: string;
+  title: string;
+  description?: string | null;
+  priority: number;
+  status: 'proposed' | 'accepted' | 'active' | 'paused' | 'completed' | 'archived';
+  target_date?: string | null;
+  accepted_at?: string | null;
+  accepted_by?: string | null;
+  version?: number;
+  [key: string]: unknown;
+}
+export interface ClinicalReview extends BaseRecord {
+  child_id: string;
+  review_type: string;
+  created_by?: string;
+  period_start: string;
+  period_end: string;
+  text_observations: string;
+  admin_notes?: string | null;
+  video_ids?: string[];
+  assessment_id?: string | null;
+  status: 'draft' | 'published' | 'archived';
+  version?: number;
+}
+export interface DietRequestItem extends BaseRecord {
+  child_id: string;
+  requested_by?: string;
+  requested_by_role?: string;
+  assigned_dietician_id?: string | null;
+  reason: string;
+  status: 'requested' | 'accepted' | 'in_progress' | 'completed' | 'rejected' | 'cancelled' | string;
+  notes?: string | null;
+}
+export interface AssessmentRecord extends BaseRecord {
+  child_id: string;
+  type?: string;
+  date?: string;
+  assessed_by?: string;
+  is_complete?: boolean;
+  overall_score_pct?: number;
+  developmental_quotient?: number;
+  risk_level?: 'green' | 'amber' | 'red' | string;
+  general_notes?: string | null;
+  domain_scores?: Record<string, number | null>;
+  domain_data?: Record<string, unknown>;
+  previous?: AssessmentRecord | null;
+  has_measurements?: boolean;
+  [key: string]: unknown;
 }
 export interface WeeklyStat {
   week: number; year?: number; label?: string; week_label?: string;
@@ -109,8 +226,34 @@ export interface ProgressReportData {
   child_id: string; sessions_by_week: WeeklyStat[]; compliance: ComplianceData;
   total_sessions?: number; completed_sessions?: number;
 }
-export interface TaskLog extends BaseRecord { home_plan_id: string; task_id: string; status?: string; log_date?: string; logged_at?: string }
-export interface Notice extends BaseRecord { title?: string; message?: string; body?: string; is_read?: boolean; read_at?: string; created_at?: string }
+export interface TaskLog extends BaseRecord {
+  home_plan_id: string;
+  task_id: string;
+  status?: string;
+  log_date?: string;
+  logged_at?: string;
+  notes?: string | null;
+  verification_id?: string | null;
+  image_url?: string | null;
+  evidence_url_signed?: string | null;
+}
+export interface Notice extends BaseRecord {
+  title?: string; message?: string; body?: string; is_read?: boolean; read?: boolean;
+  read_at?: string; type?: string; data?: Record<string, unknown>; created_at?: string;
+}
+export interface PaymentCurrencyGroup {
+  currency: string;
+  total_paid_paise: number;
+  total_pending_paise: number;
+  total_refunded_paise: number;
+  count: number;
+  pending_payments: number;
+}
+export interface PaymentSummary extends PaymentCurrencyGroup {
+  total_payments?: number;
+  total_collected_paise?: number;
+  totals_by_currency?: Record<string, PaymentCurrencyGroup>;
+}
 export interface ChatThread extends BaseRecord { child_id?: string; child_name?: string; title?: string; is_active?: boolean }
 export interface ChatMessage extends BaseRecord { role: 'user' | 'assistant' | 'system'; content: string; created_at?: string }
 export interface SessionFeedback extends BaseRecord { session_id?: string; rating?: number; comment?: string; parent_comment?: string; therapist_reply?: string; status?: string }
@@ -123,7 +266,16 @@ export function personName(raw: unknown): string {
   if (raw && typeof raw === 'object') return String((raw as { name?: string }).name ?? '');
   return '';
 }
-export function firstName(name: string): string { return name.trim().split(/\s+/)[0] ?? name; }
+const HONORIFIC_PREFIXES = new Set(['dr', 'mr', 'mrs', 'ms', 'mx', 'prof']);
+export function firstName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return name;
+  const firstClean = (parts[0] ?? '').replace(/\.+$/, '').toLowerCase();
+  if (parts.length >= 2 && HONORIFIC_PREFIXES.has(firstClean)) {
+    return `${parts[0]} ${parts[1]}`;
+  }
+  return parts[0] ?? name;
+}
 export function roleTitle(role?: Role | string): string {
   switch (role) {
     case 'parent': return 'Parent';

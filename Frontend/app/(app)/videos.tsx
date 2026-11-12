@@ -27,11 +27,13 @@ import {
 } from '../../src/components/Ui';
 import { Icon } from '../../src/components/Icons';
 import { color, round, space, typography } from '../../src/theme/tokens';
+import { useSafeBack } from '../../src/navigation/back';
 
 const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 MB
 
 export default function ClinicalVideos() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const user = state.user!;
   const role = user.role;
@@ -245,7 +247,7 @@ export default function ClinicalVideos() {
       <AppHeader
         title="Clinical Observation Videos"
         subtitle="Confidential and Encrypted Observation Recordings"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       {/* Top Banner and Upload Action */}

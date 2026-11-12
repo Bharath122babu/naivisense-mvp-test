@@ -32,6 +32,7 @@ import {
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
+import { useSafeBack } from '../../../src/navigation/back';
 
 const tabs = ['Overview', 'Progress', 'Plans', 'History & Alerts'] as const;
 type Tab = typeof tabs[number];
@@ -45,6 +46,7 @@ async function maybe<T>(call: () => Promise<T>): Promise<T | null> {
 
 export default function CentreChildClinicalReport() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { id: raw } = useLocalSearchParams<{ id: string }>();
   const { state } = useAuth();
   const id = typeof raw === 'string' && /^[a-f\d]{24}$/i.test(raw) ? raw : '';
@@ -79,7 +81,7 @@ export default function CentreChildClinicalReport() {
   if (!allowed) {
     return (
       <Screen>
-        <AppHeader title="Clinical Report" onBack={() => router.back()} />
+        <AppHeader title="Clinical Report" onBack={goBack} />
         <Heading title="Access Restricted" />
         <Empty
           title="Centre Head Access Required"
@@ -92,7 +94,7 @@ export default function CentreChildClinicalReport() {
   if (!id) {
     return (
       <Screen>
-        <AppHeader title="Clinical Report" onBack={() => router.back()} />
+        <AppHeader title="Clinical Report" onBack={goBack} />
         <Heading title="Invalid Patient ID" />
         <Empty title="Patient Record Missing" detail="No valid child identifier provided." />
       </Screen>
@@ -125,7 +127,7 @@ export default function CentreChildClinicalReport() {
       <AppHeader
         title={child.data?.name || 'Child Clinical Summary'}
         subtitle="Facility Administrative Oversight"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

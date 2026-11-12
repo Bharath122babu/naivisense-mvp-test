@@ -22,10 +22,12 @@ import {
 import { color, radius, typography } from '../../src/theme/tokens';
 import { useRemote } from '../../src/hooks/useRemote';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 export default function Profile() {
   const { state, updateUser, logout } = useAuth();
   const router = useRouter();
+  const goBack = useSafeBack();
   const current = useRemote(() => data.users.profile(), [state.user?._id]);
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +74,7 @@ export default function Profile() {
       <AppHeader
         title="My Account"
         subtitle="User Profile & Security"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

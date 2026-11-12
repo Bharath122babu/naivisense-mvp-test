@@ -26,6 +26,7 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 type Item = Record<string, unknown>;
 const field = (item: Item, key: string) => String(item[key] ?? '');
@@ -198,6 +199,7 @@ function ChangeRequest({ item, reload }: { item: Item; reload: () => Promise<voi
 export default function Reviews() {
   const { state } = useAuth();
   const router = useRouter();
+  const goBack = useSafeBack();
   const parent = state.user?.role === 'parent';
 
   const pending = useRemote(
@@ -218,7 +220,7 @@ export default function Reviews() {
       <AppHeader
         title="Session Reviews & Requests"
         subtitle={parent ? 'Care Experience & Feedback' : 'Clinical Supervision Queue'}
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

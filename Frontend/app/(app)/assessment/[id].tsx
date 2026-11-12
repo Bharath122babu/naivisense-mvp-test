@@ -22,6 +22,7 @@ import {
 import { prettyDate } from '../../../src/data/domain';
 import { color, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
+import { useSafeBack } from '../../../src/navigation/back';
 
 type Report = {
   _id: string;
@@ -52,6 +53,7 @@ function numericScore(value: unknown): number | null {
 export default function AssessmentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const goBack = useSafeBack();
   const validId = typeof id === 'string' && /^[a-f\d]{24}$/.test(id) ? id : '';
   const record = useRemote<Report>(
     () => (validId ? api.get<Report>(`/assessments/${validId}`) : Promise.reject(Error('Invalid assessment identifier.'))),
@@ -67,7 +69,7 @@ export default function AssessmentDetail() {
       <AppHeader
         title="Assessment Result"
         subtitle="Measured clinical outcome"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

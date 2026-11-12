@@ -24,6 +24,7 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 type JoinRow = Record<string, unknown>;
 type AssignedRole = 'parent' | 'therapist' | 'lead_therapist' | 'dietician' | 'clinical_psychologist';
@@ -199,13 +200,14 @@ function RequestCard({ row, reload }: { row: JoinRow; reload: () => Promise<void
 
 export default function JoinRequests() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const requests = useRemote<JoinRow[]>(() => data.centre.requests(), [state.user?._id]);
 
   if (state.user?.role !== 'center_head') {
     return (
       <Screen>
-        <AppHeader title="Join Requests" onBack={() => router.back()} />
+        <AppHeader title="Join Requests" onBack={goBack} />
         <Heading title="Access Restricted" />
         <Empty
           title="Centre Head Access Required"
@@ -220,7 +222,7 @@ export default function JoinRequests() {
       <AppHeader
         title="Join Requests"
         subtitle="Membership Intake Queue"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

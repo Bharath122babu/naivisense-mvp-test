@@ -28,6 +28,7 @@ import {
 } from '../../../src/components/Ui';
 import { Icon } from '../../../src/components/Icons';
 import { color, round, space, typography } from '../../../src/theme/tokens';
+import { useSafeBack } from '../../../src/navigation/back';
 
 const allowMissing = <T,>(fn: () => Promise<T>): Promise<T | null> =>
   fn().catch((e) => {
@@ -39,6 +40,7 @@ export default function SessionDetail() {
   const { id: param } = useLocalSearchParams<{ id: string }>();
   const id = String(param || '');
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const session = useRemote<Session>(() => data.sessions.one(id), [id]);
   const feedback = useRemote(() => allowMissing<SessionFeedback>(() => data.sessions.feedback(id)), [id]);
@@ -123,7 +125,7 @@ export default function SessionDetail() {
       <AppHeader
         title={therapyTitle.replace(/_/g, ' ')}
         subtitle="Appointment Record & Notes"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <LoadState loading={session.loading} error={session.error} retry={() => void session.reload()}>

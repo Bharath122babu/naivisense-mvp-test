@@ -20,9 +20,11 @@ import {
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
+import { useSafeBack } from '../../../src/navigation/back';
 
 export default function ProtectedVideo() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { id: raw } = useLocalSearchParams<{ id: string }>();
   const { state } = useAuth();
   const videoId = typeof raw === 'string' && /^[a-f\d]{24}$/i.test(raw) ? raw : '';
@@ -106,7 +108,7 @@ export default function ProtectedVideo() {
   if (!videoId) {
     return (
       <Screen>
-        <AppHeader title="Video Playback" onBack={() => router.back()} />
+        <AppHeader title="Video Playback" onBack={goBack} />
         <Heading title="Video Not Found" />
         <Empty title="Invalid Identifier" detail="The specified recording identifier is malformed." />
       </Screen>
@@ -120,7 +122,7 @@ export default function ProtectedVideo() {
         subtitle="Confidential Observation Recording"
         onBack={() => {
           player.pause();
-          router.back();
+          goBack();
         }}
       />
 

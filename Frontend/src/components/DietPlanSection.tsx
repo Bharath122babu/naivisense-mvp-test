@@ -1,17 +1,29 @@
-import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../auth/AuthProvider';
 import { data } from '../data/repositories';
-import type { Child, DietPlan, Meal, AiHomePlanDraft } from '../data/domain';
+import type { AiHomePlanDraft, Child, DietPlan, Meal } from '../data/domain';
+import { recordId } from '../data/domain';
 import { planCurrent } from '../lib/schedule';
 import { useRemote } from '../hooks/useRemote';
-import { Action, Empty, InlineError, LoadState, NoticeBanner, Panel, RecordRow, SectionHeading, Tag } from './Ui';
-import { Icon } from './Icons';
-import { color, round, space, typography } from '../theme/tokens';
-import { asMessage, ApiError } from '../api/client';
+import {
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  InlineError,
+  LoadState,
+  NoticeBanner,
+  RecordRow,
+  SectionHeader,
+  Tag,
+} from './Ui';
+import { borders, colors, radius, space, typography, typographyStyles } from '../theme/tokens';
+import { ApiError, asMessage } from '../api/client';
 import { EditableDietPlan, type EditableDietData } from './EditableDietPlan';
 import { DietMealCheckIn } from './DietMealCheckIn';
+import { sortMealsByTime } from './child/helpers';
 
 function optional<T>(promiseFn: () => Promise<T>): Promise<T | null> {
   return promiseFn().catch((err) => {
@@ -24,31 +36,53 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
   const router = useRouter();
   const { state } = useAuth();
   const role = state.user?.role;
-  const childId = child._id;
+  const childId = recordId(child);
 
-  const canEdit = role === 'dietician' || role === 'therapist' || role === 'center_head';
+  const canViewDraft = role !== 'parent' && role !== 'platform_admin';
+  const canEdit = role === 'dietician' || role === 'therapist';
+  const canRequest = role === 'therapist' || role === 'center_head';
 
   const activePlan = useRemote(() => optional(() => data.dietPlans.active(childId)), [childId]);
-  const pendingDraft = useRemote(
-    () => (canEdit ? optional(() => data.dietPlans.pendingDraft(childId)) : Promise.resolve(null)),
-    [childId, canEdit]
+  const pendingDraft = useRemote<AiHomePlanDraft | null>(
+    () => (canViewDraft ? optional(() => data.dietPlans.pendingDraft(childId)) : Promise.resolve(null)),
+    [childId, canViewDraft]
   );
 
+  const activePlanId = activePlan.data ? recordId(activePlan.data) : '';
+  const mealLogs = useRemote(
+    () => (activePlanId ? data.care.mealLogs(activePlanId) : Promise.resolve([])),
+    [activePlanId]
+  );
+
+  const loggedMealIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const log of mealLogs.data ?? []) {
+      const mid = (log as Record<string, unknown>).meal_id;
+      if (typeof mid === 'string' && mid) set.add(mid);
+    }
+    return set;
+  }, [mealLogs.data]);
+
   const [mode, setMode] = useState<'view' | 'edit-draft' | 'edit-approved'>('view');
+  const [confirmAction, setConfirmAction] = useState<'approve' | 'generate' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reloadAll = async () => {
-    await Promise.allSettled([activePlan.reload(), pendingDraft.reload()]);
+    await Promise.allSettled([activePlan.reload(), pendingDraft.reload(), mealLogs.reload()]);
   };
 
   const generateAiDraft = async () => {
+    setConfirmAction(null);
     setBusy(true);
     setError(null);
+    setFeedback(null);
     try {
       await data.dietPlans.generateDraft(childId);
+      setMode('view');
       await reloadAll();
-      Alert.alert('AI Draft Generated', 'A personalized nutrition plan draft has been prepared for clinical review.');
+      setFeedback('A personalized nutrition draft has been prepared for clinical review.');
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -57,12 +91,15 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
   };
 
   const approveDraft = async (draftId: string) => {
+    setConfirmAction(null);
     setBusy(true);
     setError(null);
+    setFeedback(null);
     try {
       await data.dietPlans.approveDraft(draftId);
+      setMode('view');
       await reloadAll();
-      Alert.alert('Diet Plan Approved', 'The nutrition plan is now active and accessible to the family.');
+      setFeedback('The nutrition plan is now active and visible to caregivers.');
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -70,14 +107,19 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
     }
   };
 
-  const saveDraft = async (draftId: string, updated: EditableDietData) => {
+  const saveDraft = async (draftId: string, updatedAt: string | undefined, updated: EditableDietData) => {
     setBusy(true);
     setError(null);
+    setFeedback(null);
     try {
-      await data.dietPlans.updateDraft(draftId, updated as unknown as Record<string, unknown>);
+      await data.dietPlans.updateDraft(
+        draftId,
+        updated as unknown as Record<string, unknown>,
+        updatedAt
+      );
       await reloadAll();
       setMode('view');
-      Alert.alert('Draft Updated', 'The nutrition plan draft has been saved.');
+      setFeedback('Nutrition plan draft saved.');
     } catch (e) {
       setError(asMessage(e));
       throw e;
@@ -86,14 +128,19 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
     }
   };
 
-  const saveApprovedPlan = async (planId: string, updated: EditableDietData) => {
+  const saveApprovedPlan = async (planId: string, updatedAt: string | undefined, updated: EditableDietData) => {
     setBusy(true);
     setError(null);
+    setFeedback(null);
     try {
-      await data.dietPlans.updateApprovedPlan(planId, updated as unknown as Record<string, unknown>);
+      await data.dietPlans.updateApprovedPlan(
+        planId,
+        updated as unknown as Record<string, unknown>,
+        updatedAt
+      );
       await reloadAll();
       setMode('view');
-      Alert.alert('Plan Updated', 'Changes to the active nutrition plan were saved successfully.');
+      setFeedback('Changes to the active nutrition plan saved.');
     } catch (e) {
       setError(asMessage(e));
       throw e;
@@ -106,33 +153,34 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
   const draftContent = draft?.structured_content as Partial<DietPlan> | undefined;
   const plan = activePlan.data;
 
-  // Editing draft mode
-  if (mode === 'edit-draft' && draft) {
+  if (mode === 'edit-draft' && draft && canEdit) {
     return (
       <EditableDietPlan
         initialPlan={draftContent}
         isDraft={true}
-        onSave={(data) => saveDraft(draft._id, data)}
+        onSave={(planData) => saveDraft(draft._id, draft.updated_at, planData)}
         onCancel={() => setMode('view')}
         onRegenerate={generateAiDraft}
       />
     );
   }
 
-  // Editing active plan mode
-  if (mode === 'edit-approved' && plan) {
+  if (mode === 'edit-approved' && plan && canEdit) {
     return (
       <EditableDietPlan
         initialPlan={plan}
         isDraft={false}
-        onSave={(data) => saveApprovedPlan(plan._id, data)}
+        loggedMealIds={loggedMealIds}
+        onSave={(planData) => saveApprovedPlan(plan._id, plan.updated_at, planData)}
         onCancel={() => setMode('view')}
       />
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={localStyles.container}>
+      {feedback ? <NoticeBanner tone="teal" title="Nutrition Plan Updated" message={feedback} /> : null}
+
       <LoadState
         loading={activePlan.loading || pendingDraft.loading}
         error={activePlan.error ?? pendingDraft.error}
@@ -140,27 +188,26 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
       >
         <InlineError message={error} />
 
-        {/* 1. Pending AI Draft Queue Banner */}
-        {canEdit && draft ? (
-          <Panel style={styles.draftPanel}>
+        {canViewDraft && draft ? (
+          <Card variant="standard" style={localStyles.draftCard}>
             <NoticeBanner
               tone="warning"
               title="Pending AI Nutrition Draft"
-              message="A proposed diet plan was drafted using child allergies, sensory preferences, and nutritional context."
+              message="Proposed diet chart drafted from child allergies, sensory profile, and clinical notes."
             />
 
-            <View style={styles.draftContentPreview}>
-              <Text style={styles.draftTitle}>
+            <View style={localStyles.draftContentPreview}>
+              <Text style={localStyles.draftTitle}>
                 {draftContent?.title || 'Proposed Nutrition Plan'}
               </Text>
               {draftContent?.description ? (
-                <Text style={styles.draftDesc}>{draftContent.description}</Text>
+                <Text style={localStyles.draftDesc}>{draftContent.description}</Text>
               ) : null}
 
-              <Text style={styles.subHeading}>
-                Proposed Meals ({(draftContent?.meals ?? []).length}):
+              <Text style={localStyles.subHeading}>
+                Proposed Meals ({(draftContent?.meals ?? []).length})
               </Text>
-              {(draftContent?.meals ?? []).map((m: Meal, i: number) => (
+              {sortMealsByTime(draftContent?.meals).map((m: Meal, i: number) => (
                 <RecordRow
                   key={m.meal_id || i}
                   title={m.name || `Meal ${i + 1}`}
@@ -171,181 +218,197 @@ export function DietPlanSection({ child, parent }: { child: Child; parent?: bool
               ))}
             </View>
 
-            <View style={styles.btnRow}>
-              <View style={{ flex: 1 }}>
-                <Action
-                  label="Approve Diet Plan"
-                  busy={busy}
-                  icon="check-circle"
-                  onPress={() =>
-                    Alert.alert(
-                      'Approve Diet Plan',
-                      'Activate this nutrition plan? This will replace any previous active diet plan and notify the family.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Approve', onPress: () => void approveDraft(draft._id) },
-                      ]
-                    )
-                  }
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Action
-                  label="Edit Draft Details"
-                  secondary
-                  icon="edit"
+            {canEdit ? (
+              <View style={localStyles.btnRow}>
+                <Button
+                  label="Edit Draft"
+                  variant="outline"
+                  size="small"
+                  leadingIcon="edit"
+                  fullWidth={false}
                   onPress={() => setMode('edit-draft')}
                 />
+                <Button
+                  label="Approve Diet Plan"
+                  variant="primary"
+                  size="small"
+                  leadingIcon="check-circle"
+                  fullWidth={false}
+                  loading={busy}
+                  onPress={() => setConfirmAction('approve')}
+                />
               </View>
-            </View>
-          </Panel>
+            ) : (
+              <NoticeBanner
+                tone="info"
+                title="Read-Only Draft Preview"
+                message="Only a dietician or assigned therapist can modify or approve pending diet drafts."
+              />
+            )}
+          </Card>
         ) : null}
 
-        {/* 2. Active Approved Diet Plan */}
         {plan ? (
-          <Panel style={styles.activePlanPanel}>
-            <View style={styles.planHeaderRow}>
+          <Card variant="clinical" style={localStyles.activePlanCard}>
+            <View style={localStyles.planHeaderRow}>
               <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginBottom: 4 }}>
+                <View style={localStyles.tagRow}>
                   <Tag tone={planCurrent(plan) ? 'teal' : 'amber'} size="compact">
                     {planCurrent(plan) ? 'Active Nutritional Plan' : 'Past Plan'}
                   </Tag>
                 </View>
-                <Text style={styles.planTitle}>{plan.title || 'Personalized Diet Chart'}</Text>
+                <Text style={localStyles.planTitle}>{plan.title || 'Personalized Diet Chart'}</Text>
               </View>
             </View>
 
-            {plan.notes ? <Text style={styles.planDescription}>{plan.notes}</Text> : null}
+            {plan.notes ? <Text style={localStyles.planDescription}>{plan.notes}</Text> : null}
 
-            {/* Meals List */}
-            <SectionHeading count={(plan.meals ?? []).length}>Scheduled Daily Meals</SectionHeading>
-            {(plan.meals ?? []).map((meal: Meal, idx: number) => {
+            <SectionHeader title="Scheduled Daily Meals" count={(plan.meals ?? []).length} />
+            {sortMealsByTime(plan.meals).map((meal: Meal, idx: number) => {
               const foods = Array.isArray(meal.foods)
                 ? meal.foods.map((f) => (typeof f === 'string' ? f : f.name || 'Food item')).join(', ')
                 : '';
               return (
-                <View key={meal.meal_id || idx} style={styles.mealItem}>
-                  <View style={styles.mealTop}>
-                    <Text style={styles.mealName}>{meal.name || `Meal ${idx + 1}`}</Text>
+                <View key={meal.meal_id || idx} style={localStyles.mealItem}>
+                  <View style={localStyles.mealTop}>
+                    <Text style={localStyles.mealName}>{meal.name || `Meal ${idx + 1}`}</Text>
                     <Tag tone="blue" size="compact">
                       {meal.meal_time || 'Meal'}
                     </Tag>
                   </View>
-                  {foods ? <Text style={styles.mealFoods}>Includes: {foods}</Text> : null}
-                  {meal.description ? <Text style={styles.mealDesc}>{meal.description}</Text> : null}
+                  {foods ? <Text style={localStyles.mealFoods}>Includes: {foods}</Text> : null}
+                  {meal.description ? <Text style={localStyles.mealDesc}>{meal.description}</Text> : null}
                 </View>
               );
             })}
 
-            {/* Parent Meal Logging */}
-            {parent && <DietMealCheckIn plan={plan} />}
+            {parent ? <DietMealCheckIn plan={plan} /> : null}
 
-            {/* Clinician Action Buttons */}
-            {canEdit && (
-              <View style={{ marginTop: space.md, gap: space.sm }}>
-                <Action
+            {canEdit ? (
+              <View style={localStyles.actionsColumn}>
+                <Button
                   label="Edit Approved Plan"
-                  secondary
-                  icon="edit"
+                  variant="secondary"
+                  size="small"
+                  leadingIcon="edit"
+                  fullWidth={false}
                   onPress={() => setMode('edit-approved')}
                 />
-                <Action
-                  label="Generate Replacement AI Draft"
-                  secondary
-                  busy={busy}
-                  icon="refresh"
-                  onPress={() =>
-                    Alert.alert(
-                      'Generate Replacement Draft',
-                      'Generate a new AI nutrition draft? This will not alter the active plan until approved.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Generate', onPress: () => void generateAiDraft() },
-                      ]
-                    )
-                  }
+                <Button
+                  label="Generate Replacement Draft"
+                  variant="outline"
+                  size="small"
+                  leadingIcon="refresh"
+                  fullWidth={false}
+                  loading={busy}
+                  onPress={() => setConfirmAction('generate')}
                 />
               </View>
-            )}
-          </Panel>
+            ) : null}
+          </Card>
         ) : !draft ? (
-          <View style={styles.emptyContainer}>
-            <Empty
+          <View style={localStyles.emptyContainer}>
+            <EmptyState
               title="No active diet plan recorded"
-              detail="Personalized pediatric nutrition plans outline daily meal schedules, sensory feeding adaptations, and allergen guidance."
+              detail="Personalized pediatric nutrition plans outline daily meal schedules, sensory adaptations, and allergen safety."
               icon="diet"
             />
-            {canEdit && (
-              <View style={styles.emptyActionRow}>
-                <Action
-                  label="Generate AI Diet Plan"
-                  busy={busy}
-                  icon="activity"
-                  onPress={() => void generateAiDraft()}
-                />
-                <Action
-                  label="Author Manual Diet Chart"
-                  secondary
-                  icon="plus"
-                  onPress={() =>
-                    router.push({ pathname: '/(app)/diet/new', params: { childId } })
-                  }
-                />
-                <Action
-                  label="Request Dietician Review"
-                  secondary
-                  icon="diet"
-                  onPress={() =>
-                    router.push({ pathname: '/(app)/diet/requests', params: { childId } })
-                  }
-                />
+            {(canEdit || canRequest) ? (
+              <View style={localStyles.emptyActionRow}>
+                {canEdit ? (
+                  <>
+                    <Button
+                      label="Generate AI Diet Plan"
+                      variant="primary"
+                      size="small"
+                      leadingIcon="activity"
+                      fullWidth={false}
+                      loading={busy}
+                      onPress={() => setConfirmAction('generate')}
+                    />
+                    <Button
+                      label="Author Manual Diet Chart"
+                      variant="secondary"
+                      size="small"
+                      leadingIcon="plus"
+                      fullWidth={false}
+                      onPress={() => router.push({ pathname: '/(app)/diet/new', params: { childId } })}
+                    />
+                  </>
+                ) : null}
+                {canRequest ? (
+                  <Button
+                    label="Request Dietician Review"
+                    variant="outline"
+                    size="small"
+                    leadingIcon="diet"
+                    fullWidth={false}
+                    onPress={() => router.push({ pathname: '/(app)/diet/requests', params: { childId } })}
+                  />
+                ) : null}
               </View>
-            )}
+            ) : null}
           </View>
         ) : null}
       </LoadState>
+
+      <ConfirmationDialog
+        visible={confirmAction === 'approve'}
+        title="Approve Diet Plan?"
+        message="Activate this nutrition plan for caregivers and retire any previous active diet plan?"
+        confirmLabel="Approve Plan"
+        loading={busy}
+        onConfirm={() => {
+          if (draft) void approveDraft(draft._id);
+        }}
+        onCancel={() => setConfirmAction(null)}
+      />
+
+      <ConfirmationDialog
+        visible={confirmAction === 'generate'}
+        title="Generate AI Nutrition Draft?"
+        message="Create a new AI nutrition draft from the child's allergy and feeding baseline? Active plans stay unchanged until approved."
+        confirmLabel="Generate Draft"
+        loading={busy}
+        onConfirm={() => void generateAiDraft()}
+        onCancel={() => setConfirmAction(null)}
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const localStyles = StyleSheet.create({
   container: {
     marginBottom: space.lg,
+    gap: space.md,
   },
-  draftPanel: {
-    borderLeftWidth: 4,
-    borderLeftColor: color.warning,
-    marginBottom: space.lg,
+  draftCard: {
+    borderLeftWidth: borders.thick + 1,
+    borderLeftColor: colors.warning,
   },
   draftContentPreview: {
     marginVertical: space.md,
   },
   draftTitle: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.sectionTitle,
   },
   draftDesc: {
-    fontSize: typography.size.body,
-    color: color.inkSecondary,
-    marginTop: 4,
+    ...typographyStyles.bodySecondary,
+    marginTop: space.xs,
   },
   subHeading: {
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.bold,
-    color: color.inkSecondary,
+    ...typographyStyles.label,
     marginTop: space.md,
     marginBottom: space.xs,
-    textTransform: 'uppercase',
   },
   btnRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
     gap: space.sm,
     marginTop: space.sm,
   },
-  activePlanPanel: {
-    borderLeftWidth: 4,
-    borderLeftColor: color.teal,
+  activePlanCard: {
     marginBottom: space.md,
   },
   planHeaderRow: {
@@ -354,51 +417,58 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: space.xs,
   },
+  tagRow: {
+    flexDirection: 'row',
+    marginBottom: space.xs,
+  },
   planTitle: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.sectionTitle,
   },
   planDescription: {
-    fontSize: typography.size.body,
-    color: color.inkSecondary,
+    ...typographyStyles.bodySecondary,
     marginVertical: space.xs,
   },
   mealItem: {
-    backgroundColor: color.surfaceMuted,
-    borderRadius: round.md,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.md,
     padding: space.sm,
     marginBottom: space.xs,
-    borderWidth: 1,
-    borderColor: color.border,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
   },
   mealTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 2,
+    marginBottom: space.xxs,
   },
   mealName: {
-    fontSize: typography.size.body,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
+    fontSize: typography.size.sub,
   },
   mealFoods: {
-    fontSize: typography.size.small,
-    color: color.teal,
+    ...typographyStyles.caption,
+    color: colors.accentDeep,
     fontWeight: typography.weight.medium,
-    marginTop: 2,
+    marginTop: space.xxs,
   },
   mealDesc: {
-    fontSize: typography.size.small,
-    color: color.inkMuted,
-    marginTop: 2,
+    ...typographyStyles.caption,
+    marginTop: space.xxs,
+  },
+  actionsColumn: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginTop: space.md,
   },
   emptyContainer: {
-    marginVertical: space.md,
+    marginVertical: space.sm,
+    gap: space.md,
   },
   emptyActionRow: {
-    marginTop: space.md,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: space.sm,
   },
 });

@@ -1,44 +1,78 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { color, round, shadow, space, typography } from '../theme/tokens';
-import { Icon } from './Icons';
-import { Action, Empty, Labeled, LoadState, NoticeBanner, Panel, SectionHeading, Tag } from './Ui';
-import type { Child, Session } from '../data/domain';
+import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
+import {
+  borders,
+  colors,
+  radius,
+  space,
+  typography,
+  typographyStyles,
+} from '../theme/tokens';
+import {
+  Button,
+  Card,
+  EmptyState,
+  LoadState,
+  NoticeBanner,
+  ProgressIndicator,
+  SectionHeader,
+  Tag,
+} from './Ui';
+import type {
+  AssessmentRecord,
+  Child,
+  ChildSnapshot,
+  GoalItem,
+  Role,
+  Session,
+} from '../data/domain';
+import { recordId, sessionCentreDate } from '../data/domain';
 import { data } from '../data/repositories';
+import { parseProgressReport } from '../api/progressReports';
 import { useRemote } from '../hooks/useRemote';
-import { sessionCentreDate } from '../data/domain';
+import { ApiError } from '../api/client';
+import {
+  extractSessionScorePoints,
+  getProgressPeriodRange,
+  getRiskVisual,
+  summarizeAssessmentComparison,
+  type ProgressPeriodKey,
+  type SessionScorePoint,
+} from './child/helpers';
 
-interface ScorePoint {
-  date: string;
-  shortDate: string;
-  attention: number | null;
-  communication: number | null;
-  motor: number | null;
-  behavior: number | null;
-  overall: number | null;
-  mood?: string;
+function optional404<T>(fn: () => Promise<T>): Promise<T | null> {
+  return fn().catch((err: unknown) => {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  });
 }
 
+const PERIOD_OPTIONS: readonly { key: ProgressPeriodKey; label: string }[] = [
+  { key: '7d', label: '7D' },
+  { key: '30d', label: '30D' },
+  { key: '90d', label: '90D' },
+  { key: 'all', label: 'All' },
+];
+
 interface TrendProps {
-  points: ScorePoint[];
+  points: SessionScorePoint[];
   metric: 'overall' | 'attention' | 'communication' | 'motor' | 'behavior';
   title: string;
   strokeColor: string;
   unit?: string;
 }
 
-/** Pure SVG line trend chart with dots, value tooltips, and labels */
 function SparklineChart({ points, metric, title, strokeColor, unit = '/ 10' }: TrendProps) {
   const validPoints = points.filter((p) => p[metric] !== null);
   if (validPoints.length < 2) {
     return (
-      <View style={chartStyles.insufficientBox}>
+      <Card variant="information" padding="compact" style={chartStyles.insufficientCard}>
         <Text style={chartStyles.insufficientText}>
           At least 2 recorded sessions needed to plot {title.toLowerCase()} trend.
         </Text>
-      </View>
+      </Card>
     );
   }
 
@@ -47,10 +81,8 @@ function SparklineChart({ points, metric, title, strokeColor, unit = '/ 10' }: T
   const paddingX = 28;
   const paddingTop = 20;
   const paddingBottom = 26;
-
   const chartW = width - paddingX * 2;
   const chartH = height - paddingTop - paddingBottom;
-
   const minVal = 0;
   const maxVal = 10;
 
@@ -74,12 +106,12 @@ function SparklineChart({ points, metric, title, strokeColor, unit = '/ 10' }: T
   const delta = lastVal - firstVal;
 
   return (
-    <View style={chartStyles.chartCard}>
+    <Card variant="standard" style={chartStyles.chartCard}>
       <View style={chartStyles.chartHeaderRow}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={chartStyles.chartTitle}>{title}</Text>
           <Text style={chartStyles.chartSubtitle}>
-            Current: {lastVal.toFixed(1)} {unit}
+            Current: {lastVal.toFixed(1)} {unit} ({validPoints.length} sessions)
           </Text>
         </View>
         <Tag tone={delta >= 0 ? 'green' : 'amber'} size="compact">
@@ -88,7 +120,6 @@ function SparklineChart({ points, metric, title, strokeColor, unit = '/ 10' }: T
       </View>
 
       <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
-        {/* Horizontal gridlines at 0, 5, 10 */}
         {[0, 5, 10].map((gridVal) => {
           const y = paddingTop + chartH - ((gridVal - minVal) / (maxVal - minVal)) * chartH;
           return (
@@ -98,288 +129,435 @@ function SparklineChart({ points, metric, title, strokeColor, unit = '/ 10' }: T
               y1={y}
               x2={width - paddingX}
               y2={y}
-              stroke={color.divider}
+              stroke={colors.divider}
               strokeWidth={1}
               strokeDasharray="3 3"
             />
           );
         })}
 
-        {/* Trend line */}
         <Path d={pathD} fill="none" stroke={strokeColor} strokeWidth={2.5} />
 
-        {/* Points & data labels */}
         {coords.map((c, idx) => (
           <React.Fragment key={idx}>
-            <Circle cx={c.x} cy={c.y} r={4.5} fill={color.surface} stroke={strokeColor} strokeWidth={2.5} />
+            <Circle
+              cx={c.x}
+              cy={c.y}
+              r={4.5}
+              fill={colors.surface}
+              stroke={strokeColor}
+              strokeWidth={2.5}
+            />
             <SvgText
               x={c.x}
               y={height - 6}
-              fontSize={10}
-              fill={color.inkMuted}
+              fontSize={typography.size.tiny}
+              fill={colors.textMuted}
               textAnchor="middle"
-              fontWeight="500"
+              fontWeight={typography.weight.medium}
             >
               {c.label}
             </SvgText>
           </React.Fragment>
         ))}
       </Svg>
-    </View>
+    </Card>
   );
 }
 
-export function ChildProgressTab({ child, role }: { child: Child; role?: string }) {
+export function ChildProgressTab({
+  child,
+  role,
+  snapshot,
+  goals: suppliedGoals,
+}: {
+  child: Child;
+  role?: Role | string;
+  snapshot?: ChildSnapshot | null;
+  goals?: GoalItem[] | null;
+}) {
   const router = useRouter();
-  const childId = child._id;
+  const childId = recordId(child);
+  const [period, setPeriod] = useState<ProgressPeriodKey>('30d');
+  const range = useMemo(() => getProgressPeriodRange(period), [period]);
 
   const sessions = useRemote<Session[]>(() => data.sessions.list(childId), [childId]);
   const progressReport = useRemote<Record<string, unknown>>(
-    () => data.reports.progress(childId),
-    [childId]
+    () => data.reports.progress(childId, range.from, range.to),
+    [childId, range.from, range.to]
   );
-  const assessments = useRemote<Record<string, unknown>[]>(
+  const assessments = useRemote<AssessmentRecord[]>(
     () => data.care.assessment(childId),
     [childId]
   );
-
-  const completed = (sessions.data ?? [])
-    .filter((s) => s.status === 'completed' && s.notes)
-    .sort((a, b) => new Date(a.scheduled_at || 0).getTime() - new Date(b.scheduled_at || 0).getTime());
-
-  // Extract score points across completed sessions
-  const scorePoints: ScorePoint[] = completed.map((s) => {
-    const n = (s.notes ?? {}) as Record<string, unknown>;
-    const att = typeof n.attention_score === 'number' ? n.attention_score : null;
-    const comm = typeof n.communication_score === 'number' ? n.communication_score : null;
-    const mot = typeof n.motor_score === 'number' ? n.motor_score : null;
-    const beh = typeof n.behavior_score === 'number' ? n.behavior_score : null;
-
-    const scores = [att, comm, mot, beh].filter((v): v is number => v !== null);
-    const overall = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
-
-    const dateObj = new Date(s.scheduled_at || Date.now());
-    const shortDate = `${dateObj.getMonth() + 1}/${dateObj.getDate()}`;
-
-    return {
-      date: sessionCentreDate(s),
-      shortDate,
-      attention: att,
-      communication: comm,
-      motor: mot,
-      behavior: beh,
-      overall: overall !== null ? Math.round(overall * 10) / 10 : null,
-      mood: typeof n.mood === 'string' ? n.mood : undefined,
-    };
-  });
-
-  const latestSession = completed.length ? completed[completed.length - 1] : null;
-  const latestNotes = (latestSession?.notes ?? {}) as Record<string, unknown>;
-  const latestPoint = scorePoints.length ? scorePoints[scorePoints.length - 1] : null;
-
-  // Assessments comparison (latest vs previous)
-  const completedAssessments = (assessments.data ?? []).filter(
-    (a) => a.is_complete === true || a.status === 'completed'
+  const parentProgress = useRemote<Record<string, unknown> | null>(
+    () => (role === 'parent' ? optional404(() => data.care.progress(childId)) : Promise.resolve(null)),
+    [childId, role]
   );
-  const latestAssessment = completedAssessments.length ? completedAssessments[0] : null;
-  const prevAssessment = completedAssessments.length > 1 ? completedAssessments[1] : null;
+  const goalsQuery = useRemote<GoalItem[]>(
+    () => (suppliedGoals ? Promise.resolve(suppliedGoals) : data.care.goals(childId)),
+    [childId, suppliedGoals]
+  );
 
-  const compliance = (progressReport.data?.compliance ?? {}) as {
-    percentage?: number;
-    total_logged?: number;
-    approved?: number;
-  };
-  const compliancePct = Math.round(compliance.percentage ?? 0);
+  const parsedReport = useMemo(() => {
+    if (!progressReport.data) return null;
+    try {
+      return parseProgressReport(progressReport.data, childId);
+    } catch {
+      return null;
+    }
+  }, [progressReport.data, childId]);
 
-  const isLoading = sessions.loading || progressReport.loading || assessments.loading;
+  const scorePoints = useMemo(
+    () => extractSessionScorePoints(sessions.data, role),
+    [sessions.data, role]
+  );
 
-  if (!isLoading && !completed.length && !completedAssessments.length) {
-    return (
-      <View style={tabStyles.container}>
-        <Empty
-          title="No clinical progress data yet"
-          detail="Developmental trajectory and domain analytics will appear after the child completes their first clinical assessment or therapy sessions."
-          icon="activity"
-        />
-        <View style={{ marginTop: space.lg }}>
-          <Action
-            label="View 30-Day Progress Report"
-            secondary
-            icon="file-text"
-            onPress={() => router.push({ pathname: '/(app)/report/[id]', params: { id: childId } })}
-          />
-        </View>
-      </View>
-    );
-  }
+  const latestPoint = scorePoints.length ? scorePoints[scorePoints.length - 1] ?? null : null;
+  const latestSession = useMemo(() => {
+    if (!latestPoint) return null;
+    return (sessions.data ?? []).find((s) => recordId(s) === latestPoint.sessionId) ?? null;
+  }, [sessions.data, latestPoint]);
+
+  const assessmentSummary = useMemo(
+    () => summarizeAssessmentComparison(assessments.data, parentProgress.data),
+    [assessments.data, parentProgress.data]
+  );
+  const measuredDomains = useMemo(
+    () => assessmentSummary.domainRows.filter((d) => d.latestPct !== null || d.previousPct !== null),
+    [assessmentSummary.domainRows]
+  );
+
+  const goalsList = suppliedGoals ?? goalsQuery.data ?? [];
+  const activeGoals = goalsList.filter((g) => g.status === 'active' || g.status === 'accepted').length;
+  const completedGoals = goalsList.filter((g) => g.status === 'completed').length;
+
+  const isLoading =
+    (sessions.loading && !sessions.data) ||
+    (progressReport.loading && !progressReport.data) ||
+    (assessments.loading && !assessments.data);
+
+  const hasAnyProgress =
+    scorePoints.length > 0 ||
+    Boolean(assessmentSummary.latest) ||
+    Boolean(snapshot && snapshot.metrics.completed_sessions > 0) ||
+    (parsedReport ? parsedReport.totalLogged > 0 || parsedReport.completedSessions > 0 : false);
 
   return (
     <View style={tabStyles.container}>
-      {/* 1. Last Session Clinical Ratings */}
-      {latestPoint && latestSession ? (
-        <>
-          <SectionHeading>Last Session Performance</SectionHeading>
-          <Panel>
-            <View style={tabStyles.latestHeader}>
-              <View>
-                <Text style={tabStyles.latestDate}>{sessionCentreDate(latestSession)}</Text>
-                <Text style={tabStyles.latestSubtitle}>
-                  {latestSession.therapy_type || latestSession.type || 'Therapy Session'}
+      {/* Period Selector */}
+      <View style={tabStyles.periodRow}>
+        <Text style={tabStyles.periodTitle}>Reporting Window: {range.label}</Text>
+        <View style={tabStyles.periodPills}>
+          {PERIOD_OPTIONS.map((opt) => {
+            const selected = opt.key === period;
+            return (
+              <Pressable
+                key={opt.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => setPeriod(opt.key)}
+                style={[tabStyles.periodPill, selected && tabStyles.periodPillActive]}
+              >
+                <Text style={[tabStyles.periodText, selected && tabStyles.periodTextActive]}>
+                  {opt.label}
                 </Text>
-              </View>
-              {latestPoint.mood ? (
-                <Tag tone="teal" size="compact">
-                  Mood: {latestPoint.mood}
-                </Tag>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <LoadState
+        loading={isLoading}
+        error={sessions.error || progressReport.error || assessments.error}
+        retry={() =>
+          void Promise.allSettled([
+            sessions.reload(),
+            progressReport.reload(),
+            assessments.reload(),
+          ])
+        }
+      >
+        {!hasAnyProgress ? (
+          <View style={{ gap: space.md }}>
+            <EmptyState
+              title="No clinical progress recorded yet"
+              detail="Developmental trajectories, domain scores, and verified home adherence will appear here once sessions or assessments are logged."
+              icon="activity"
+            />
+            <Button
+              label="Open 30-Day Milestone Report"
+              variant="secondary"
+              leadingIcon="file-text"
+              onPress={() => router.push({ pathname: '/(app)/report/[id]', params: { id: childId } })}
+            />
+          </View>
+        ) : (
+          <>
+            {/* 1. Care Snapshot & Period Adherence */}
+            <SectionHeader title="Adherence & Attendance Overview" />
+            <Card variant="clinical" style={tabStyles.sectionCard}>
+              {snapshot ? (
+                <View style={tabStyles.barsStack}>
+                  <ProgressIndicator
+                    label="Home Plan Adherence (Overall)"
+                    value={snapshot.metrics.home_plan_pct}
+                    tone="teal"
+                  />
+                  <ProgressIndicator
+                    label="Diet Plan Adherence (Overall)"
+                    value={snapshot.metrics.diet_plan_pct}
+                    tone="primary"
+                  />
+                  <ProgressIndicator
+                    label="Session Attendance"
+                    value={snapshot.metrics.attendance_pct}
+                    tone="success"
+                  />
+                </View>
               ) : null}
-            </View>
 
-            <View style={tabStyles.scoreGrid}>
-              <ScoreTile label="Overall Avg" val={latestPoint.overall} max={10} color={color.primary} />
-              <ScoreTile label="Attention" val={latestPoint.attention} max={10} color={color.primary} />
-              <ScoreTile label="Communication" val={latestPoint.communication} max={10} color={color.teal} />
-              <ScoreTile label="Motor Skills" val={latestPoint.motor} max={10} color={color.warning} />
-              <ScoreTile label="Behavior" val={latestPoint.behavior} max={10} color={color.info} />
-            </View>
-
-            {role !== 'parent' && typeof latestNotes.progress_log === 'string' && latestNotes.progress_log.trim() ? (
-              <View style={tabStyles.privateLogBox}>
-                <Text style={tabStyles.privateLogTitle}>Clinical Progress Observation</Text>
-                <Text style={tabStyles.privateLogText}>{latestNotes.progress_log}</Text>
-              </View>
-            ) : null}
-          </Panel>
-        </>
-      ) : null}
-
-      {/* 2. Clinical Progress Trend Charts */}
-      {scorePoints.length >= 2 ? (
-        <>
-          <SectionHeading count={scorePoints.length}>Developmental Domain Trends</SectionHeading>
-          <SparklineChart
-            points={scorePoints}
-            metric="overall"
-            title="Composite Milestone Trajectory"
-            strokeColor={color.primary}
-          />
-          <SparklineChart
-            points={scorePoints}
-            metric="attention"
-            title="Attention & Focus"
-            strokeColor={color.teal}
-          />
-          <SparklineChart
-            points={scorePoints}
-            metric="communication"
-            title="Speech & Communication"
-            strokeColor={color.info}
-          />
-          <SparklineChart
-            points={scorePoints}
-            metric="motor"
-            title="Gross & Fine Motor Skills"
-            strokeColor={color.warning}
-          />
-          <SparklineChart
-            points={scorePoints}
-            metric="behavior"
-            title="Emotional & Behavioral Regulation"
-            strokeColor="#8B5CF6"
-          />
-        </>
-      ) : null}
-
-      {/* 3. Clinical Assessment Milestone Comparison */}
-      {latestAssessment ? (
-        <>
-          <SectionHeading>Clinical Assessment Milestones</SectionHeading>
-          <Panel>
-            <View style={tabStyles.assessmentHeader}>
-              <View>
-                <Text style={tabStyles.assessmentTitle}>
-                  {String(latestAssessment.title || latestAssessment.type || 'Comprehensive Assessment')}
-                </Text>
-                <Text style={tabStyles.assessmentDate}>
-                  Conducted {String(latestAssessment.date || latestAssessment.created_at || '').slice(0, 10)}
-                </Text>
-              </View>
-              {latestAssessment.band ? (
-                <Tag tone="teal" size="compact">
-                  {String(latestAssessment.band)}
-                </Tag>
+              {parsedReport ? (
+                <View style={[tabStyles.periodStatsBox, snapshot ? { marginTop: space.md } : undefined]}>
+                  <View style={tabStyles.periodHeaderRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={tabStyles.periodStatTitle}>
+                        Verified Logs ({range.label})
+                      </Text>
+                      <Text style={tabStyles.periodStatSub}>
+                        {parsedReport.approvedLogged} approved of {parsedReport.totalLogged} recorded ·{' '}
+                        {parsedReport.completedSessions} of {parsedReport.totalSessions} sessions completed
+                      </Text>
+                    </View>
+                    <Tag tone="teal" size="compact">
+                      {Math.round(parsedReport.compliancePct)}%
+                    </Tag>
+                  </View>
+                  <ProgressIndicator
+                    value={parsedReport.compliancePct}
+                    showPercentage={false}
+                    tone={parsedReport.compliancePct >= 75 ? 'teal' : 'primary'}
+                  />
+                </View>
               ) : null}
-            </View>
 
-            {/* Previous vs Latest Comparison */}
-            {prevAssessment ? (
-              <NoticeBanner
-                tone="info"
-                title="Since Last Assessment"
-                message={`Comparing current milestones to assessment on ${String(
-                  prevAssessment.date || prevAssessment.created_at || ''
-                ).slice(0, 10)}.`}
-              />
+              {goalsList.length > 0 ? (
+                <View style={tabStyles.goalsStrip}>
+                  <Text style={tabStyles.goalsSummaryText}>
+                    Goals: {activeGoals} active · {completedGoals} completed ({goalsList.length} total)
+                  </Text>
+                </View>
+              ) : null}
+            </Card>
+
+            {/* 2. Latest Session Performance */}
+            {latestPoint && latestSession ? (
+              <>
+                <SectionHeader title="Latest Session Ratings" />
+                <Card variant="standard" style={tabStyles.sectionCard}>
+                  <View style={tabStyles.latestHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={tabStyles.latestDate}>{sessionCentreDate(latestSession)}</Text>
+                      <Text style={tabStyles.latestSubtitle}>
+                        {(latestSession.therapy_type || latestSession.type || 'Therapy Session').replace(
+                          /_/g,
+                          ' '
+                        )}
+                      </Text>
+                    </View>
+                    {latestPoint.mood ? (
+                      <Tag tone="teal" size="compact">
+                        Mood: {latestPoint.mood}
+                      </Tag>
+                    ) : null}
+                  </View>
+
+                  <View style={tabStyles.scoreGrid}>
+                    <ScoreTile label="Overall" val={latestPoint.overall} color={colors.primary} />
+                    <ScoreTile label="Attention" val={latestPoint.attention} color={colors.primary} />
+                    <ScoreTile label="Comm." val={latestPoint.communication} color={colors.accent} />
+                    <ScoreTile label="Motor" val={latestPoint.motor} color={colors.warning} />
+                    <ScoreTile label="Behavior" val={latestPoint.behavior} color={colors.info} />
+                  </View>
+
+                  {role !== 'parent' &&
+                  typeof latestSession.notes?.progress_log === 'string' &&
+                  latestSession.notes.progress_log.trim() ? (
+                    <View style={tabStyles.privateLogBox}>
+                      <Text style={tabStyles.privateLogTitle}>Clinician Progress Observation</Text>
+                      <Text style={tabStyles.privateLogText}>{latestSession.notes.progress_log}</Text>
+                    </View>
+                  ) : null}
+                </Card>
+              </>
             ) : null}
 
-            {latestAssessment._id ? (
-              <View style={{ marginTop: space.sm }}>
-                <Action
-                  label="View Full Assessment Breakdown"
-                  secondary
-                  compact
-                  icon="file-text"
-                  onPress={() =>
-                    router.push({
-                      pathname: '/(app)/assessment/[id]',
-                      params: { id: String(latestAssessment._id) },
-                    })
-                  }
+            {/* 3. Multi-Session Trend Sparklines */}
+            {scorePoints.length >= 2 ? (
+              <>
+                <SectionHeader title="Session Rating Trajectory" count={scorePoints.length} />
+                <SparklineChart
+                  points={scorePoints}
+                  metric="overall"
+                  title="Composite Domain Average"
+                  strokeColor={colors.primary}
+                />
+                <SparklineChart
+                  points={scorePoints}
+                  metric="attention"
+                  title="Attention & Focus"
+                  strokeColor={colors.accent}
+                />
+                <SparklineChart
+                  points={scorePoints}
+                  metric="communication"
+                  title="Speech & Communication"
+                  strokeColor={colors.info}
+                />
+                <SparklineChart
+                  points={scorePoints}
+                  metric="motor"
+                  title="Gross & Fine Motor"
+                  strokeColor={colors.warning}
+                />
+                <SparklineChart
+                  points={scorePoints}
+                  metric="behavior"
+                  title="Behavioral Regulation"
+                  strokeColor={colors.clinicalCategory}
+                />
+              </>
+            ) : scorePoints.length === 1 ? (
+              <View style={{ marginBottom: space.md }}>
+                <NoticeBanner
+                  tone="info"
+                  title="Baseline Trend Started"
+                  message="One session rating is recorded. Trend charts populate automatically once a second session with ratings is completed."
                 />
               </View>
             ) : null}
-          </Panel>
-        </>
-      ) : null}
 
-      {/* 4. Activity Adherence & Home Compliance */}
-      {progressReport.data && (
-        <>
-          <SectionHeading>Care Plan & Routine Adherence</SectionHeading>
-          <Panel>
-            <View style={tabStyles.complianceRow}>
-              <View>
-                <Text style={tabStyles.complianceLabel}>Verified Activity Adherence</Text>
-                <Text style={tabStyles.complianceDetail}>
-                  {compliance.approved ?? 0} approved of {compliance.total_logged ?? 0} recorded activities
-                </Text>
-              </View>
-              <Text style={tabStyles.complianceNumber}>{compliancePct}%</Text>
-            </View>
+            {/* 4. 15-Domain Clinical Assessment Comparison */}
+            {assessmentSummary.latest ? (
+              <>
+                <SectionHeader
+                  title="Clinical Assessment Domain Breakdown"
+                  count={measuredDomains.length}
+                />
+                <Card variant="standard" style={tabStyles.sectionCard}>
+                  <View style={tabStyles.assessmentHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={tabStyles.assessmentTitle}>
+                        {String(assessmentSummary.latest.type || 'Clinical Assessment').replace(
+                          /_/g,
+                          ' '
+                        )}
+                      </Text>
+                      <Text style={tabStyles.assessmentDate}>
+                        Recorded{' '}
+                        {String(
+                          assessmentSummary.latest.date || assessmentSummary.latest.created_at || ''
+                        ).slice(0, 10)}
+                        {assessmentSummary.latestScore !== null
+                          ? ` · Composite ${assessmentSummary.latestScore}%`
+                          : ''}
+                      </Text>
+                    </View>
+                    <Tag tone={getRiskVisual(assessmentSummary.latest.risk_level).tone} size="compact">
+                      {getRiskVisual(assessmentSummary.latest.risk_level).label}
+                    </Tag>
+                  </View>
 
-            <View style={tabStyles.progressTrack}>
-              <View
-                style={[
-                  tabStyles.progressFill,
-                  {
-                    width: `${Math.min(100, Math.max(0, compliancePct))}%`,
-                    backgroundColor: compliancePct >= 75 ? color.teal : compliancePct >= 50 ? color.primary : color.warning,
-                  },
-                ]}
+                  {assessmentSummary.previous ? (
+                    <View style={{ marginBottom: space.md }}>
+                      <NoticeBanner
+                        tone="info"
+                        title="Previous Assessment Comparison"
+                        message={
+                          assessmentSummary.overallDelta !== null
+                            ? `Composite shifted ${assessmentSummary.overallDelta >= 0 ? '+' : ''}${assessmentSummary.overallDelta}% compared to ${String(assessmentSummary.previous.date || assessmentSummary.previous.created_at || '').slice(0, 10)}.`
+                            : `Comparing measured domains against ${String(assessmentSummary.previous.date || assessmentSummary.previous.created_at || '').slice(0, 10)}.`
+                        }
+                      />
+                    </View>
+                  ) : null}
+
+                  {measuredDomains.length > 0 ? (
+                    <View style={tabStyles.domainsList}>
+                      {measuredDomains.map((row) => (
+                        <View key={row.key} style={tabStyles.domainRow}>
+                          <View style={tabStyles.domainLabelRow}>
+                            <Text style={tabStyles.domainName}>{row.title}</Text>
+                            <View style={tabStyles.domainScoreCluster}>
+                              <Text style={tabStyles.domainVal}>
+                                {row.latestPct !== null ? `${row.latestPct}%` : '—'}
+                              </Text>
+                              {row.delta !== null ? (
+                                <Tag tone={row.delta >= 0 ? 'green' : 'amber'} size="compact">
+                                  {row.delta >= 0 ? `+${row.delta}%` : `${row.delta}%`}
+                                </Tag>
+                              ) : null}
+                            </View>
+                          </View>
+                          {row.latestPct !== null ? (
+                            <ProgressIndicator
+                              value={row.latestPct}
+                              showPercentage={false}
+                              tone={row.latestPct >= 70 ? 'teal' : row.latestPct >= 45 ? 'primary' : 'warning'}
+                            />
+                          ) : null}
+                        </View>
+                      ))}
+                      {measuredDomains.length < assessmentSummary.domainRows.length ? (
+                        <Text style={tabStyles.unmeasuredNote}>
+                          Showing {measuredDomains.length} measured domains out of{' '}
+                          {assessmentSummary.domainRows.length} cataloged clinical domains. Unmeasured
+                          domains are omitted.
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : (
+                    <Text style={tabStyles.unmeasuredNote}>
+                      Domain breakdown scores are not populated on this assessment record yet.
+                    </Text>
+                  )}
+
+                  {recordId(assessmentSummary.latest) ? (
+                    <View style={{ marginTop: space.md }}>
+                      <Button
+                        label="View Full Assessment Details"
+                        variant="secondary"
+                        size="small"
+                        leadingIcon="file-text"
+                        fullWidth={false}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/(app)/assessment/[id]',
+                            params: { id: recordId(assessmentSummary.latest!) },
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </Card>
+              </>
+            ) : null}
+
+            {/* 5. Full Report Link */}
+            <View style={{ marginTop: space.xs }}>
+              <Button
+                label="Open Full 30-Day Milestone Report"
+                variant="secondary"
+                leadingIcon="activity"
+                onPress={() =>
+                  router.push({ pathname: '/(app)/report/[id]', params: { id: childId } })
+                }
               />
             </View>
-          </Panel>
-        </>
-      )}
-
-      {/* 5. Full Trajectory Report Action */}
-      <View style={{ marginTop: space.md, marginBottom: space.xl }}>
-        <Action
-          label="Open Full 30-Day Milestone Report"
-          secondary
-          icon="activity"
-          onPress={() => router.push({ pathname: '/(app)/report/[id]', params: { id: childId } })}
-        />
-      </View>
+          </>
+        )}
+      </LoadState>
     </View>
   );
 }
@@ -387,21 +565,19 @@ export function ChildProgressTab({ child, role }: { child: Child; role?: string 
 function ScoreTile({
   label,
   val,
-  max,
   color: tileColor,
 }: {
   label: string;
   val: number | null;
-  max: number;
   color: string;
 }) {
   return (
     <View style={tabStyles.scoreTile}>
       <Text style={tabStyles.scoreTileLabel}>{label}</Text>
-      <Text style={[tabStyles.scoreTileVal, { color: val === null ? color.inkMuted : tileColor }]}>
+      <Text style={[tabStyles.scoreTileVal, { color: val === null ? colors.textMuted : tileColor }]}>
         {val === null ? '—' : val.toFixed(1)}
       </Text>
-      <Text style={tabStyles.scoreTileMax}>/ {max}</Text>
+      <Text style={tabStyles.scoreTileMax}>/ 10</Text>
     </View>
   );
 }
@@ -410,20 +586,94 @@ const tabStyles = StyleSheet.create({
   container: {
     paddingBottom: space.xl,
   },
+  periodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginBottom: space.md,
+  },
+  periodTitle: {
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.semibold,
+    color: colors.textSecondary,
+  },
+  periodPills: {
+    flexDirection: 'row',
+    gap: space.xs,
+  },
+  periodPill: {
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    minHeight: 34,
+    justifyContent: 'center',
+  },
+  periodPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  periodText: {
+    fontFamily: typography.fontFamily.semibold,
+    fontSize: typography.size.small,
+    fontWeight: typography.weight.semibold,
+    color: colors.textSecondary,
+  },
+  periodTextActive: {
+    color: colors.primaryForeground,
+  },
+  sectionCard: {
+    marginBottom: space.md,
+  },
+  barsStack: {
+    gap: space.md,
+  },
+  periodStatsBox: {
+    paddingTop: space.md,
+    borderTopWidth: borders.hairline,
+    borderTopColor: colors.borderSubtle,
+    gap: space.xs,
+  },
+  periodHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: space.sm,
+  },
+  periodStatTitle: {
+    ...typographyStyles.cardTitle,
+  },
+  periodStatSub: {
+    ...typographyStyles.caption,
+    marginTop: 2,
+  },
+  goalsStrip: {
+    marginTop: space.md,
+    paddingTop: space.sm,
+    borderTopWidth: borders.hairline,
+    borderTopColor: colors.borderSubtle,
+  },
+  goalsSummaryText: {
+    ...typographyStyles.caption,
+    color: colors.primary,
+    fontWeight: typography.weight.medium,
+  },
   latestHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: space.sm,
     marginBottom: space.md,
   },
   latestDate: {
-    fontSize: typography.size.callout,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
   },
   latestSubtitle: {
-    fontSize: typography.size.small,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
     marginTop: 2,
     textTransform: 'capitalize',
   },
@@ -431,138 +681,123 @@ const tabStyles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.xs,
-    justifyContent: 'space-between',
   },
   scoreTile: {
     flex: 1,
-    minWidth: 55,
-    backgroundColor: color.surfaceMuted,
-    borderRadius: round.md,
+    minWidth: 56,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.md,
     paddingVertical: space.sm,
     paddingHorizontal: space.xs,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: color.border,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
   },
   scoreTileLabel: {
+    ...typographyStyles.caption,
     fontSize: typography.size.tiny,
-    color: color.inkSecondary,
     fontWeight: typography.weight.medium,
     marginBottom: 2,
   },
   scoreTileVal: {
+    ...typographyStyles.numericData,
     fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.heavy,
   },
   scoreTileMax: {
-    fontSize: 9,
-    color: color.inkMuted,
+    fontSize: typography.size.tiny,
+    color: colors.textMuted,
   },
   privateLogBox: {
     marginTop: space.md,
     padding: space.sm,
-    backgroundColor: color.primaryPale,
-    borderRadius: round.sm,
+    backgroundColor: colors.primaryPale,
+    borderRadius: radius.sm,
     borderLeftWidth: 3,
-    borderLeftColor: color.primary,
+    borderLeftColor: colors.primary,
   },
   privateLogTitle: {
-    fontSize: typography.size.tiny,
-    fontWeight: typography.weight.bold,
-    color: color.primary,
+    ...typographyStyles.label,
+    fontSize: 10,
+    color: colors.primary,
     marginBottom: 2,
   },
   privateLogText: {
-    fontSize: typography.size.small,
-    color: color.ink,
-    lineHeight: 18,
+    ...typographyStyles.body,
   },
   assessmentHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: space.sm,
+    gap: space.sm,
+    marginBottom: space.md,
   },
   assessmentTitle: {
-    fontSize: typography.size.callout,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
+    textTransform: 'capitalize',
   },
   assessmentDate: {
-    fontSize: typography.size.small,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
     marginTop: 2,
   },
-  complianceRow: {
+  domainsList: {
+    gap: space.md,
+  },
+  domainRow: {
+    gap: 6,
+  },
+  domainLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: space.sm,
+    gap: space.sm,
   },
-  complianceLabel: {
-    fontSize: typography.size.body,
-    fontWeight: typography.weight.semibold,
-    color: color.ink,
+  domainName: {
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.medium,
+    color: colors.textPrimary,
+    flex: 1,
   },
-  complianceDetail: {
+  domainScoreCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  domainVal: {
+    ...typographyStyles.clinicalData,
     fontSize: typography.size.small,
-    color: color.inkMuted,
-    marginTop: 2,
+    fontWeight: typography.weight.bold,
   },
-  complianceNumber: {
-    fontSize: typography.size.titleLg,
-    fontWeight: typography.weight.heavy,
-    color: color.teal,
-  },
-  progressTrack: {
-    height: 8,
-    borderRadius: round.full,
-    backgroundColor: color.border,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: round.full,
+  unmeasuredNote: {
+    ...typographyStyles.caption,
+    color: colors.textMuted,
+    marginTop: space.xs,
   },
 });
 
 const chartStyles = StyleSheet.create({
   chartCard: {
-    backgroundColor: color.surface,
-    borderRadius: round.lg,
-    borderWidth: 1,
-    borderColor: color.border,
-    padding: space.md,
     marginBottom: space.md,
-    ...shadow.sm,
   },
   chartHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: space.sm,
     marginBottom: space.xs,
   },
   chartTitle: {
-    fontSize: typography.size.callout,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
   },
   chartSubtitle: {
-    fontSize: typography.size.tiny,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
+    color: colors.textMuted,
     marginTop: 1,
   },
-  insufficientBox: {
-    backgroundColor: color.surfaceMuted,
-    padding: space.md,
-    borderRadius: round.md,
-    borderWidth: 1,
-    borderColor: color.border,
+  insufficientCard: {
     marginBottom: space.sm,
   },
   insufficientText: {
-    fontSize: typography.size.small,
-    color: color.inkMuted,
-    fontStyle: 'italic',
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
   },
 });

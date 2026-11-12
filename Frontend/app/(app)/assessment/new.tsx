@@ -25,6 +25,7 @@ import {
   styles,
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
+import { useSafeBack } from '../../../src/navigation/back';
 
 const types: AssessmentType[] = ['initial', 'monthly', 'quarterly'];
 const scoreNames = ['Not present', 'Emerging', 'Partial', 'Independent'];
@@ -75,6 +76,7 @@ export default function AssessmentNew() {
   const child = typeof childId === 'string' ? childId : '';
   const { state } = useAuth();
   const router = useRouter();
+  const goBack = useSafeBack();
   const [formChild] = useState(child);
   const [page, setPage] = useState(0);
   const [type, setType] = useState<AssessmentType>('initial');
@@ -88,7 +90,7 @@ export default function AssessmentNew() {
   if (state.user?.role !== 'therapist') {
     return (
       <Screen>
-        <AppHeader title="Access Restricted" onBack={() => router.back()} />
+        <AppHeader title="Access Restricted" onBack={goBack} />
         <Heading
           title="Therapist Access Required"
           description="Only assigned therapists may conduct and submit clinical developmental assessments."
@@ -100,7 +102,7 @@ export default function AssessmentNew() {
   if (child !== formChild) {
     return (
       <Screen>
-        <AppHeader title="Session Error" onBack={() => router.back()} />
+        <AppHeader title="Session Error" onBack={goBack} />
         <Heading
           title="Child Record Changed"
           description="Please reopen the assessment wizard from the correct child profile."
@@ -170,7 +172,7 @@ export default function AssessmentNew() {
         subtitle={`Step ${page + 1} of ${ASSESSMENT_DOMAINS.length + 1}`}
         onBack={() => {
           if (page > 0) setPage((p) => p - 1);
-          else router.back();
+          else goBack();
         }}
       />
 

@@ -5,7 +5,7 @@
     "scheme": "naivisense",
     "version": "1.0.4",
     "orientation": "default",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "icon": "./assets/brand/naivisense-logo.png",
     "plugins": [
       "expo-router",

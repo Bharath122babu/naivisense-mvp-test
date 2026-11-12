@@ -1,677 +1,522 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../../src/auth/AuthProvider';
-import { ApiError, asMessage } from '../../../src/api/client';
+import { ApiError } from '../../../src/api/client';
 import { data } from '../../../src/data/repositories';
-import type { Child, Meal, Session, Task } from '../../../src/data/domain';
-import { childAge, prettyDate, recordId } from '../../../src/data/domain';
-import { isScheduled, loggedFor, centreDate, planCurrent } from '../../../src/lib/schedule';
+import type {
+  AlertItem,
+  AssessmentRecord,
+  Child,
+  ChildSnapshot,
+  ClinicalReview,
+  Concern,
+  GoalItem,
+  Session,
+  VideoItem,
+} from '../../../src/data/domain';
 import { useRemote } from '../../../src/hooks/useRemote';
-import { ActivePlan, SessionCard } from '../../../src/components/DomainCard';
-import { HomePlanSection } from '../../../src/components/HomePlanSection';
-import { DietMealCheckIn } from '../../../src/components/DietMealCheckIn';
+import { useSafeBack } from '../../../src/navigation/back';
+import { colors, space } from '../../../src/theme/tokens';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  InlineError,
-  Input,
-  Labeled,
-  LoadState,
-  NoticeBanner,
-  Panel,
-  RecordRow,
+  Button,
+  EmptyState,
+  ErrorState,
+  PageHeader,
   Screen,
-  SectionHeading,
-  Tag,
-  styles,
-  type Tone,
+  SkeletonPlaceholder,
 } from '../../../src/components/Ui';
-import { Icon, type IconName } from '../../../src/components/Icons';
-import { color, round, shadow, space, typography } from '../../../src/theme/tokens';
+import { ChildProgressTab } from '../../../src/components/ChildProgressTab';
+import {
+  ChildAssessmentsTab,
+  ChildDietTab,
+  ChildGoalsTab,
+  ChildHomePlansTab,
+  ChildMediaTab,
+  ChildObservationsAlertsTab,
+  ChildOverviewTab,
+  ChildProfileHeader,
+  ChildSectionNav,
+  ChildSessionsTab,
+  ChildTodayTab,
+  getChildProfileCapabilities,
+  isValidObjectId,
+  type ChildTabId,
+} from '../../../src/components/child';
 
-function optional<T>(load: () => Promise<T>): Promise<T | null> {
+function optional404<T>(load: () => Promise<T>): Promise<T | null> {
   return load().catch((error: unknown) => {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   });
 }
 
-function Overview({ child }: { child: Child }) {
-  const age = childAge(child);
-  const diagnosis = Array.isArray(child.diagnosis) ? child.diagnosis.join(', ') : child.diagnosis;
+/**
+ * Multi-role Clinical Child Profile & Care Coordination Workspace (`/(app)/child/[id]`).
+ * Enforces strict RBAC visibility, zero cross-role leaked endpoints, and domain-accurate clinical sub-workspaces.
+ */
+export default function ChildProfileScreen() {
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const id = typeof rawId === 'string' ? rawId.trim() : '';
+  const validId = isValidObjectId(id);
 
-  let severityTone: Tone = 'neutral';
-  if (child.severity) {
-    const sev = child.severity.toLowerCase();
-    if (sev.includes('mild')) severityTone = 'teal';
-    else if (sev.includes('moderate')) severityTone = 'amber';
-    else if (sev.includes('severe')) severityTone = 'red';
-  }
+  const router = useRouter();
+  const goBack = useSafeBack();
+  const role = useAuth().state.user?.role;
 
-  return (
-    <>
-      <SectionHeading>Clinical Profile</SectionHeading>
-      <Panel>
-        <View style={childStyles.overviewHero}>
-          <View style={childStyles.overviewAvatar}>
-            <Text style={childStyles.overviewAvatarText}>
-              {(child.name || 'C').slice(0, 2).toUpperCase()}
-            </Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={childStyles.overviewName}>{child.name}</Text>
-            {child.severity ? (
-              <Tag tone={severityTone} size="compact">
-                {child.severity} support
-              </Tag>
-            ) : null}
-          </View>
-        </View>
+  const caps = useMemo(() => getChildProfileCapabilities(role), [role]);
+  const canLoad = validId && caps.canAccessChildProfile;
 
-        <View style={{ marginTop: space.md }}>
-          <Labeled
-            label="Age"
-            value={age === null ? 'Not recorded' : `${age} years old`}
-            icon="users"
-          />
-          <Labeled label="Date of birth" value={child.dob || 'Not recorded'} icon="calendar" />
-          <Labeled label="Clinical diagnosis" value={diagnosis || 'Not recorded'} icon="activity" />
-          <Labeled label="Record last updated" value={prettyDate(child.updated_at)} icon="clock" />
-        </View>
-      </Panel>
-    </>
+  const [selectedTab, setSelectedTab] = useState<ChildTabId>('overview');
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    setSelectedTab('overview');
+  }, [id]);
+
+  useEffect(() => {
+    if (caps.tabs.length > 0 && !caps.tabs.some((tab) => tab.id === selectedTab)) {
+      setSelectedTab(caps.tabs[0]!.id);
+    }
+  }, [caps.tabs, selectedTab]);
+
+  const activeTab: ChildTabId = caps.tabs.some((tab) => tab.id === selectedTab)
+    ? selectedTab
+    : caps.tabs[0]?.id ?? 'overview';
+
+  const child = useRemote<Child | null>(
+    () => (canLoad ? data.children.one(id) : Promise.resolve(null)),
+    [id, canLoad]
   );
-}
 
-function ChildToday({ id }: { id: string }) {
-  const [busyId, setBusyId] = useState('');
-  const [note, setNote] = useState('');
-  const [mutationError, setMutationError] = useState<string | null>(null);
+  const snapshot = useRemote<ChildSnapshot | null>(
+    () => (canLoad ? optional404(() => data.children.snapshot(id)) : Promise.resolve(null)),
+    [id, canLoad]
+  );
 
-  const plan = useRemote(() => optional(() => data.care.homePlan(id)), [id]);
-  const logs = useRemote(() => data.care.homework(id), [id]);
+  const sessions = useRemote<Session[]>(
+    () => (canLoad ? data.sessions.list(id) : Promise.resolve([])),
+    [id, canLoad]
+  );
 
-  const centreDay = centreDate(new Date(), plan.data?.center_utc_offset_seconds);
-  const active = !!plan.data && planCurrent(plan.data);
-  const tasks = active ? (plan.data?.tasks ?? []).filter((t) => isScheduled(t, centreDay)) : [];
+  const pendingAttendance = useRemote<Session[]>(
+    () =>
+      canLoad && role === 'parent'
+        ? optional404(() => data.sessions.pending(id)).then((rows) => rows ?? [])
+        : Promise.resolve([]),
+    [id, canLoad, role]
+  );
 
-  async function modify(task: Task, done: boolean) {
-    const taskId = task.task_id ?? task.id;
-    if (!taskId || !plan.data) return;
-    setMutationError(null);
-    setBusyId(taskId);
+  const assessments = useRemote<AssessmentRecord[]>(
+    () => (canLoad ? data.care.assessment(id) : Promise.resolve([])),
+    [id, canLoad]
+  );
+
+  const goals = useRemote<GoalItem[]>(
+    () => (canLoad ? data.care.goals(id) : Promise.resolve([])),
+    [id, canLoad]
+  );
+
+  const reviews = useRemote<ClinicalReview[]>(
+    () => (canLoad ? data.reviews.list(id) : Promise.resolve([])),
+    [id, canLoad]
+  );
+
+  const concerns = useRemote<Concern[]>(
+    () => (canLoad ? data.concerns.list(id) : Promise.resolve([])),
+    [id, canLoad]
+  );
+
+  const alerts = useRemote<AlertItem[]>(
+    () => (canLoad ? data.alerts.list(id) : Promise.resolve([])),
+    [id, canLoad]
+  );
+
+  const videos = useRemote<VideoItem[]>(
+    () => (canLoad ? data.videos.list(id) : Promise.resolve([])),
+    [id, canLoad]
+  );
+
+  const reloadAll = useCallback(async () => {
+    if (!canLoad) return;
+    setRefreshing(true);
     try {
-      if (done) await data.care.undoTask(plan.data._id, taskId);
-      else await data.care.completeTask(plan.data._id, taskId, note);
-      setNote('');
-      await logs.reload();
-    } catch (error) {
-      setMutationError(asMessage(error));
+      await Promise.allSettled([
+        child.reload(),
+        snapshot.reload(),
+        sessions.reload(),
+        ...(role === 'parent' ? [pendingAttendance.reload()] : []),
+        assessments.reload(),
+        goals.reload(),
+        reviews.reload(),
+        concerns.reload(),
+        alerts.reload(),
+        videos.reload(),
+      ]);
     } finally {
-      setBusyId('');
+      setRefreshing(false);
     }
+  }, [
+    canLoad,
+    role,
+    child.reload,
+    snapshot.reload,
+    sessions.reload,
+    pendingAttendance.reload,
+    assessments.reload,
+    goals.reload,
+    reviews.reload,
+    concerns.reload,
+    alerts.reload,
+    videos.reload,
+  ]);
+
+  const reloadSnapshotAndActivity = useCallback(async () => {
+    if (!canLoad) return;
+    await Promise.allSettled([
+      snapshot.reload(),
+      sessions.reload(),
+      ...(role === 'parent' ? [pendingAttendance.reload()] : []),
+      goals.reload(),
+      reviews.reload(),
+      concerns.reload(),
+      alerts.reload(),
+    ]);
+  }, [
+    canLoad,
+    role,
+    snapshot.reload,
+    sessions.reload,
+    pendingAttendance.reload,
+    goals.reload,
+    reviews.reload,
+    concerns.reload,
+    alerts.reload,
+  ]);
+
+  const navBadges = useMemo<Partial<Record<ChildTabId, number>>>(() => {
+    const openAlerts = (alerts.data ?? []).filter(
+      (a) => a.status === 'open' || a.status === 'seen' || a.status === 'in_progress'
+    ).length;
+    const openConcerns = (concerns.data ?? []).filter(
+      (c) => c.status === 'open' || c.status === 'in_progress'
+    ).length;
+    const obsAlertsTotal = openAlerts + openConcerns;
+    const todayPending = role === 'parent' ? (pendingAttendance.data?.length ?? 0) : 0;
+
+    return {
+      ...(todayPending > 0 ? { today: todayPending } : {}),
+      ...(obsAlertsTotal > 0 ? { observations_alerts: obsAlertsTotal } : {}),
+    };
+  }, [alerts.data, concerns.data, pendingAttendance.data, role]);
+
+  const openReport = useCallback(() => {
+    router.push({ pathname: '/(app)/report/[id]', params: { id } });
+  }, [router, id]);
+
+  const openEditIntake = useCallback(() => {
+    router.push({ pathname: '/(app)/child/new', params: { id } });
+  }, [router, id]);
+
+  const openAdminReport = useCallback(() => {
+    router.push({ pathname: '/(app)/admin-child/[id]', params: { id } });
+  }, [router, id]);
+
+  const openSession = useCallback(
+    (sessionId: string) => {
+      router.push({ pathname: '/(app)/session/[id]', params: { id: sessionId } });
+    },
+    [router]
+  );
+
+  const scheduleSession = useCallback(() => {
+    router.push('/(app)/session/new');
+  }, [router]);
+
+  const openAssessment = useCallback(
+    (assessmentId: string) => {
+      router.push({ pathname: '/(app)/assessment/[id]', params: { id: assessmentId } });
+    },
+    [router]
+  );
+
+  const startAssessment = useCallback(() => {
+    router.push({ pathname: '/(app)/assessment/new', params: { childId: id } });
+  }, [router, id]);
+
+  const openNewDiet = useCallback(() => {
+    router.push({ pathname: '/(app)/diet/new', params: { childId: id } });
+  }, [router, id]);
+
+  const openDietRequests = useCallback(() => {
+    router.push({ pathname: '/(app)/diet/requests', params: { childId: id } });
+  }, [router, id]);
+
+  const openConcernsQueue = useCallback(() => {
+    router.push({ pathname: '/(app)/concerns', params: { childId: id } });
+  }, [router, id]);
+
+  const openVideo = useCallback(
+    (videoId: string) => {
+      router.push({ pathname: '/(app)/video/[id]', params: { id: videoId } });
+    },
+    [router]
+  );
+
+  const uploadVideo = useCallback(() => {
+    router.push({ pathname: '/(app)/videos', params: { childId: id } });
+  }, [router, id]);
+
+  if (!caps.canAccessChildProfile) {
+    return (
+      <Screen>
+        <PageHeader
+          title="Child Care Record"
+          subtitle="Clinical Access Restricted"
+          onBack={goBack}
+        />
+        <View style={localStyles.stateWrap}>
+          <EmptyState
+            icon="shield"
+            title="Clinical workspace restricted to centre care roles"
+            detail="Platform administrators manage centre onboarding and approvals rather than individual child clinical charts."
+          />
+          <Button label="Back to Workspace" variant="secondary" onPress={goBack} />
+        </View>
+      </Screen>
+    );
   }
 
-  return (
-    <>
-      <SectionHeading>Today's Home Activities</SectionHeading>
-      <LoadState
-        loading={plan.loading || logs.loading}
-        error={plan.error || logs.error}
-        retry={() => void Promise.all([plan.reload(), logs.reload()])}
-      >
-        {active && plan.data ? (
-          <>
-            <NoticeBanner
-              tone="teal"
-              title="Active Care Plan"
-              message={plan.data.title || 'Follow instructions provided by your clinical team.'}
-            />
-
-            {tasks.length ? (
-              tasks.map((task, index) => {
-                const taskId = task.task_id ?? task.id ?? String(index);
-                const done = loggedFor(task, logs.data ?? [], centreDay, plan.data?.center_utc_offset_seconds);
-                return (
-                  <Panel key={taskId} style={done ? childStyles.taskDonePanel : undefined}>
-                    <View style={childStyles.taskHeaderRow}>
-                      <Text style={childStyles.taskTitle}>
-                        {task.title ?? task.name ?? `Activity ${index + 1}`}
-                      </Text>
-                      <Tag tone={done ? 'teal' : 'amber'} size="compact">
-                        {done ? 'Completed today' : 'Pending'}
-                      </Tag>
-                    </View>
-                    <Text style={childStyles.taskDescription}>
-                      {task.description || 'Follow instructions provided by your therapist.'}
-                    </Text>
-                    <InlineError message={busyId === taskId ? mutationError : null} />
-                    <Action
-                      label={done ? 'Undo completion' : 'Mark activity complete'}
-                      secondary={done}
-                      icon={done ? 'refresh' : 'check'}
-                      disabled={!task.task_id && !task.id}
-                      busy={busyId === taskId}
-                      onPress={() => {
-                        if (done) {
-                          Alert.alert('Undo completion?', 'Remove this activity log?', [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'Undo', onPress: () => void modify(task, true) },
-                          ]);
-                        } else {
-                          void modify(task, false);
-                        }
-                      }}
-                    />
-                  </Panel>
-                );
-              })
-            ) : (
-              <Empty
-                title="No activities scheduled for today"
-                detail="Home activities will appear according to your therapist's weekly plan."
-                icon="calendar"
-              />
-            )}
-
-            {tasks.length > 0 ? (
-              <Input
-                label="Optional completion note"
-                placeholder="How did the child respond to today's activity?"
-                value={note}
-                onChange={setNote}
-                multiline
-              />
-            ) : null}
-          </>
-        ) : (
-          <Empty
-            title="No active home plan"
-            detail="Your care team will author structured exercises and routines for your child."
-            icon="activity"
-          />
-        )}
-      </LoadState>
-      <InlineError message={mutationError} />
-    </>
-  );
-}
-
-function ChildPlans({ child, parent }: { child: Child; parent: boolean }) {
-  const router = useRouter();
-  const role = useAuth().state.user?.role;
-  const id = recordId(child);
-  const diet = useRemote(() => optional(() => data.care.dietPlan(id)), [id]);
-
-  return (
-    <>
-      <SectionHeading>Home Therapy Plan</SectionHeading>
-      <HomePlanSection child={child} />
-
-      <SectionHeading>Nutritional & Diet Plan</SectionHeading>
-      {(role === 'dietician' || role === 'therapist') && (
-        <View style={{ marginBottom: space.sm }}>
-          <Action
-            label="Author new diet plan"
-            icon="plus"
-            secondary
-            onPress={() => router.push({ pathname: '/(app)/diet/new', params: { childId: id } })}
+  if (!validId) {
+    return (
+      <Screen>
+        <PageHeader
+          title="Child Care Record"
+          subtitle="Invalid identifier"
+          onBack={goBack}
+        />
+        <View style={localStyles.stateWrap}>
+          <ErrorState
+            title="Invalid child identifier"
+            message="The requested child profile reference is malformed or missing."
+            onRetry={goBack}
+            retryLabel="Go Back"
           />
         </View>
-      )}
-      {(role === 'therapist' || role === 'center_head') && (
-        <View style={{ marginBottom: space.sm }}>
-          <Action
-            label="Request dietician review"
-            icon="diet"
-            secondary
-            onPress={() => router.push({ pathname: '/(app)/diet/requests', params: { childId: id } })}
-          />
-        </View>
-      )}
-
-      <LoadState loading={diet.loading} error={diet.error} retry={() => void diet.reload()}>
-        {diet.data ? (
-          <Panel>
-            <View style={childStyles.taskHeaderRow}>
-              <Text style={childStyles.taskTitle}>{diet.data.title || 'Nutritional Care Plan'}</Text>
-              <Tag tone={planCurrent(diet.data) ? 'teal' : 'amber'} size="compact">
-                {planCurrent(diet.data) ? 'Active' : 'Inactive'}
-              </Tag>
-            </View>
-            {diet.data.description ? (
-              <Text style={childStyles.taskDescription}>{diet.data.description}</Text>
-            ) : null}
-            {(diet.data.meals ?? []).map((meal: Meal, index) => (
-              <View key={meal.meal_id ?? meal.id ?? index}>
-                <RecordRow
-                  title={meal.name ?? meal.title ?? `Meal ${index + 1}`}
-                  description={[meal.meal_time ?? meal.time_of_day, meal.description]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  icon="diet"
-                />
-              </View>
-            ))}
-          </Panel>
-        ) : (
-          <Empty title="No diet plan recorded" icon="diet" />
-        )}
-        {parent && diet.data && <DietMealCheckIn plan={diet.data} />}
-      </LoadState>
-    </>
-  );
-}
-
-function ChildHistory({ id }: { id: string }) {
-  const router = useRouter();
-  const sessions = useRemote(() => data.sessions.list(id), [id]);
-
-  return (
-    <>
-      <SectionHeading count={sessions.data?.length}>Appointment & Session History</SectionHeading>
-      <LoadState loading={sessions.loading} error={sessions.error} retry={() => void sessions.reload()}>
-        {sessions.data?.length ? (
-          sessions.data.map((session: Session) => (
-            <SessionCard
-              key={session._id}
-              session={session}
-              onPress={() =>
-                router.push({ pathname: '/(app)/session/[id]', params: { id: session._id } })
-              }
-            />
-          ))
-        ) : (
-          <Empty title="No sessions recorded yet" icon="calendar" />
-        )}
-      </LoadState>
-    </>
-  );
-}
-
-function ClinicalList({ id, type }: { id: string; type: 'goals' | 'assessments' | 'alerts' }) {
-  const role = useAuth().state.user?.role;
-  const router = useRouter();
-  const loader =
-    type === 'goals'
-      ? data.care.goals
-      : type === 'assessments'
-      ? data.care.assessment
-      : data.care.alerts;
-  const list = useRemote(() => loader(id), [id, type]);
-
-  const [kind, setKind] = useState('care');
-  const [severity, setSeverity] = useState('medium');
-  const [description, setDescription] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function raise() {
-    if (!description.trim()) {
-      setError('Enter a description for the alert.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await data.care.raiseAlert(id, kind.trim() || 'care', severity, description.trim());
-      setDescription('');
-      await list.reload();
-      Alert.alert('Alert Submitted', 'The clinical care team has been notified.');
-    } catch (e) {
-      setError(asMessage(e));
-    } finally {
-      setBusy(false);
-    }
+      </Screen>
+    );
   }
 
-  const canRaise = role === 'parent' || role === 'therapist' || role === 'clinical_psychologist';
-
-  const headingText =
-    type === 'goals' ? 'Therapy Goals' : type === 'assessments' ? 'Clinical Assessments' : 'Alerts & Concerns';
-
-  return (
-    <>
-      <SectionHeading count={list.data?.length}>{headingText}</SectionHeading>
-      <LoadState loading={list.loading} error={list.error} retry={() => void list.reload()}>
-        {list.data?.length ? (
-          list.data.map((item, index) => (
-            <Panel key={recordId(item) || String(index)}>
-              <RecordRow
-                title={String(
-                  item.title || item.type || item.category || item.domain || 'Clinical Record'
-                )}
-                description={String(item.description || item.notes || item.status || '')}
-                right={item.status ? String(item.status) : undefined}
-                icon={type === 'assessments' ? 'file-text' : type === 'goals' ? 'check-circle' : 'alert-circle'}
-                onPress={
-                  type === 'assessments' && recordId(item)
-                    ? () => router.push({ pathname: '/(app)/assessment/[id]', params: { id: recordId(item) } })
-                    : undefined
-                }
-              />
-            </Panel>
-          ))
-        ) : (
-          <Empty title={`No ${type} recorded`} icon="info" />
-        )}
-      </LoadState>
-
-      {type === 'alerts' && canRaise ? (
-        <Panel style={{ marginTop: space.lg }}>
-          <SectionHeading>Raise a Care Concern</SectionHeading>
-          <Input
-            label="Category"
-            value={kind}
-            onChange={setKind}
-            placeholder="e.g. care, behaviour, sensory, medication"
-          />
-
-          <Text style={styles.fieldLabel}>Severity Level</Text>
-          <View style={childStyles.severityRow}>
-            {(['low', 'medium', 'high', 'critical'] as const).map((level) => {
-              const active = severity === level;
-              return (
-                <Pressable
-                  key={level}
-                  onPress={() => setSeverity(level)}
-                  accessibilityRole="button"
-                  style={[
-                    childStyles.severityChip,
-                    active && childStyles.severityChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      childStyles.severityChipText,
-                      active && childStyles.severityChipTextActive,
-                    ]}
-                  >
-                    {level}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Input
-            label="Description of concern"
-            placeholder="Detail any observations or events..."
-            value={description}
-            onChange={setDescription}
-            multiline
-          />
-          <InlineError message={error} />
-          <Action
-            label="Submit concern to care team"
-            busy={busy}
-            disabled={!description.trim()}
-            icon="alert-circle"
-            onPress={() =>
-              Alert.alert('Submit Concern?', 'This will notify the child’s clinical team.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Submit', onPress: () => void raise() },
-              ])
-            }
-          />
-        </Panel>
-      ) : null}
-    </>
-  );
-}
-
-const tabs = ['Overview', 'Today', 'Sessions', 'Plans', 'Goals', 'Assessments', 'Alerts'] as const;
-type Tab = (typeof tabs)[number];
-
-export default function ChildDetail() {
-  const params = useLocalSearchParams<{ id: string }>();
-  const id = String(params.id ?? '');
-  const router = useRouter();
-  const role = useAuth().state.user?.role;
-  const [selected, setSelected] = useState<Tab>('Overview');
-  const child = useRemote<Child>(() => data.children.one(id), [id]);
-
-  const visibleTabs = tabs.filter((tab) => role === 'parent' || tab !== 'Today');
+  const headerTitle = child.data?.name || 'Child Profile';
+  const headerSubtitle =
+    role === 'parent' ? 'Family Care & Daily Activities' : 'Clinical Care Record';
 
   return (
     <Screen
       refreshControl={
         <RefreshControl
-          refreshing={child.loading}
-          onRefresh={() => void child.reload()}
-          tintColor={color.primary}
+          refreshing={refreshing}
+          onRefresh={() => void reloadAll()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
         />
       }
     >
-      <AppHeader
-        title={child.data?.name || 'Child Record'}
-        subtitle="Centre-Authorized Clinical Profile"
-        onBack={() => router.back()}
-      />
+      <PageHeader title={headerTitle} subtitle={headerSubtitle} onBack={goBack} />
 
-      <LoadState loading={child.loading} error={child.error} retry={() => void child.reload()}>
-        {child.data && (
-          <>
-            {/* Scrollable Tab Strip */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={childStyles.tabStrip}
-            >
-              {visibleTabs.map((tab) => {
-                const isActive = selected === tab;
-                return (
-                  <Pressable
-                    key={tab}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: isActive }}
-                    onPress={() => setSelected(tab)}
-                    style={[childStyles.tabPill, isActive && childStyles.tabPillActive]}
-                  >
-                    <Text
-                      style={[
-                        childStyles.tabPillText,
-                        isActive && childStyles.tabPillTextActive,
-                      ]}
-                    >
-                      {tab}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+      {child.loading && !child.data ? (
+        <View style={localStyles.skeletonStack}>
+          <SkeletonPlaceholder variant="card" />
+          <SkeletonPlaceholder variant="card" />
+          <SkeletonPlaceholder variant="card" />
+        </View>
+      ) : child.error && !child.data ? (
+        <ErrorState
+          title="Could not load child record"
+          message={child.error}
+          onRetry={() => void reloadAll()}
+        />
+      ) : !child.data ? (
+        <EmptyState
+          icon="user"
+          title="Child profile unavailable"
+          detail="This clinical record could not be found or you do not have centre authorization to view it."
+        />
+      ) : (
+        <View style={localStyles.workspace}>
+          <ChildProfileHeader
+            child={child.data}
+            caps={caps}
+            goals={goals.data}
+            onOpenReport={openReport}
+            onEditIntake={caps.canEditChildIntake ? openEditIntake : undefined}
+            onOpenAdminReport={caps.canOpenAdminReport ? openAdminReport : undefined}
+          />
 
-            {/* Tab Contents */}
-            {selected === 'Overview' && (
-              <>
-                <Overview child={child.data} />
-                <View style={childStyles.actionList}>
-                  <Action
-                    secondary
-                    label="View 30-day progress report"
-                    icon="activity"
-                    onPress={() =>
-                      router.push({ pathname: '/(app)/report/[id]', params: { id } })
-                    }
-                  />
-                  {role === 'center_head' ? (
-                    <Action
-                      secondary
-                      label="Open centre clinical report"
-                      icon="file-text"
-                      onPress={() =>
-                        router.push({ pathname: '/(app)/admin-child/[id]', params: { id } })
-                      }
-                    />
-                  ) : null}
-                  <Action
-                    secondary
-                    label="View authorized clinical videos"
-                    icon="video"
-                    onPress={() =>
-                      router.push({ pathname: '/(app)/videos', params: { childId: id } })
-                    }
-                  />
-                  {role === 'center_head' ? (
-                    <Action
-                      secondary
-                      label="Edit child intake"
-                      icon="edit"
-                      onPress={() =>
-                        router.push({ pathname: '/(app)/child/new', params: { id } })
-                      }
-                    />
-                  ) : null}
-                </View>
-              </>
-            )}
+          <ChildSectionNav
+            tabs={caps.tabs}
+            activeTab={activeTab}
+            onSelect={setSelectedTab}
+            badges={navBadges}
+          />
 
-            {selected === 'Today' && <ChildToday id={id} />}
-            {selected === 'Sessions' && <ChildHistory id={id} />}
-            {selected === 'Plans' && <ChildPlans child={child.data} parent={role === 'parent'} />}
-            {selected === 'Goals' && <ClinicalList id={id} type="goals" />}
-            {selected === 'Assessments' && (
-              <>
-                {role === 'therapist' ? (
-                  <View style={{ marginBottom: space.md }}>
-                    <Action
-                      label="Start clinical assessment"
-                      icon="plus"
-                      onPress={() =>
-                        router.push({ pathname: '/(app)/assessment/new', params: { childId: id } })
-                      }
-                    />
-                  </View>
-                ) : null}
-                <ClinicalList id={id} type="assessments" />
-              </>
-            )}
-            {selected === 'Alerts' && <ClinicalList id={id} type="alerts" />}
-          </>
-        )}
-      </LoadState>
+          <View style={localStyles.tabContent}>
+            {activeTab === 'overview' ? (
+              <ChildOverviewTab
+                child={child.data}
+                role={role}
+                caps={caps}
+                snapshot={snapshot.data}
+                sessions={sessions.data}
+                pendingAttendance={pendingAttendance.data}
+                goals={goals.data}
+                reviews={reviews.data}
+                concerns={concerns.data}
+                alerts={alerts.data}
+                assessments={assessments.data}
+                onSelectTab={setSelectedTab}
+                onOpenSession={openSession}
+                onOpenAssessment={openAssessment}
+              />
+            ) : null}
+
+            {activeTab === 'today' ? (
+              <ChildTodayTab
+                childId={id}
+                onOpenSession={openSession}
+                onDataChanged={() => void reloadSnapshotAndActivity()}
+              />
+            ) : null}
+
+            {activeTab === 'progress' ? (
+              <ChildProgressTab
+                child={child.data}
+                role={role}
+                snapshot={snapshot.data}
+                goals={goals.data}
+              />
+            ) : null}
+
+            {activeTab === 'assessments' ? (
+              <ChildAssessmentsTab
+                assessments={assessments.data}
+                loading={assessments.loading}
+                error={assessments.error}
+                caps={caps}
+                role={role}
+                onRetry={() => void assessments.reload()}
+                onStartAssessment={startAssessment}
+                onOpenAssessment={openAssessment}
+              />
+            ) : null}
+
+            {activeTab === 'sessions' ? (
+              <ChildSessionsTab
+                sessions={sessions.data}
+                pendingAttendance={pendingAttendance.data}
+                loading={sessions.loading}
+                error={sessions.error}
+                caps={caps}
+                role={role}
+                onRetry={() => void sessions.reload()}
+                onScheduleSession={scheduleSession}
+                onOpenSession={openSession}
+                onGoToToday={role === 'parent' ? () => setSelectedTab('today') : undefined}
+              />
+            ) : null}
+
+            {activeTab === 'home_plan' ? (
+              <ChildHomePlansTab
+                child={child.data}
+                caps={caps}
+                onOpenToday={role === 'parent' ? () => setSelectedTab('today') : undefined}
+                onDataChanged={() => void reloadSnapshotAndActivity()}
+              />
+            ) : null}
+
+            {activeTab === 'diet' ? (
+              <ChildDietTab
+                child={child.data}
+                caps={caps}
+                onOpenNewDiet={openNewDiet}
+                onOpenDietRequests={openDietRequests}
+                onDataChanged={() => void reloadSnapshotAndActivity()}
+              />
+            ) : null}
+
+            {activeTab === 'goals' ? (
+              <ChildGoalsTab
+                childId={id}
+                caps={caps}
+                goals={goals.data}
+                loading={goals.loading}
+                error={goals.error}
+                onRetry={() => void goals.reload()}
+                onReload={async () => {
+                  await Promise.allSettled([goals.reload(), snapshot.reload()]);
+                }}
+              />
+            ) : null}
+
+            {activeTab === 'observations_alerts' ? (
+              <ChildObservationsAlertsTab
+                childId={id}
+                role={role}
+                caps={caps}
+                reviews={reviews.data}
+                concerns={concerns.data}
+                alerts={alerts.data}
+                loading={reviews.loading || concerns.loading || alerts.loading}
+                error={reviews.error || concerns.error || alerts.error}
+                onRetry={() => {
+                  void Promise.allSettled([reviews.reload(), concerns.reload(), alerts.reload()]);
+                }}
+                onReload={async () => {
+                  await Promise.allSettled([
+                    reviews.reload(),
+                    concerns.reload(),
+                    alerts.reload(),
+                    snapshot.reload(),
+                  ]);
+                }}
+                onOpenConcernsQueue={openConcernsQueue}
+              />
+            ) : null}
+
+            {activeTab === 'media' ? (
+              <ChildMediaTab
+                child={child.data}
+                caps={caps}
+                videos={videos.data}
+                loading={videos.loading}
+                error={videos.error}
+                onRetry={() => void videos.reload()}
+                onOpenVideo={openVideo}
+                onUploadVideo={uploadVideo}
+              />
+            ) : null}
+          </View>
+        </View>
+      )}
     </Screen>
   );
 }
 
-const childStyles = StyleSheet.create({
-  overviewHero: {
-    flexDirection: 'row',
-    alignItems: 'center',
+const localStyles = StyleSheet.create({
+  workspace: {
     gap: space.md,
-    paddingBottom: space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: color.divider,
   },
-  overviewAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: round.full,
-    backgroundColor: color.primaryPale,
-    borderWidth: 1.5,
-    borderColor: color.primaryBorder,
-    justifyContent: 'center',
-    alignItems: 'center',
+  tabContent: {
+    gap: space.md,
+    paddingBottom: space.xl,
   },
-  overviewAvatarText: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.primary,
-  },
-  overviewName: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
-    marginBottom: 4,
-  },
-  tabStrip: {
-    flexDirection: 'row',
-    gap: space.xs,
+  skeletonStack: {
+    gap: space.md,
     paddingVertical: space.sm,
-    marginBottom: space.md,
   },
-  tabPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: round.full,
-    backgroundColor: color.bgSubtle,
-    borderWidth: 1,
-    borderColor: color.divider,
-  },
-  tabPillActive: {
-    backgroundColor: color.primary,
-    borderColor: color.primary,
-  },
-  tabPillText: {
-    color: color.inkSecondary,
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.semibold,
-  },
-  tabPillTextActive: {
-    color: color.inkInverse,
-    fontWeight: typography.weight.bold,
-  },
-  taskDonePanel: {
-    borderColor: color.tealBorder,
-    backgroundColor: color.tealPale,
-  },
-  taskHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: space.sm,
-    marginBottom: space.xs,
-  },
-  taskTitle: {
-    fontSize: typography.size.callout,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
-    flex: 1,
-  },
-  taskDescription: {
-    fontSize: typography.size.body,
-    color: color.inkSecondary,
-    lineHeight: 20,
-    marginBottom: space.md,
-  },
-  bulletItem: {
-    fontSize: typography.size.body,
-    color: color.inkSecondary,
-    lineHeight: 22,
-    marginVertical: 2,
-  },
-  actionList: {
-    gap: space.sm,
-    marginTop: space.md,
-  },
-  severityRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-    marginBottom: space.md,
-  },
-  severityChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: round.md,
-    backgroundColor: color.bgSubtle,
-    borderWidth: 1,
-    borderColor: color.border,
-  },
-  severityChipActive: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primary,
-  },
-  severityChipText: {
-    color: color.ink,
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.medium,
-    textTransform: 'capitalize',
-  },
-  severityChipTextActive: {
-    color: color.primary,
-    fontWeight: typography.weight.bold,
+  stateWrap: {
+    gap: space.md,
+    paddingVertical: space.md,
   },
 });

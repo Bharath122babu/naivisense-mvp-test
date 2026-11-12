@@ -26,6 +26,7 @@ import {
 } from '../../src/components/Ui';
 import { Icon } from '../../src/components/Icons';
 import { color, round, space, typography } from '../../src/theme/tokens';
+import { useSafeBack } from '../../src/navigation/back';
 
 type Review = Record<string, unknown>;
 
@@ -182,6 +183,7 @@ function VerificationRow({ row, onReviewed }: { row: Review; onReviewed: () => P
 
 export default function Verification() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const permitted = ['center_head', 'therapist', 'lead_therapist'].includes(state.user?.role ?? '');
   const pending = useRemote(
@@ -214,7 +216,7 @@ export default function Verification() {
       <AppHeader
         title="Clinical Verification"
         subtitle="Supervisory Sign-Off Queue"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       {!permitted ? (

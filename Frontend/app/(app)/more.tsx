@@ -1,325 +1,170 @@
 import React, { useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../src/auth/AuthProvider';
-import { Action, Heading, Panel, RecordRow, Screen, SectionHeading, Tag } from '../../src/components/Ui';
-import { Icon, type IconName } from '../../src/components/Icons';
-import type { Role } from '../../src/data/domain';
-import { firstName, roleTitle } from '../../src/data/domain';
-import { color, round, shadow, space, typography } from '../../src/theme/tokens';
-
-interface NavGroupItem {
-  label: string;
-  description: string;
-  href: any;
-  icon: IconName;
-  roles?: Role[];
-}
-
-interface NavGroup {
-  title: string;
-  items: NavGroupItem[];
-}
+import {
+  Action,
+  Avatar,
+  ConfirmationDialog,
+  Panel,
+  RecordRow,
+  Screen,
+  SectionHeading,
+  Tag,
+} from '../../src/components/Ui';
+import { Icon } from '../../src/components/Icons';
+import { getMoreMenuGroupsForRole } from '../../src/navigation/config';
+import { roleTitle } from '../../src/data/domain';
+import { colors, componentDimensions, space, typography, typographyStyles } from '../../src/theme/tokens';
 
 export default function More() {
   const { state, logout } = useAuth();
   const router = useRouter();
   const user = state.user;
   const role = user?.role ?? 'parent';
+
   const [signingOut, setSigningOut] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
-  const handleSignOut = () => {
-    Alert.alert(
-      'Sign Out',
-      'Are you sure you want to sign out of NaiviSense?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: async () => {
-            setSigningOut(true);
-            try {
-              await logout();
-            } finally {
-              setSigningOut(false);
-            }
-          },
-        },
-      ]
-    );
+  const groups = getMoreMenuGroupsForRole(role);
+
+  const handleConfirmSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await logout();
+      setConfirmSignOut(false);
+    } finally {
+      setSigningOut(false);
+    }
   };
-
-  const allCareItems: NavGroupItem[] = [
-    {
-      label: 'Children Directory',
-      description: 'View and manage enrolled child care records',
-      href: '/(app)/children',
-      icon: 'users',
-      roles: ['parent', 'therapist', 'center_head', 'lead_therapist', 'dietician', 'clinical_psychologist'],
-    },
-    {
-      label: 'Sessions & Appointments',
-      description: 'View scheduled therapy and clinical appointments',
-      href: '/(app)/sessions',
-      icon: 'calendar',
-      roles: ['parent', 'therapist', 'center_head', 'lead_therapist', 'dietician', 'clinical_psychologist'],
-    },
-    {
-      label: 'Clinical Concerns Queue',
-      description: 'Review, supervise, and resolve caregiver and therapy concerns',
-      href: '/(app)/concerns',
-      icon: 'alert-circle',
-      roles: ['parent', 'center_head', 'therapist', 'lead_therapist', 'clinical_psychologist'],
-    },
-    {
-      label: 'Clinical Videos',
-      description: 'Authorised protected video therapy recordings',
-      href: '/(app)/videos',
-      icon: 'video',
-      roles: ['parent', 'center_head', 'therapist', 'lead_therapist', 'dietician', 'clinical_psychologist'],
-    },
-    {
-      label: 'AI Clinical Workspace',
-      description: 'Clinical assistance, reference retrieval, and speech prompts',
-      href: '/(app)/workspace',
-      icon: 'workspace',
-      roles: ['center_head', 'therapist', 'lead_therapist', 'dietician', 'clinical_psychologist'],
-    },
-    {
-      label: 'Reviews & Feedback',
-      description: 'Session feedback, follow-up actions, and parental comments',
-      href: '/(app)/reviews',
-      icon: 'reviews',
-      roles: ['center_head', 'therapist', 'lead_therapist', 'parent'],
-    },
-    {
-      label: 'Clinical Verifications',
-      description: 'Supervisory sign-off and milestone verification',
-      href: '/(app)/verification',
-      icon: 'shield',
-      roles: ['center_head', 'therapist', 'lead_therapist'],
-    },
-    {
-      label: 'Diet Requests',
-      description: 'Diet consultation requests and meal planning',
-      href: '/(app)/diet/requests',
-      icon: 'diet',
-      roles: ['center_head', 'therapist', 'lead_therapist', 'dietician'],
-    },
-  ];
-  const careItems = allCareItems.filter((item) => !item.roles || item.roles.includes(role));
-
-  const allOperationsItems: NavGroupItem[] = [
-    {
-      label: 'Centre Profile',
-      description: 'Operating details, address, and centre configuration',
-      href: '/(app)/centre',
-      icon: 'centres',
-      roles: ['center_head'],
-    },
-    {
-      label: 'Team & Specialists',
-      description: 'Directory of therapists, psychologists, and clinicians',
-      href: '/(app)/team',
-      icon: 'users',
-      roles: ['center_head'],
-    },
-    {
-      label: 'Manage Enrolments',
-      description: 'Search, deactivate, or restore child and staff records',
-      href: '/(app)/enrollments',
-      icon: 'file-text',
-      roles: ['center_head'],
-    },
-    {
-      label: 'Membership Applications',
-      description: 'Review pending parent and specialist join requests',
-      href: '/(app)/join-requests',
-      icon: 'users',
-      roles: ['center_head'],
-    },
-    {
-      label: 'Payments & Billing',
-      description: 'Invoice records and parent payment tracking',
-      href: '/(app)/payments',
-      icon: 'credit-card',
-      roles: ['parent', 'center_head'],
-    },
-    {
-      label: 'AI Knowledge Jobs',
-      description: 'Clinical reference ingestion and vector status',
-      href: '/(app)/reference-jobs',
-      icon: 'activity',
-      roles: ['center_head', 'platform_admin'],
-    },
-    {
-      label: 'Appointment Calendar & Google Sync',
-      description: 'Day & 7-day clinical agenda, schedule sessions, and Google Calendar sync',
-      href: '/(app)/calendar',
-      icon: 'calendar',
-      roles: ['parent', 'center_head', 'therapist', 'lead_therapist', 'dietician', 'clinical_psychologist'],
-    },
-    {
-      label: 'Partner Centres',
-      description: 'Tenant management and centre approvals',
-      href: '/(app)/centres',
-      icon: 'centres',
-      roles: ['platform_admin'],
-    },
-  ];
-  const operationsItems = allOperationsItems.filter((item) => !item.roles || item.roles.includes(role));
-
-  const accountItems: NavGroupItem[] = [
-    {
-      label: 'My Profile',
-      description: 'Personal details and credentials',
-      href: '/(app)/profile',
-      icon: 'users',
-    },
-    {
-      label: 'Notifications',
-      description: 'Centre announcements and alerts',
-      href: '/(app)/notifications',
-      icon: 'bell',
-    },
-  ];
 
   return (
     <Screen>
-      <Heading
-        title="More"
-        description="Tools, clinical records, and account settings."
-      />
+      <Text style={localStyles.introText}>
+        Access clinical workflows, centre operations, and account preferences.
+      </Text>
 
-      {/* User Identity Profile Card */}
-      <Panel style={styles.profileCard}>
-        <View style={styles.profileAvatar}>
-          <Text style={styles.profileAvatarText}>
-            {(user?.name || 'U').slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <View style={styles.profileNameRow}>
-            <Text style={styles.profileName} numberOfLines={1}>
-              {user?.name || 'Account'}
-            </Text>
-            <Tag tone="teal" size="compact">
-              {roleTitle(role)}
-            </Tag>
-          </View>
-          <Text style={styles.profilePhone}>{user?.phone || 'Secure login'}</Text>
-        </View>
-      </Panel>
-
-      {/* Account Settings */}
-      <SectionHeading>Account & Alerts</SectionHeading>
-      <Panel style={styles.groupPanel}>
-        {accountItems.map((item, idx) => (
-          <RecordRow
-            key={item.label}
-            title={item.label}
-            description={item.description}
-            icon={item.icon}
-            onPress={() => router.push(item.href)}
+      {/* Clickable Account Profile Card */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open profile and security settings"
+        onPress={() => router.push('/(app)/profile')}
+        style={({ pressed }) => [pressed && { opacity: 0.78 }]}
+      >
+        <Panel style={localStyles.profileCard}>
+          <Avatar
+            name={user?.name || 'Account'}
+            imageUrl={user?.photo_url_signed}
+            role={role}
+            size="lg"
           />
-        ))}
-      </Panel>
+          <View style={localStyles.profileMeta}>
+            <View style={localStyles.profileNameRow}>
+              <Text style={localStyles.profileName} numberOfLines={1}>
+                {user?.name || 'Account'}
+              </Text>
+              <Tag tone="teal" size="compact">
+                {roleTitle(role)}
+              </Tag>
+            </View>
+            <Text style={localStyles.profilePhone} numberOfLines={1}>
+              {user?.phone || user?.email || 'Verified account'}
+            </Text>
+          </View>
+          <Icon
+            name="chevron-right"
+            size={componentDimensions.iconSize.md}
+            color={colors.textSecondary}
+          />
+        </Panel>
+      </Pressable>
 
-      {/* Care & Clinical Workflows */}
-      {careItems.length > 0 ? (
-        <>
-          <SectionHeading>Care & Clinical</SectionHeading>
-          <Panel style={styles.groupPanel}>
-            {careItems.map((item) => (
+      {/* Role-Scoped Navigation Directory Groups */}
+      {groups.map((group) => (
+        <View key={group.id}>
+          <SectionHeading>{group.title}</SectionHeading>
+          <Panel style={localStyles.groupPanel}>
+            {group.items.map((item) => (
               <RecordRow
-                key={item.label}
+                key={item.href}
                 title={item.label}
                 description={item.description}
                 icon={item.icon}
-                onPress={() => router.push(item.href)}
+                onPress={() => router.push(item.href as Href)}
               />
             ))}
           </Panel>
-        </>
-      ) : null}
-
-      {/* Centre Operations */}
-      {operationsItems.length > 0 ? (
-        <>
-          <SectionHeading>Centre Operations</SectionHeading>
-          <Panel style={styles.groupPanel}>
-            {operationsItems.map((item) => (
-              <RecordRow
-                key={item.label}
-                title={item.label}
-                description={item.description}
-                icon={item.icon}
-                onPress={() => router.push(item.href)}
-              />
-            ))}
-          </Panel>
-        </>
-      ) : null}
+        </View>
+      ))}
 
       {/* Sign Out Action */}
       <SectionHeading>Session</SectionHeading>
       <Action
         label={signingOut ? 'Signing out…' : 'Sign out securely'}
-        onPress={handleSignOut}
+        onPress={() => setConfirmSignOut(true)}
         danger
         icon="logout"
         busy={signingOut}
       />
 
-      {/* Compliance / Build Footer */}
-      <View style={styles.footerNote}>
-        <Text style={styles.footerText}>NaiviSense Pediatric Healthcare Platform</Text>
-        <Text style={styles.footerSubText}>HIPAA & DPDP Protected · Server Verified</Text>
+      {/* Compliance Footer */}
+      <View style={localStyles.footerNote}>
+        <Text style={localStyles.footerText}>NaiviSense Pediatric Healthcare Platform</Text>
+        <Text style={localStyles.footerSubText}>HIPAA & DPDP Protected · Server Verified</Text>
       </View>
+
+      <ConfirmationDialog
+        visible={confirmSignOut}
+        title="Sign out of NaiviSense?"
+        message="Your active session token will be securely revoked on this device. You can sign back in at any time."
+        confirmLabel="Sign Out"
+        cancelLabel="Stay Signed In"
+        destructive
+        loading={signingOut}
+        onConfirm={() => void handleConfirmSignOut()}
+        onCancel={() => {
+          if (!signingOut) setConfirmSignOut(false);
+        }}
+      />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+const localStyles = StyleSheet.create({
+  introText: {
+    ...typographyStyles.bodySecondary,
+    marginBottom: space.md,
+  },
   profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    backgroundColor: color.surface,
+    backgroundColor: colors.surface,
     padding: space.md,
-    marginBottom: space.lg,
+    marginBottom: space.md,
   },
-  profileAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: round.full,
-    backgroundColor: color.primaryPale,
-    borderWidth: 1.5,
-    borderColor: color.primaryBorder,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  profileAvatarText: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.primary,
+  profileMeta: {
+    flex: 1,
+    minWidth: 0,
   },
   profileNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: space.sm,
     marginBottom: 2,
   },
   profileName: {
+    fontFamily: typography.fontFamily.bold,
     fontSize: typography.size.callout,
     fontWeight: typography.weight.bold,
-    color: color.ink,
-    flex: 1,
+    color: colors.textPrimary,
+    flexShrink: 1,
   },
   profilePhone: {
+    fontFamily: typography.fontFamily.regular,
     fontSize: typography.size.small,
-    color: color.inkMuted,
+    color: colors.textSecondary,
   },
   groupPanel: {
     paddingVertical: 2,
@@ -332,13 +177,15 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   footerText: {
+    fontFamily: typography.fontFamily.medium,
     fontSize: typography.size.small,
-    color: color.inkMuted,
+    color: colors.textSecondary,
     fontWeight: typography.weight.medium,
   },
   footerSubText: {
+    fontFamily: typography.fontFamily.regular,
     fontSize: typography.size.tiny,
-    color: color.inkSubtle,
+    color: colors.textSubtle,
     letterSpacing: 0.3,
   },
 });

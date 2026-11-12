@@ -32,6 +32,7 @@ import {
 import { Icon } from '../../src/components/Icons';
 import { color, round, shadow, space, typography } from '../../src/theme/tokens';
 import { GoogleCalendarCard } from '../../src/components/GoogleCalendarCard';
+import { useSafeBack } from '../../src/navigation/back';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -66,6 +67,7 @@ function startOfWeek(d: Date): Date {
 
 export default function AppointmentCalendar() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const role = state.user?.role;
   const isParent = role === 'parent';
@@ -192,7 +194,7 @@ export default function AppointmentCalendar() {
       <AppHeader
         title="Appointment Calendar"
         subtitle={`Clinical Schedule · ${timezoneLabel}`}
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       {/* View Switcher Bar */}

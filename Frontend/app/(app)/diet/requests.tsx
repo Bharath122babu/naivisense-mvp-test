@@ -26,6 +26,7 @@ import {
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
+import { useSafeBack } from '../../../src/navigation/back';
 
 interface DietRequestRow {
   _id: string;
@@ -40,6 +41,7 @@ export default function DietQueue() {
   const { childId } = useLocalSearchParams<{ childId?: string }>();
   const { state } = useAuth();
   const router = useRouter();
+  const goBack = useSafeBack();
   const role = state.user?.role;
   const canCreate = role === 'therapist' || role === 'center_head';
   const canReview = role === 'dietician';
@@ -60,7 +62,7 @@ export default function DietQueue() {
   if (!canView) {
     return (
       <Screen>
-        <AppHeader title="Diet Requests" onBack={() => router.back()} />
+        <AppHeader title="Diet Requests" onBack={goBack} />
         <Heading
           title="Access Restricted"
           description="You do not have clinical permission to access the nutrition request queue."
@@ -119,7 +121,7 @@ export default function DietQueue() {
       <AppHeader
         title="Nutrition Requests"
         subtitle="Dietician Clinical Queue"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

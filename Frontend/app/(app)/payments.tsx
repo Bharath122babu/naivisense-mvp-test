@@ -28,6 +28,7 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 type Payment = Record<string, unknown>;
 const kinds: { id: PaymentKind; label: string }[] = [
@@ -303,6 +304,7 @@ function RecordPending({
 
 export default function Payments() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const canManage = state.user?.role === 'center_head';
   const rows = useRemote(() => data.utility.payments(), [state.user?._id]);
@@ -320,7 +322,7 @@ export default function Payments() {
       <AppHeader
         title="Centre Billing Ledger"
         subtitle={canManage ? 'Financial Administration' : 'Family Invoices & Statements'}
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

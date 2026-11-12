@@ -25,6 +25,7 @@ import {
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
+import { useSafeBack } from '../../../src/navigation/back';
 
 const therapies = [
   'speech',
@@ -74,6 +75,7 @@ function Choices<T extends string>({
 export default function NewSession() {
   const { state } = useAuth();
   const router = useRouter();
+  const goBack = useSafeBack();
   const [childId, setChildId] = useState('');
   const [type, setType] = useState<string>('speech');
   const [mode, setMode] = useState<'offline' | 'online'>('offline');
@@ -159,7 +161,7 @@ export default function NewSession() {
       <AppHeader
         title="Schedule Clinical Session"
         subtitle="New Care Appointment"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

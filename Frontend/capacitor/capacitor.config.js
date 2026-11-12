@@ -17,7 +17,7 @@ module.exports = {
   },
   android: {
     allowMixedContent: false,
-    backgroundColor: '#F5F8FC',
+    backgroundColor: '#F5F8FA',
     webContentsDebuggingEnabled: false,
   },
   plugins: {
@@ -25,7 +25,7 @@ module.exports = {
       launchShowDuration: 2500,
       launchAutoHide: true,
       launchFadeOutDuration: 300,
-      backgroundColor: '#F5F8FC',
+      backgroundColor: '#F5F8FA',
       androidScaleType: 'CENTER_INSIDE',
       showSpinner: false,
     },

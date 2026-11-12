@@ -35,6 +35,11 @@
     "src/auth/recoveryPolicy.ts",
     "src/api/enrollmentDirectory.ts",
     "src/api/childReport.ts",
-    "src/api/protectedVideo.ts"
+    "src/api/protectedVideo.ts",
+    "src/theme/tokens.ts",
+    "src/components/ui/specs.ts",
+    "src/components/dashboards/helpers.ts",
+    "src/components/child/helpers.ts",
+    "src/navigation/config.ts"
   ]
 }

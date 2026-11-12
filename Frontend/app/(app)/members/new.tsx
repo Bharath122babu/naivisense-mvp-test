@@ -30,6 +30,7 @@ import {
 import { useRemote } from '../../../src/hooks/useRemote';
 import { color, round, space, typography } from '../../../src/theme/tokens';
 import { TherapistDocumentManager } from '../../../src/components/TherapistDocumentManager';
+import { useSafeBack } from '../../../src/navigation/back';
 
 const roles: MemberRole[] = [
   'parent',
@@ -96,6 +97,7 @@ export default function MemberEnrollment() {
     ? (params.role as MemberRole)
     : 'parent';
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const [role, setRole] = useState<MemberRole>(selectedRole);
   const [name, setName] = useState('');
@@ -277,7 +279,7 @@ export default function MemberEnrollment() {
       <AppHeader
         title={editId ? 'Edit Member' : 'Enroll New Member'}
         subtitle="Staff & Family Onboarding"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

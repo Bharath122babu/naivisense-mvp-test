@@ -31,6 +31,7 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 const choices: readonly (EnrollmentKind | 'all')[] = ['all', ...MANAGED_KINDS];
 
@@ -54,6 +55,7 @@ async function loadDirectory(deleted: boolean): Promise<EnrollmentEntry[]> {
 
 export default function EnrollmentManagement() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const [showDeleted, setShowDeleted] = useState(false);
   const [kind, setKind] = useState<EnrollmentKind | 'all'>('all');
@@ -113,7 +115,7 @@ export default function EnrollmentManagement() {
   if (!authorized) {
     return (
       <Screen>
-        <AppHeader title="Enrolment Management" onBack={() => router.back()} />
+        <AppHeader title="Enrolment Management" onBack={goBack} />
         <Heading title="Access Restricted" />
         <Empty
           title="Centre Head Access Required"
@@ -128,7 +130,7 @@ export default function EnrollmentManagement() {
       <AppHeader
         title="Enrolment Directory"
         subtitle="Intake & Roster Management"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

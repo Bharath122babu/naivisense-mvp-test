@@ -25,6 +25,7 @@ import {
 } from '../../../src/components/Ui';
 import { color, radius, typography } from '../../../src/theme/tokens';
 import { Icon } from '../../../src/components/Icons';
+import { useSafeBack } from '../../../src/navigation/back';
 
 const ROLES: MemberRole[] = [
   'parent',
@@ -177,6 +178,7 @@ function MemberRow({
 
 export default function Members() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const [role, setRole] = useState<MemberRole>('parent');
   const [showDeleted, setShowDeleted] = useState(false);
@@ -208,7 +210,7 @@ export default function Members() {
   if (state.user?.role !== 'center_head') {
     return (
       <Screen>
-        <AppHeader title="Member Directory" onBack={() => router.back()} />
+        <AppHeader title="Member Directory" onBack={goBack} />
         <Heading title="Access Restricted" />
         <Empty
           title="Centre Head Access Required"
@@ -223,7 +225,7 @@ export default function Members() {
       <AppHeader
         title="Centre Membership"
         subtitle="Staff & Family Directory"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

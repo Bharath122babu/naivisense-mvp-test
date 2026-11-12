@@ -20,9 +20,11 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 export default function Notifications() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const list = useRemote(() => data.utility.notifications(), []);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export default function Notifications() {
       <AppHeader
         title="Notifications & Alerts"
         subtitle={unreadCount > 0 ? `${unreadCount} unread notices` : 'All caught up'}
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

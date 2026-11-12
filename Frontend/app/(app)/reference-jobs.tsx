@@ -32,6 +32,7 @@ import {
 } from '../../src/components/Ui';
 import { color, radius, typography } from '../../src/theme/tokens';
 import { Icon } from '../../src/components/Icons';
+import { useSafeBack } from '../../src/navigation/back';
 
 async function fetchPage(offset: number): Promise<ReferencePage> {
   const res = await api.request<unknown>('GET', '/rag/jobs', { query: { limit: 25, offset } });
@@ -40,6 +41,7 @@ async function fetchPage(offset: number): Promise<ReferencePage> {
 
 export default function ReferenceJobs() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -66,7 +68,7 @@ export default function ReferenceJobs() {
   if (state.user?.role !== 'center_head') {
     return (
       <Screen>
-        <AppHeader title="Reference Indexing" onBack={() => router.back()} />
+        <AppHeader title="Reference Indexing" onBack={goBack} />
         <Heading title="Access Restricted" />
         <Empty
           title="Centre Head Access Required"
@@ -149,7 +151,7 @@ export default function ReferenceJobs() {
       <AppHeader
         title="Knowledge Base Jobs"
         subtitle="RAG Reference Indexing"
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <Heading

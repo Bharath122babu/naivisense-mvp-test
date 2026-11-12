@@ -1,10 +1,21 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { DietPlan, Meal, HomePlanGuideline } from '../data/domain';
-import { Action, Heading, InlineError, Input, Panel, SectionHeading, Tag } from './Ui';
-import { Icon } from './Icons';
-import { color, round, space, typography } from '../theme/tokens';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { DietPlan, HomePlanGuideline, Meal } from '../data/domain';
 import { asMessage } from '../api/client';
+import { borders, colors, radius, space, typography, typographyStyles } from '../theme/tokens';
+import {
+  Button,
+  Card,
+  ConfirmationDialog,
+  DateField,
+  FormField,
+  InlineError,
+  NoticeBanner,
+  SectionHeader,
+  Tag,
+} from './Ui';
+import { Icon } from './Icons';
+import { normalizeGuidelineEntry, normalizeMealFood } from './child/helpers';
 
 export interface FoodItem {
   name: string;
@@ -22,7 +33,7 @@ export interface EditableMeal {
   instructions?: string;
   foods: FoodItem[];
   frequency: 'daily' | 'weekly';
-  days_of_week?: string[];
+  days_of_week?: (string | number)[];
 }
 
 export interface EditableDietData {
@@ -33,15 +44,16 @@ export interface EditableDietData {
   end_date: string;
   meals: EditableMeal[];
   general_guidelines: HomePlanGuideline[];
-  dos: string[];
-  donts: string[];
-  safety: string[];
+  dos: HomePlanGuideline[];
+  donts: HomePlanGuideline[];
+  safety: HomePlanGuideline[];
   caregiver_instructions: Record<string, string[]>;
 }
 
 interface EditableDietPlanProps {
   initialPlan?: Partial<DietPlan>;
   isDraft: boolean;
+  loggedMealIds?: Set<string>;
   onSave: (data: EditableDietData) => Promise<void>;
   onCancel: () => void;
   onRegenerate?: () => Promise<void>;
@@ -54,13 +66,42 @@ const MEAL_TIMES: readonly ('breakfast' | 'lunch' | 'dinner' | 'snack')[] = [
   'dinner',
 ];
 
+function toGuidelineObjects(
+  entries: unknown[] | undefined,
+  fallbackCategory: string,
+  defaults: HomePlanGuideline[]
+): HomePlanGuideline[] {
+  if (!Array.isArray(entries) || !entries.length) return defaults;
+  const out: HomePlanGuideline[] = [];
+  for (const item of entries) {
+    const normalized = normalizeGuidelineEntry(item);
+    if (!normalized) continue;
+    out.push({
+      category: normalized.category || fallbackCategory,
+      title: normalized.title || normalized.description.slice(0, 48),
+      description: normalized.description,
+    });
+  }
+  return out.length ? out : defaults;
+}
+
 export function EditableDietPlan({
   initialPlan,
   isDraft,
+  loggedMealIds,
   onSave,
   onCancel,
   onRegenerate,
 }: EditableDietPlanProps) {
+  const rawMealsById = useMemo(() => {
+    const map = new Map<string, Meal>();
+    for (const m of initialPlan?.meals ?? []) {
+      const id = String(m.meal_id ?? m.id ?? '').trim();
+      if (id) map.set(id, m);
+    }
+    return map;
+  }, [initialPlan?.meals]);
+
   const [title, setTitle] = useState(initialPlan?.title || 'Personalized Pediatric Nutrition Plan');
   const [notes, setNotes] = useState(initialPlan?.notes || initialPlan?.description || '');
 
@@ -76,83 +117,107 @@ export function EditableDietPlan({
     initialPlan?.end_date ? initialPlan.end_date.slice(0, 10) : defEnd
   );
 
-  // Parse initial meals
-  const initialMeals: EditableMeal[] = (initialPlan?.meals ?? []).map((m, idx) => {
-    const rawFoods = Array.isArray(m.foods) ? m.foods : [];
-    const foods: FoodItem[] = rawFoods.map((f) =>
-      typeof f === 'string' ? { name: f } : { name: f.name || 'Food item', portion: f.portion, notes: f.notes }
-    );
-    if (!foods.length) foods.push({ name: 'Balanced portion', portion: '1 serving' });
+  const [meals, setMeals] = useState<EditableMeal[]>(() => {
+    const mapped: EditableMeal[] = (initialPlan?.meals ?? []).map((m, idx) => {
+      const rawFoods = Array.isArray(m.foods) ? m.foods : [];
+      const foods: FoodItem[] = rawFoods.map((f) => normalizeMealFood(f));
+      if (!foods.length) foods.push({ name: 'Balanced portion', portion: '1 serving' });
 
-    let mt: 'breakfast' | 'lunch' | 'dinner' | 'snack' = 'breakfast';
-    const rawMt = (m.meal_time || m.time_of_day || '').toLowerCase();
-    if (rawMt === 'lunch') mt = 'lunch';
-    else if (rawMt === 'dinner') mt = 'dinner';
-    else if (rawMt === 'snack') mt = 'snack';
+      let mt: 'breakfast' | 'lunch' | 'dinner' | 'snack' = 'breakfast';
+      const rawMt = (m.meal_time || m.time_of_day || '').toLowerCase();
+      if (rawMt === 'lunch') mt = 'lunch';
+      else if (rawMt === 'dinner') mt = 'dinner';
+      else if (rawMt === 'snack') mt = 'snack';
 
-    return {
-      meal_id: m.meal_id || m.id || `meal-${idx + 1}`,
-      name: m.name || m.title || `Meal ${idx + 1}`,
-      meal_time: mt,
-      scheduled_time: m.scheduled_time || '08:30',
-      calories_approx: typeof m.calories_approx === 'number' ? m.calories_approx : 350,
-      description: m.description || '',
-      instructions: m.instructions || '',
-      foods,
-      frequency: (m.frequency as 'daily' | 'weekly') || 'daily',
-      days_of_week: Array.isArray(m.days_of_week) ? m.days_of_week.map(String) : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-    };
+      return {
+        meal_id: m.meal_id || m.id || `meal-${idx + 1}`,
+        name: m.name || m.title || `Meal ${idx + 1}`,
+        meal_time: mt,
+        scheduled_time: m.scheduled_time || '08:30',
+        calories_approx: typeof m.calories_approx === 'number' ? m.calories_approx : 350,
+        description: m.description || '',
+        instructions: m.instructions || '',
+        foods,
+        frequency: (m.frequency as 'daily' | 'weekly') || 'daily',
+        days_of_week: Array.isArray(m.days_of_week)
+          ? m.days_of_week
+          : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      };
+    });
+
+    if (!mapped.length) {
+      mapped.push({
+        meal_id: `meal-${Date.now()}-1`,
+        name: 'Morning Nourishment',
+        meal_time: 'breakfast',
+        scheduled_time: '08:30',
+        calories_approx: 350,
+        description: 'Balanced breakfast supporting sustained energy and focus.',
+        foods: [{ name: 'Fortified oatmeal or scrambled eggs', portion: '1 bowl' }],
+        frequency: 'daily',
+        days_of_week: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      });
+    }
+    return mapped;
   });
 
-  // Ensure at least 1 meal
-  if (!initialMeals.length) {
-    initialMeals.push({
-      meal_id: `meal-${Date.now()}-1`,
-      name: 'Morning Nourishment',
-      meal_time: 'breakfast',
-      scheduled_time: '08:30',
-      calories_approx: 350,
-      description: 'High-protein breakfast to support attention and sustained energy.',
-      foods: [{ name: 'Scrambled eggs or fortified oatmeal', portion: '1 bowl' }],
-      frequency: 'daily',
-      days_of_week: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-    });
-  }
+  // Backend `_validate_diet` validates general_guidelines, dos, donts, and safety with `allow_strings=False`.
+  const [guidelines, setGuidelines] = useState<HomePlanGuideline[]>(() =>
+    toGuidelineObjects(initialPlan?.general_guidelines, 'sensory', [
+      {
+        category: 'sensory',
+        title: 'Texture Pacing',
+        description: 'Introduce familiar textures alongside new foods gradually.',
+      },
+    ])
+  );
 
-  const [meals, setMeals] = useState<EditableMeal[]>(initialMeals);
-
-  // Dos and Donts
-  const [dos, setDos] = useState<string[]>(
-    initialPlan?.dos ?? ['Encourage independent self-feeding with child-friendly cutlery', 'Maintain consistent meal times']
+  const [dos, setDos] = useState<HomePlanGuideline[]>(() =>
+    toGuidelineObjects(initialPlan?.dos, 'feeding', [
+      {
+        category: 'feeding',
+        title: 'Consistent Routine',
+        description: 'Maintain consistent meal times with calm encouragement.',
+      },
+    ])
   );
   const [newDo, setNewDo] = useState('');
 
-  const [donts, setDonts] = useState<string[]>(
-    initialPlan?.donts ?? ['Do not force food intake during sensory distress', 'Avoid screen time during meals']
+  const [donts, setDonts] = useState<HomePlanGuideline[]>(() =>
+    toGuidelineObjects(initialPlan?.donts, 'restriction', [
+      {
+        category: 'restriction',
+        title: 'Avoid Pressure',
+        description: 'Do not force food intake during sensory overload.',
+      },
+    ])
   );
   const [newDont, setNewDont] = useState('');
 
-  // Safety
-  const [safety, setSafety] = useState<string[]>(
-    initialPlan?.safety ?? ['Verify all allergens before food preparation', 'Cut foods into small manageable bites']
+  const [safety, setSafety] = useState<HomePlanGuideline[]>(() =>
+    toGuidelineObjects(initialPlan?.safety, 'safety', [
+      {
+        category: 'safety',
+        title: 'Allergen Check',
+        description: 'Verify allergens and cut foods into small manageable pieces.',
+      },
+    ])
   );
   const [newSafety, setNewSafety] = useState('');
 
-  // Guidelines
-  const [guidelines, setGuidelines] = useState<HomePlanGuideline[]>(
-    initialPlan?.general_guidelines ?? [
-      { category: 'sensory', title: 'Sensory Texture Introduction', description: 'Introduce single-ingredient purees or soft finger foods gradually.' },
-    ]
-  );
-  const [newGuideTitle, setNewGuideTitle] = useState('');
-  const [newGuideDesc, setNewGuideDesc] = useState('');
-
   const [saving, setSaving] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const isMealLocked = (mealId: string) =>
+    !isDraft && Boolean(loggedMealIds && loggedMealIds.has(mealId));
+
   const addMeal = () => {
+    setLimitNotice(null);
     if (meals.length >= 8) {
-      Alert.alert('Maximum Meals Reached', 'A diet plan cannot contain more than 8 meals per day.');
+      setLimitNotice('A nutrition plan supports up to 8 daily meals.');
       return;
     }
     const idx = meals.length + 1;
@@ -165,7 +230,7 @@ export function EditableDietPlan({
         scheduled_time: '16:00',
         calories_approx: 200,
         description: 'Nutritious snack portion.',
-        foods: [{ name: 'Fresh sliced fruit or yogurt', portion: '1 small cup' }],
+        foods: [{ name: 'Sliced soft fruit or yogurt', portion: '1 small cup' }],
         frequency: 'daily',
         days_of_week: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
       },
@@ -173,37 +238,43 @@ export function EditableDietPlan({
   };
 
   const removeMeal = (index: number) => {
+    setLimitNotice(null);
+    const target = meals[index];
+    if (!target) return;
+    if (isMealLocked(target.meal_id)) {
+      setLimitNotice('Meals with recorded progress logs cannot be removed from an active plan.');
+      return;
+    }
     if (meals.length <= 1) {
-      Alert.alert('Required Meal', 'A diet plan must contain at least 1 meal.');
+      setLimitNotice('A clinical diet plan must contain at least 1 scheduled meal.');
       return;
     }
     setMeals(meals.filter((_, i) => i !== index));
   };
 
   const updateMeal = (index: number, patch: Partial<EditableMeal>) => {
+    const current = meals[index];
+    if (!current || isMealLocked(current.meal_id)) return;
     const next = [...meals];
-    const current = next[index];
-    if (!current) return;
     next[index] = { ...current, ...patch };
     setMeals(next);
   };
 
   const addFood = (mealIdx: number, name: string) => {
-    if (!name.trim()) return;
     const current = meals[mealIdx];
-    if (!current) return;
-    const foods = [...current.foods, { name: name.trim() }];
-    updateMeal(mealIdx, { foods });
+    if (!current || isMealLocked(current.meal_id) || !name.trim()) return;
+    updateMeal(mealIdx, { foods: [...current.foods, { name: name.trim() }] });
   };
 
   const removeFood = (mealIdx: number, foodIdx: number) => {
+    setLimitNotice(null);
     const current = meals[mealIdx];
-    if (!current || current.foods.length <= 1) {
-      Alert.alert('Required Food', 'Each meal must have at least one food item.');
+    if (!current || isMealLocked(current.meal_id)) return;
+    if (current.foods.length <= 1) {
+      setLimitNotice('Each meal must list at least one food item.');
       return;
     }
-    const foods = current.foods.filter((_, i) => i !== foodIdx);
-    updateMeal(mealIdx, { foods });
+    updateMeal(mealIdx, { foods: current.foods.filter((_, i) => i !== foodIdx) });
   };
 
   const submit = async () => {
@@ -215,7 +286,7 @@ export function EditableDietPlan({
       setError('Start date and end date are required.');
       return;
     }
-    if (new Date(endDate) <= new Date(startDate)) {
+    if (new Date(`${endDate}T23:59:59.000Z`) <= new Date(`${startDate}T00:00:00.000Z`)) {
       setError('End date must be after start date.');
       return;
     }
@@ -235,6 +306,16 @@ export function EditableDietPlan({
       }
     }
 
+    const serializedMeals: EditableMeal[] = meals.map((meal) => {
+      if (isMealLocked(meal.meal_id)) {
+        const original = rawMealsById.get(meal.meal_id);
+        if (original) {
+          return original as unknown as EditableMeal;
+        }
+      }
+      return meal;
+    });
+
     setError(null);
     setSaving(true);
     try {
@@ -242,16 +323,17 @@ export function EditableDietPlan({
         title: title.trim(),
         description: notes.trim(),
         notes: notes.trim(),
-        start_date: new Date(startDate).toISOString(),
-        end_date: new Date(endDate).toISOString(),
-        meals,
+        start_date: `${startDate}T00:00:00.000Z`,
+        end_date: `${endDate}T23:59:59.000Z`,
+        meals: serializedMeals,
         general_guidelines: guidelines,
         dos,
         donts,
         safety,
         caregiver_instructions: {
-          feeding_support: dos,
-          hydration: ['Offer water between meals'],
+          ...(initialPlan?.caregiver_instructions ?? {}),
+          feeding_support: dos.map((d) => d.description || d.title),
+          hydration: initialPlan?.caregiver_instructions?.hydration ?? ['Offer water steadily between meals'],
         },
       };
       await onSave(payload);
@@ -262,275 +344,424 @@ export function EditableDietPlan({
     }
   };
 
+  const handleConfirmRegenerate = async () => {
+    if (!onRegenerate) return;
+    setConfirmRegenerate(false);
+    setRegenerating(true);
+    setError(null);
+    try {
+      await onRegenerate();
+    } catch (e) {
+      setError(asMessage(e));
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   return (
-    <Panel style={styles.editorContainer}>
-      <View style={styles.topHeader}>
-        <Heading
-          eyebrow={isDraft ? 'AI Nutrition Draft' : 'Active Clinical Plan'}
-          title={isDraft ? 'Review & Edit Diet Plan' : 'Modify Nutrition Plan'}
-          description="Adjust meals, food items, scheduled times, and clinical feeding guidance."
-        />
+    <Card variant="clinical" style={localStyles.editorCard}>
+      <View style={localStyles.headerRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={localStyles.editorTitle}>
+            {isDraft ? 'Review & Edit AI Diet Draft' : 'Modify Active Nutrition Plan'}
+          </Text>
+          <Text style={localStyles.editorSubtitle}>
+            {isDraft
+              ? 'Refine meals, portions, allergens, and caregiver feeding guidance before sign-off.'
+              : 'Updates the active nutrition plan directly. Meals with existing logs are locked to preserve history.'}
+          </Text>
+        </View>
         <Tag tone={isDraft ? 'amber' : 'teal'} size="compact">
-          {isDraft ? 'Draft Status' : 'Approved Plan'}
+          {isDraft ? 'Draft Mode' : 'Approved Plan'}
         </Tag>
       </View>
 
-      <Input label="Plan Title" value={title} onChange={setTitle} placeholder="e.g. Pediatric Nutrition Plan" />
-      <Input label="Clinical Diet Notes" value={notes} onChange={setNotes} multiline placeholder="General feeding goals and caregiver guidance" />
+      <FormField
+        label="Plan Title"
+        value={title}
+        onChange={setTitle}
+        placeholder="e.g. Pediatric Nutrition Plan"
+        required
+      />
+      <FormField
+        label="Clinical Diet Notes"
+        value={notes}
+        onChange={setNotes}
+        type="multiline"
+        placeholder="Sensory feeding adaptations, calorie objectives, and clinical notes..."
+      />
 
-      <View style={styles.datesRow}>
-        <View style={{ flex: 1 }}>
-          <Input label="Start Date (YYYY-MM-DD)" value={startDate} onChange={setStartDate} placeholder="YYYY-MM-DD" />
+      <View style={localStyles.datesRow}>
+        <View style={localStyles.halfCol}>
+          <DateField label="Start Date" value={startDate} onChange={setStartDate} allowTodayAction={false} required />
         </View>
-        <View style={{ flex: 1 }}>
-          <Input label="End Date (YYYY-MM-DD)" value={endDate} onChange={setEndDate} placeholder="YYYY-MM-DD" />
+        <View style={localStyles.halfCol}>
+          <DateField label="End Date" value={endDate} onChange={setEndDate} allowTodayAction={false} required />
         </View>
       </View>
 
-      {/* Meals Section */}
-      <SectionHeading count={meals.length}>Planned Meals & Schedules</SectionHeading>
-      {meals.map((meal, mIdx) => (
-        <Panel key={meal.meal_id} style={styles.mealCard}>
-          <View style={styles.mealHeaderRow}>
-            <Text style={styles.mealIndexLabel}>Meal {mIdx + 1}</Text>
-            {meals.length > 1 && (
-              <Pressable
-                onPress={() => removeMeal(mIdx)}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove meal ${mIdx + 1}`}
-                style={styles.removeMealBtn}
-              >
-                <Icon name="x" size={16} color={color.danger} />
-                <Text style={styles.removeMealText}>Remove</Text>
-              </Pressable>
-            )}
-          </View>
+      <SectionHeader title="Planned Meals & Schedules" count={meals.length} style={{ marginTop: space.md }} />
+      {limitNotice ? (
+        <NoticeBanner tone="warning" title="Meal constraint" message={limitNotice} />
+      ) : null}
 
-          <Input
-            label="Meal Name"
-            value={meal.name}
-            onChange={(v) => updateMeal(mIdx, { name: v })}
-            placeholder="e.g. High-Protein Breakfast"
-          />
-
-          {/* Meal Time Selector */}
-          <Text style={styles.subLabel}>Meal Category</Text>
-          <View style={styles.chipRow}>
-            {MEAL_TIMES.map((timeKey) => {
-              const active = meal.meal_time === timeKey;
-              return (
-                <Pressable
-                  key={timeKey}
-                  onPress={() => updateMeal(mIdx, { meal_time: timeKey })}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {timeKey.charAt(0).toUpperCase() + timeKey.slice(1)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={styles.datesRow}>
-            <View style={{ flex: 1 }}>
-              <Input
-                label="Scheduled Time"
-                value={meal.scheduled_time ?? '08:30'}
-                onChange={(v) => updateMeal(mIdx, { scheduled_time: v })}
-                placeholder="HH:MM (e.g. 08:30)"
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Input
-                label="Approx. Calories (kcal)"
-                value={String(meal.calories_approx ?? 300)}
-                onChange={(v) => updateMeal(mIdx, { calories_approx: parseInt(v, 10) || 0 })}
-                keyboardType="number-pad"
-              />
-            </View>
-          </View>
-
-          <Input
-            label="Meal Description & Sensory Notes"
-            value={meal.description ?? ''}
-            onChange={(v) => updateMeal(mIdx, { description: v })}
-            multiline
-            placeholder="e.g. Pureed texture, avoid excessive crunch."
-          />
-
-          {/* Foods list */}
-          <Text style={styles.subLabel}>Food Items in this Meal</Text>
-          {meal.foods.map((food, fIdx) => (
-            <View key={fIdx} style={styles.foodRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.foodName}>{food.name}</Text>
-                {food.portion ? <Text style={styles.foodPortion}>Portion: {food.portion}</Text> : null}
+      {meals.map((meal, mIdx) => {
+        const locked = isMealLocked(meal.meal_id);
+        return (
+          <Card key={meal.meal_id} variant="information" padding="compact" style={localStyles.mealCard}>
+            <View style={localStyles.mealHeaderRow}>
+              <View style={localStyles.mealBadgeGroup}>
+                <Text style={localStyles.mealIndexLabel}>Meal #{mIdx + 1}</Text>
+                {locked ? (
+                  <Tag tone="amber" size="compact" icon="lock">
+                    Logged · Immutable
+                  </Tag>
+                ) : null}
               </View>
-              {meal.foods.length > 1 && (
-                <Pressable onPress={() => removeFood(mIdx, fIdx)} style={styles.removeFoodBtn}>
-                  <Icon name="x" size={14} color={color.danger} />
+              {meals.length > 1 && !locked ? (
+                <Pressable
+                  onPress={() => removeMeal(mIdx)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove meal ${mIdx + 1}`}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={localStyles.removeMealBtn}
+                >
+                  <Icon name="trash" size={14} color={colors.error} />
+                  <Text style={localStyles.removeMealText}>Remove</Text>
                 </Pressable>
-              )}
+              ) : null}
             </View>
-          ))}
-          <NewFoodInput onAdd={(item) => addFood(mIdx, item)} />
-        </Panel>
-      ))}
 
-      <View style={{ marginTop: space.sm, marginBottom: space.lg }}>
-        <Action label="Add Meal to Plan" icon="plus" secondary onPress={addMeal} />
+            <FormField
+              label="Meal Name"
+              value={meal.name}
+              onChange={(v) => updateMeal(mIdx, { name: v })}
+              placeholder="e.g. High-Protein Breakfast"
+              disabled={locked}
+              required
+            />
+
+            <Text style={localStyles.subLabel}>Meal Category</Text>
+            <View style={localStyles.chipRow}>
+              {MEAL_TIMES.map((timeKey) => {
+                const active = meal.meal_time === timeKey;
+                return (
+                  <Pressable
+                    key={timeKey}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active, disabled: locked }}
+                    disabled={locked}
+                    onPress={() => updateMeal(mIdx, { meal_time: timeKey })}
+                    style={[
+                      localStyles.chip,
+                      active && localStyles.chipActive,
+                      locked && localStyles.chipDisabled,
+                    ]}
+                  >
+                    <Text style={[localStyles.chipText, active && localStyles.chipTextActive]}>
+                      {timeKey.charAt(0).toUpperCase() + timeKey.slice(1)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={localStyles.datesRow}>
+              <View style={localStyles.halfCol}>
+                <FormField
+                  label="Scheduled Time"
+                  value={meal.scheduled_time ?? '08:30'}
+                  onChange={(v) => updateMeal(mIdx, { scheduled_time: v })}
+                  placeholder="HH:MM (e.g. 08:30)"
+                  disabled={locked}
+                />
+              </View>
+              <View style={localStyles.halfCol}>
+                <FormField
+                  label="Approx. Calories (kcal)"
+                  value={String(meal.calories_approx ?? 300)}
+                  onChange={(v) =>
+                    updateMeal(mIdx, { calories_approx: parseInt(v.replace(/[^\d]/g, ''), 10) || 0 })
+                  }
+                  type="number"
+                  disabled={locked}
+                />
+              </View>
+            </View>
+
+            <FormField
+              label="Meal Description & Sensory Notes"
+              value={meal.description ?? ''}
+              onChange={(v) => updateMeal(mIdx, { description: v })}
+              type="multiline"
+              placeholder="e.g. Soft texture, serve lukewarm..."
+              disabled={locked}
+            />
+
+            <Text style={localStyles.subLabel}>Food Items</Text>
+            {meal.foods.map((food, fIdx) => (
+              <View key={fIdx} style={localStyles.foodRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={localStyles.foodName}>{food.name}</Text>
+                  {food.portion ? <Text style={localStyles.foodPortion}>Portion: {food.portion}</Text> : null}
+                </View>
+                {meal.foods.length > 1 && !locked ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove food ${food.name}`}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() => removeFood(mIdx, fIdx)}
+                  >
+                    <Icon name="x" size={16} color={colors.error} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+            {!locked ? <NewFoodInput onAdd={(item) => addFood(mIdx, item)} /> : null}
+          </Card>
+        );
+      })}
+
+      <View style={{ marginTop: space.xs, marginBottom: space.md }}>
+        <Button label="Add Meal to Plan" variant="secondary" size="small" leadingIcon="plus" fullWidth={false} onPress={addMeal} />
       </View>
 
-      {/* Clinical Feeding Guidelines */}
-      <SectionHeading>Feeding Guidance & Do's / Don'ts</SectionHeading>
-      <Panel>
-        <Text style={styles.subLabel}>Positive Feeding Do's</Text>
+      <SectionHeader title="Feeding Guidance & Allergen Safety" />
+      <Card variant="standard">
+        <Text style={localStyles.subLabel}>Recommended Feeding Practices (Do's)</Text>
         {dos.map((item, i) => (
-          <View key={i} style={styles.bulletRow}>
-            <Icon name="check-circle" size={16} color={color.teal} />
-            <Text style={styles.bulletText}>{item}</Text>
-            <Pressable onPress={() => setDos(dos.filter((_, idx) => idx !== i))}>
-              <Icon name="x" size={14} color={color.inkMuted} />
+          <View key={`do-${i}`} style={localStyles.bulletRow}>
+            <Icon name="check-circle" size={16} color={colors.accent} />
+            <Text style={localStyles.bulletText}>{item.description || item.title}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Remove feeding guideline"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => setDos(dos.filter((_, idx) => idx !== i))}
+            >
+              <Icon name="x" size={14} color={colors.textSecondary} />
             </Pressable>
           </View>
         ))}
-        <AddItemInput placeholder="Add a positive feeding guideline..." onAdd={(v) => setDos([...dos, v])} />
+        <AddGuidelineInput
+          label="Add Positive Feeding Practice"
+          placeholder="e.g. Offer small frequent sips"
+          onAdd={(text) =>
+            setDos([...dos, { category: 'feeding', title: text.slice(0, 48), description: text }])
+          }
+        />
 
-        <Text style={[styles.subLabel, { marginTop: space.md }]}>Feeding Don'ts & Triggers</Text>
+        <Text style={[localStyles.subLabel, { marginTop: space.md }]}>Avoid / Food Triggers (Don'ts)</Text>
         {donts.map((item, i) => (
-          <View key={i} style={styles.bulletRow}>
-            <Icon name="x" size={16} color={color.danger} />
-            <Text style={styles.bulletText}>{item}</Text>
-            <Pressable onPress={() => setDonts(donts.filter((_, idx) => idx !== i))}>
-              <Icon name="x" size={14} color={color.inkMuted} />
+          <View key={`dont-${i}`} style={localStyles.bulletRow}>
+            <Icon name="minus-circle" size={16} color={colors.warning} />
+            <Text style={localStyles.bulletText}>{item.description || item.title}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Remove feeding restriction"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => setDonts(donts.filter((_, idx) => idx !== i))}
+            >
+              <Icon name="x" size={14} color={colors.textSecondary} />
             </Pressable>
           </View>
         ))}
-        <AddItemInput placeholder="Add a feeding restriction or trigger..." onAdd={(v) => setDonts([...donts, v])} />
+        <AddGuidelineInput
+          label="Add Restriction or Trigger"
+          placeholder="e.g. Avoid crunchy nuts and choking hazards"
+          onAdd={(text) =>
+            setDonts([...donts, { category: 'restriction', title: text.slice(0, 48), description: text }])
+          }
+        />
 
-        <Text style={[styles.subLabel, { marginTop: space.md }]}>Safety & Choking Prevention</Text>
+        <Text style={[localStyles.subLabel, { marginTop: space.md }]}>Safety & Choking Prevention</Text>
         {safety.map((item, i) => (
-          <View key={i} style={styles.bulletRow}>
-            <Icon name="activity" size={16} color={color.warning} />
-            <Text style={styles.bulletText}>{item}</Text>
-            <Pressable onPress={() => setSafety(safety.filter((_, idx) => idx !== i))}>
-              <Icon name="x" size={14} color={color.inkMuted} />
+          <View key={`safe-${i}`} style={localStyles.bulletRow}>
+            <Icon name="shield" size={16} color={colors.error} />
+            <Text style={localStyles.bulletText}>{item.description || item.title}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Remove safety rule"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => setSafety(safety.filter((_, idx) => idx !== i))}
+            >
+              <Icon name="x" size={14} color={colors.textSecondary} />
             </Pressable>
           </View>
         ))}
-        <AddItemInput placeholder="Add a safety protocol..." onAdd={(v) => setSafety([...safety, v])} />
-      </Panel>
+        <AddGuidelineInput
+          label="Add Safety Protocol"
+          placeholder="e.g. Child remains seated upright during meals"
+          onAdd={(text) =>
+            setSafety([...safety, { category: 'safety', title: text.slice(0, 48), description: text }])
+          }
+        />
+      </Card>
 
       <InlineError message={error} />
 
-      {/* Action Footer */}
-      <View style={styles.actionsFooter}>
-        <Action label={saving ? 'Saving...' : isDraft ? 'Save & Review Draft' : 'Update Active Diet Plan'} busy={saving} onPress={() => void submit()} />
-        {onRegenerate && (
-          <Action label="Regenerate with AI" secondary icon="refresh" onPress={() => void onRegenerate()} />
-        )}
-        <Action label="Cancel & Exit" secondary onPress={onCancel} />
+      <View style={localStyles.actionsFooter}>
+        <Button label="Cancel" variant="outline" size="small" fullWidth={false} onPress={onCancel} disabled={saving} />
+        {onRegenerate ? (
+          <Button
+            label={regenerating ? 'Regenerating…' : 'Regenerate Draft'}
+            variant="secondary"
+            size="small"
+            leadingIcon="refresh"
+            fullWidth={false}
+            loading={regenerating}
+            disabled={saving}
+            onPress={() => setConfirmRegenerate(true)}
+          />
+        ) : null}
+        <Button
+          label={saving ? 'Saving…' : isDraft ? 'Save Draft' : 'Save Active Diet Plan'}
+          variant="primary"
+          size="small"
+          leadingIcon="check"
+          fullWidth={false}
+          loading={saving}
+          onPress={() => void submit()}
+        />
       </View>
-    </Panel>
+
+      <ConfirmationDialog
+        visible={confirmRegenerate}
+        title="Regenerate AI Nutrition Draft?"
+        message="Generates a new nutrition draft using updated allergies and sensory notes without replacing the currently active plan."
+        confirmLabel="Regenerate Draft"
+        loading={regenerating}
+        onConfirm={() => void handleConfirmRegenerate()}
+        onCancel={() => setConfirmRegenerate(false)}
+      />
+    </Card>
   );
 }
 
 function NewFoodInput({ onAdd }: { onAdd: (name: string) => void }) {
   const [text, setText] = useState('');
   return (
-    <View style={styles.newFoodRow}>
+    <View style={localStyles.addRow}>
       <View style={{ flex: 1 }}>
-        <Input label="" placeholder="e.g. Steamed sweet potato (1/2 cup)" value={text} onChange={setText} />
+        <FormField
+          label="Add Food Item"
+          placeholder="e.g. Steamed sweet potato (1/2 cup)"
+          value={text}
+          onChange={setText}
+        />
       </View>
-      <Pressable
+      <Button
+        label="Add Food"
+        variant="secondary"
+        size="small"
+        fullWidth={false}
+        disabled={!text.trim()}
         onPress={() => {
           if (text.trim()) {
             onAdd(text.trim());
             setText('');
           }
         }}
-        style={styles.addFoodBtn}
-      >
-        <Text style={styles.addFoodBtnText}>Add Food</Text>
-      </Pressable>
+      />
     </View>
   );
 }
 
-function AddItemInput({ placeholder, onAdd }: { placeholder: string; onAdd: (val: string) => void }) {
+function AddGuidelineInput({
+  label,
+  placeholder,
+  onAdd,
+}: {
+  label: string;
+  placeholder: string;
+  onAdd: (val: string) => void;
+}) {
   const [val, setVal] = useState('');
   return (
-    <View style={styles.addItemRow}>
+    <View style={localStyles.addRow}>
       <View style={{ flex: 1 }}>
-        <Input label="" placeholder={placeholder} value={val} onChange={setVal} />
+        <FormField label={label} placeholder={placeholder} value={val} onChange={setVal} />
       </View>
-      <Pressable
+      <Button
+        label="Add"
+        variant="outline"
+        size="small"
+        fullWidth={false}
+        disabled={!val.trim()}
         onPress={() => {
           if (val.trim()) {
             onAdd(val.trim());
             setVal('');
           }
         }}
-        style={styles.addItemBtn}
-      >
-        <Text style={styles.addItemBtnText}>Add</Text>
-      </Pressable>
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  editorContainer: {
-    padding: space.md,
-    borderRadius: round.lg,
-    backgroundColor: color.surface,
+const localStyles = StyleSheet.create({
+  editorCard: {
+    marginBottom: space.lg,
   },
-  topHeader: {
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: space.md,
     marginBottom: space.md,
+  },
+  editorTitle: {
+    ...typographyStyles.sectionTitle,
+  },
+  editorSubtitle: {
+    ...typographyStyles.caption,
+    marginTop: space.xxs,
   },
   datesRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: space.md,
   },
+  halfCol: {
+    flex: 1,
+    minWidth: 150,
+  },
   mealCard: {
-    backgroundColor: color.surfaceMuted,
-    borderRadius: round.md,
-    padding: space.md,
     marginBottom: space.md,
-    borderWidth: 1,
-    borderColor: color.border,
   },
   mealHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: space.sm,
     marginBottom: space.xs,
   },
+  mealBadgeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    flexWrap: 'wrap',
+  },
   mealIndexLabel: {
-    fontSize: typography.size.callout,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
+    color: colors.primary,
   },
   removeMealBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    gap: space.xs,
+    paddingHorizontal: space.xs,
+    paddingVertical: space.xxs,
   },
   removeMealText: {
-    fontSize: typography.size.tiny,
-    color: color.danger,
-    fontWeight: typography.weight.bold,
+    ...typographyStyles.caption,
+    color: colors.error,
+    fontWeight: typography.weight.semibold,
   },
   subLabel: {
-    fontSize: typography.size.tiny,
-    fontWeight: typography.weight.bold,
-    color: color.inkSecondary,
+    ...typographyStyles.label,
     marginTop: space.sm,
     marginBottom: space.xs,
-    textTransform: 'uppercase',
   },
   chipRow: {
     flexDirection: 'row',
@@ -540,100 +771,72 @@ const styles = StyleSheet.create({
   },
   chip: {
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: round.full,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
+    paddingHorizontal: space.md,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
   },
   chipActive: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primary,
+    backgroundColor: colors.surfaceSoftTeal,
+    borderColor: colors.accent,
+  },
+  chipDisabled: {
+    opacity: 0.6,
   },
   chipText: {
-    fontSize: typography.size.small,
-    color: color.inkSecondary,
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.medium,
   },
   chipTextActive: {
-    color: color.primary,
-    fontWeight: typography.weight.bold,
+    color: colors.accentDeep,
+    fontWeight: typography.weight.semibold,
   },
   foodRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: color.surface,
+    backgroundColor: colors.surface,
     padding: space.sm,
-    borderRadius: round.sm,
-    borderWidth: 1,
-    borderColor: color.border,
-    marginBottom: 6,
+    borderRadius: radius.sm,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    marginBottom: space.xs,
   },
   foodName: {
-    fontSize: typography.size.body,
-    fontWeight: typography.weight.medium,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
+    fontSize: typography.size.sub,
   },
   foodPortion: {
-    fontSize: typography.size.tiny,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
   },
-  removeFoodBtn: {
-    padding: 6,
-  },
-  newFoodRow: {
+  addRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: space.sm,
     marginTop: space.xs,
-  },
-  addFoodBtn: {
-    backgroundColor: color.teal,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: round.md,
-    alignSelf: 'flex-end',
-    marginBottom: 4,
-  },
-  addFoodBtnText: {
-    color: color.inkInverse,
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.bold,
   },
   bulletRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    backgroundColor: color.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     padding: space.sm,
-    borderRadius: round.sm,
-    marginBottom: 6,
+    borderRadius: radius.sm,
+    marginBottom: space.xs,
   },
   bulletText: {
+    ...typographyStyles.bodySecondary,
+    color: colors.textPrimary,
     flex: 1,
-    fontSize: typography.size.body,
-    color: color.ink,
-  },
-  addItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    marginTop: space.xs,
-  },
-  addItemBtn: {
-    backgroundColor: color.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: round.md,
-    alignSelf: 'flex-end',
-    marginBottom: 4,
-  },
-  addItemBtnText: {
-    color: color.inkInverse,
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.bold,
   },
   actionsFooter: {
-    marginTop: space.lg,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
     gap: space.sm,
+    marginTop: space.lg,
+    paddingTop: space.md,
+    borderTopWidth: borders.thin,
+    borderTopColor: colors.borderSubtle,
   },
 });

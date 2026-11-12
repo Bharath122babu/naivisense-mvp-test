@@ -23,6 +23,7 @@ import {
 } from '../../src/components/Ui';
 import { Icon } from '../../src/components/Icons';
 import { color, round, space, typography } from '../../src/theme/tokens';
+import { useSafeBack } from '../../src/navigation/back';
 
 const CATEGORIES = [
   { key: 'tantrum', label: 'Tantrum', tone: 'red' as Tone },
@@ -35,6 +36,7 @@ const CATEGORIES = [
 
 export default function ConcernsScreen() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const { state } = useAuth();
   const user = state.user!;
   const role = user.role;
@@ -139,7 +141,7 @@ export default function ConcernsScreen() {
       <AppHeader
         title="Clinical Concern Management"
         subtitle="Review, supervise, and resolve caregiver and therapy concerns."
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       {/* Action Header */}

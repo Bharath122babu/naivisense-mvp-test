@@ -102,7 +102,7 @@ export function VoiceDictationButton({
           <Icon
             name="activity"
             size={16}
-            color={isListening ? '#FFFFFF' : color.primary}
+            color={isListening ? color.inkInverse : color.primary}
           />
         </Pressable>
       </Animated.View>
