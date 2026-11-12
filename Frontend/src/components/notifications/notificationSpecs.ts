@@ -16,11 +16,22 @@ export interface NotificationCategoryMeta {
   tone: 'blue' | 'teal' | 'amber' | 'red' | 'neutral';
 }
 
-export interface NotificationDeepLinkTarget {
-  pathname: '/(app)/session/[id]' | '/(app)/child/[id]' | '/(app)/centres';
-  params?: Record<string, string>;
-  actionLabel: string;
-}
+export type NotificationDeepLinkTarget =
+  | {
+      pathname: '/(app)/session/[id]';
+      params: { id: string };
+      actionLabel: string;
+    }
+  | {
+      pathname: '/(app)/child/[id]';
+      params: { id: string; tab?: string };
+      actionLabel: string;
+    }
+  | {
+      pathname: '/(app)/centres';
+      params?: undefined;
+      actionLabel: string;
+    };
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 

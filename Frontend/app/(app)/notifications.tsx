@@ -1,168 +1,295 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useAuth } from '../../src/auth/AuthProvider';
 import { asMessage } from '../../src/api/client';
 import { data } from '../../src/data/repositories';
-import { prettyDate } from '../../src/data/domain';
-import { useRemote } from '../../src/hooks/useRemote';
+import type { Notice } from '../../src/data/domain';
+import { socketService } from '../../src/services/SocketService';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
   InlineError,
   LoadState,
-  Panel,
+  NoticeBanner,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SectionHeader,
   Tag,
-  styles,
 } from '../../src/components/Ui';
-import { color, radius, typography } from '../../src/theme/tokens';
-import { Icon } from '../../src/components/Icons';
+import {
+  NotificationFilter,
+  NotificationItem,
+  countUnreadNotifications,
+  filterNotifications,
+  isNotificationRead,
+  type NotificationCategoryKey,
+  type NotificationDeepLinkTarget,
+  type NotificationReadFilter,
+} from '../../src/components/notifications';
+import { colors, space, typographyStyles } from '../../src/theme/tokens';
 import { useSafeBack } from '../../src/navigation/back';
+
+const PAGE_SIZE = 25;
 
 export default function Notifications() {
   const router = useRouter();
   const goBack = useSafeBack();
-  const list = useRemote(() => data.utility.notifications(), []);
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const { state } = useAuth();
+  const role = state.user?.role;
 
-  async function markRead(id: string) {
-    setBusy(id);
-    setError(null);
+  const [items, setItems] = useState<Notice[]>([]);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const [readFilter, setReadFilter] = useState<NotificationReadFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<NotificationCategoryKey>('all');
+  const [busyId, setBusyId] = useState('');
+  const [markingAll, setMarkingAll] = useState(false);
+  const [confirmMarkAllOpen, setConfirmMarkAllOpen] = useState(false);
+  const [liveConnected, setLiveConnected] = useState(() => socketService.isConnected);
+
+  const loadNotifications = useCallback(async (offset = 0, append = false) => {
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      await data.utility.markNotificationRead(id);
-      await list.reload();
+      const res = await data.utility.notificationsPage(PAGE_SIZE, offset);
+      const rows = Array.isArray(res.data) ? res.data : [];
+      const rawNext = res.headers.get('x-next-offset');
+      const parsedNext = rawNext !== null && /^\d+$/.test(rawNext) ? Number(rawNext) : null;
+      setItems((prev) => {
+        if (!append) return rows;
+        const seen = new Set(prev.map((n) => n._id));
+        const merged = [...prev];
+        for (const r of rows) {
+          if (r._id && !seen.has(r._id)) merged.push(r);
+        }
+        return merged;
+      });
+      setNextOffset(parsedNext);
     } catch (e) {
       setError(asMessage(e));
     } finally {
-      setBusy('');
+      setLoading(false);
+      setLoadingMore(false);
     }
-  }
+  }, []);
 
-  const unreadCount = (list.data ?? []).filter((item) => !(item.is_read || item.read_at)).length;
+  useEffect(() => {
+    void loadNotifications(0, false);
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    const unsubNotice = socketService.on('notification', () => {
+      setLiveConnected(socketService.isConnected);
+      void loadNotifications(0, false);
+    });
+    const unsubReconnect = socketService.on('connectionRestored', () => {
+      setLiveConnected(true);
+      void loadNotifications(0, false);
+    });
+    return () => {
+      unsubNotice();
+      unsubReconnect();
+    };
+  }, [loadNotifications]);
+
+  const markRead = useCallback(async (id: string) => {
+    setBusyId(id);
+    setError(null);
+    setFeedback(null);
+    try {
+      await data.utility.markNotificationRead(id);
+      setItems((prev) =>
+        prev.map((item) =>
+          item._id === id ? { ...item, read: true, is_read: true } : item
+        )
+      );
+    } catch (e) {
+      setError(asMessage(e));
+    } finally {
+      setBusyId('');
+    }
+  }, []);
+
+  const markAllRead = async () => {
+    setConfirmMarkAllOpen(false);
+    const unread = items.filter((item) => !isNotificationRead(item));
+    if (!unread.length || markingAll) return;
+    setMarkingAll(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      for (const item of unread) {
+        await data.utility.markNotificationRead(item._id);
+      }
+      setItems((prev) => prev.map((item) => ({ ...item, read: true, is_read: true })));
+      setFeedback(`Marked ${unread.length} notification${unread.length === 1 ? '' : 's'} as read.`);
+    } catch (e) {
+      setError(asMessage(e));
+      await loadNotifications(0, false);
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const handleOpenTarget = async (notice: Notice, target: NotificationDeepLinkTarget) => {
+    if (!isNotificationRead(notice)) {
+      void data.utility
+        .markNotificationRead(notice._id)
+        .then(() => {
+          setItems((prev) =>
+            prev.map((item) =>
+              item._id === notice._id ? { ...item, read: true, is_read: true } : item
+            )
+          );
+        })
+        .catch(() => {
+          // Non-blocking mark-read on deep link tap
+        });
+    }
+    if (target.pathname === '/(app)/session/[id]') {
+      router.push({ pathname: target.pathname, params: target.params });
+    } else if (target.pathname === '/(app)/child/[id]') {
+      router.push({ pathname: target.pathname, params: target.params });
+    } else {
+      router.push(target.pathname);
+    }
+  };
+
+  const unreadCount = useMemo(() => countUnreadNotifications(items), [items]);
+  const visibleItems = useMemo(
+    () =>
+      filterNotifications(items, {
+        status: readFilter,
+        category: categoryFilter,
+      }),
+    [items, readFilter, categoryFilter]
+  );
 
   return (
-    <Screen>
-      <AppHeader
-        title="Notifications & Alerts"
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={loading && items.length > 0}
+          onRefresh={() => void loadNotifications(0, false)}
+          tintColor={colors.primary}
+        />
+      }
+    >
+      <PageHeader
+        eyebrow="Communications"
+        title="Notifications"
         subtitle={unreadCount > 0 ? `${unreadCount} unread notices` : 'All caught up'}
         onBack={goBack}
+        rightAction={
+          unreadCount > 0 ? (
+            <Button
+              label="Mark All Read"
+              variant="outline"
+              size="small"
+              leadingIcon="check"
+              fullWidth={false}
+              loading={markingAll}
+              onPress={() => setConfirmMarkAllOpen(true)}
+            />
+          ) : undefined
+        }
       />
 
-      <Heading
-        eyebrow="Communications"
-        title="Centre Alerts & Notices"
-        description="Official updates, appointment reminders, clinical verifications and care coordination notices from your centre."
+      <Card variant="standard" padding="compact">
+        <View style={localStyles.statusRow}>
+          <Tag tone={liveConnected ? 'teal' : 'neutral'} size="compact" icon="bell">
+            {liveConnected ? 'Live Sync Active' : 'Manual & Pull Refresh'}
+          </Tag>
+          <Text style={localStyles.syncHint}>
+            Appointment reminders, clinical alerts, and centre announcements synced with server read status.
+          </Text>
+        </View>
+      </Card>
+
+      {feedback ? <NoticeBanner tone="teal" title="Inbox Updated" message={feedback} /> : null}
+      <InlineError message={error} />
+
+      <NotificationFilter
+        readFilter={readFilter}
+        categoryFilter={categoryFilter}
+        totalCount={items.length}
+        unreadCount={unreadCount}
+        onChangeReadFilter={setReadFilter}
+        onChangeCategoryFilter={setCategoryFilter}
       />
 
-      <SectionHeading count={list.data?.length}>Recent Notices</SectionHeading>
+      <SectionHeader title="Centre Notices" count={visibleItems.length} />
 
-      <LoadState loading={list.loading} error={list.error} retry={() => void list.reload()}>
-        {list.data?.length ? (
-          <View style={{ gap: 8 }}>
-            {list.data.map((item) => {
-              const isRead = item.is_read || !!item.read_at;
-              return (
-                <Panel key={item._id} style={localStyles.noticeCard}>
-                  <View style={localStyles.noticeHeader}>
-                    <View style={localStyles.titleRow}>
-                      <View
-                        style={[
-                          localStyles.unreadIndicator,
-                          { backgroundColor: isRead ? 'transparent' : color.primary },
-                        ]}
-                      />
-                      <Text style={localStyles.noticeTitle}>
-                        {item.title || 'Centre Operational Update'}
-                      </Text>
-                    </View>
-                    <Tag tone={isRead ? 'neutral' : 'amber'}>
-                      {isRead ? 'READ' : 'NEW'}
-                    </Tag>
-                  </View>
+      <LoadState loading={loading && items.length === 0} error={error} retry={() => void loadNotifications(0, false)}>
+        {visibleItems.length > 0 ? (
+          <View style={localStyles.listStack}>
+            {visibleItems.map((item) => (
+              <NotificationItem
+                key={item._id}
+                notice={item}
+                role={role}
+                marking={busyId === item._id}
+                onMarkRead={(id) => void markRead(id)}
+                onOpenTarget={(notice, target) => void handleOpenTarget(notice, target)}
+              />
+            ))}
 
-                  <Text style={localStyles.noticeBody}>{item.body || item.message || ''}</Text>
-
-                  <View style={localStyles.noticeFooter}>
-                    <Text style={localStyles.noticeTimestamp}>{prettyDate(item.created_at)}</Text>
-                    {!isRead && (
-                      <Action
-                        label="Mark as Read"
-                        compact
-                        secondary
-                        busy={busy === item._id}
-                        onPress={() => void markRead(item._id)}
-                      />
-                    )}
-                  </View>
-                </Panel>
-              );
-            })}
+            {nextOffset !== null ? (
+              <Button
+                label={loadingMore ? 'Loading Older Notices…' : 'Load Older Notices'}
+                variant="outline"
+                loading={loadingMore}
+                onPress={() => void loadNotifications(nextOffset, true)}
+              />
+            ) : null}
           </View>
         ) : (
-          <Empty
-            title="No Notifications"
-            detail="Your inbox is clear. New clinical updates and appointment alerts will appear here."
+          <EmptyState
+            title={unreadCount === 0 && readFilter === 'unread' ? 'No Unread Notifications' : 'No Matching Notices'}
+            detail="New appointment reminders, clinical alerts, and review updates will appear here."
+            icon="bell"
           />
         )}
       </LoadState>
 
-      <InlineError message={error} />
-      <Action label="Refresh Inbox" secondary onPress={() => void list.reload()} />
+      <ConfirmationDialog
+        visible={confirmMarkAllOpen}
+        title="Mark All Notifications as Read?"
+        message={`Marks ${unreadCount} loaded unread notice${unreadCount === 1 ? '' : 's'} as read across your account.`}
+        confirmLabel="Mark All Read"
+        loading={markingAll}
+        onConfirm={() => void markAllRead()}
+        onCancel={() => setConfirmMarkAllOpen(false)}
+      />
     </Screen>
   );
 }
 
 const localStyles = StyleSheet.create({
-  noticeCard: {
-    padding: 16,
-    gap: 8,
-  },
-  noticeHeader: {
+  statusRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    gap: space.sm,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  syncHint: {
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
     flex: 1,
+    minWidth: 200,
   },
-  unreadIndicator: {
-    width: 8,
-    height: 8,
-    borderRadius: radius.full,
-  },
-  noticeTitle: {
-    fontFamily: typography.font,
-    fontSize: 15,
-    fontWeight: '700',
-    color: color.ink,
-    flex: 1,
-  },
-  noticeBody: {
-    fontFamily: typography.font,
-    fontSize: 14,
-    color: color.inkSecondary,
-    lineHeight: 20,
-    marginTop: 2,
-  },
-  noticeFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: color.divider,
-    marginTop: 4,
-  },
-  noticeTimestamp: {
-    fontFamily: typography.font,
-    fontSize: 12,
-    color: color.inkMuted,
+  listStack: {
+    gap: space.sm,
   },
 });

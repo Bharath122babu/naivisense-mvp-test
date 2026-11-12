@@ -22,9 +22,23 @@ export function sortMealsChronologically(meals?: Meal[] | null): Meal[] {
 
 export function extractMealFoodItems(meal: Meal): NormalizedFoodItem[] {
   if (!Array.isArray(meal.foods)) return [];
-  return meal.foods
-    .map((entry) => normalizeMealFood(entry))
-    .filter((entry) => Boolean(entry.name && entry.name.trim()));
+  const items: NormalizedFoodItem[] = [];
+  for (const entry of meal.foods) {
+    if (typeof entry === 'string') {
+      if (!entry.trim()) continue;
+    } else if (entry && typeof entry === 'object') {
+      const rec = entry as { name?: unknown; title?: unknown; item?: unknown };
+      const rawName = String(rec.name ?? rec.title ?? rec.item ?? '').trim();
+      if (!rawName) continue;
+    } else {
+      continue;
+    }
+    const normalized = normalizeMealFood(entry);
+    if (normalized.name && normalized.name.trim()) {
+      items.push(normalized);
+    }
+  }
+  return items;
 }
 
 export function formatMealTimingLabel(meal: Meal): string {

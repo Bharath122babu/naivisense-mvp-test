@@ -50,6 +50,7 @@ import {
 } from '../theme/tokens';
 import { Icon } from './Icons';
 import { Avatar, ConfirmationDialog } from './Ui';
+import { countUnreadNotifications } from './notifications/notificationSpecs';
 import {
   ShellLayoutContext,
   type ShellHeaderOverride,
@@ -492,8 +493,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     try {
       const notices = await data.utility.notifications();
       if (Array.isArray(notices)) {
-        const count = notices.filter((n) => !(n.is_read || n.read_at)).length;
-        setUnreadCount(count);
+        setUnreadCount(countUnreadNotifications(notices));
       }
     } catch {
       // Non-blocking badge sync: keep last known count on transient offline errors
@@ -510,8 +510,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       try {
         const notices = await data.utility.notifications();
         if (!cancelled && Array.isArray(notices)) {
-          const count = notices.filter((n) => !(n.is_read || n.read_at)).length;
-          setUnreadCount(count);
+          setUnreadCount(countUnreadNotifications(notices));
         }
       } catch {
         // Non-blocking badge sync

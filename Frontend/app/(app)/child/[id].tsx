@@ -56,8 +56,10 @@ function optional404<T>(load: () => Promise<T>): Promise<T | null> {
  * Enforces strict RBAC visibility, zero cross-role leaked endpoints, and domain-accurate clinical sub-workspaces.
  */
 export default function ChildProfileScreen() {
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; tab?: string | string[] }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  const requestedTab = typeof rawTab === 'string' ? rawTab.trim() : '';
   const id = typeof rawId === 'string' ? rawId.trim() : '';
   const validId = isValidObjectId(id);
 
@@ -72,8 +74,12 @@ export default function ChildProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
+    if (requestedTab && caps.tabs.some((tab) => tab.id === requestedTab)) {
+      setSelectedTab(requestedTab as ChildTabId);
+      return;
+    }
     setSelectedTab('overview');
-  }, [id]);
+  }, [id, requestedTab, caps.tabs]);
 
   useEffect(() => {
     if (caps.tabs.length > 0 && !caps.tabs.some((tab) => tab.id === selectedTab)) {
