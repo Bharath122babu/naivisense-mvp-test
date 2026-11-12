@@ -40,6 +40,12 @@
     "src/components/ui/specs.ts",
     "src/components/dashboards/helpers.ts",
     "src/components/child/helpers.ts",
+    "src/components/analytics/analyticsSpecs.ts",
+    "src/components/clinical/workflowSpecs.ts",
+    "src/components/ai/aiSpecs.ts",
+    "src/components/nutrition/nutritionSpecs.ts",
+    "src/components/media/mediaSpecs.ts",
+    "src/components/notifications/notificationSpecs.ts",
     "src/navigation/config.ts"
   ]
 }

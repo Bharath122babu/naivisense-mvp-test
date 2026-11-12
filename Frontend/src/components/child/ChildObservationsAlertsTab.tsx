@@ -19,6 +19,14 @@ import {
   StatusBadge,
   Tag,
 } from '../Ui';
+import { Icon } from '../Icons';
+import {
+  ALERT_CATEGORIES,
+  ALERT_PRIORITIES,
+  ALERT_SEVERITIES,
+  findAlertCategoryMeta,
+  validateAlertInput,
+} from '../clinical/workflowSpecs';
 import type { ChildProfileCapabilities } from './helpers';
 
 export interface ChildObservationsAlertsTabProps {
@@ -37,8 +45,6 @@ export interface ChildObservationsAlertsTabProps {
 
 const REVIEW_TYPES = ['monthly', 'quarterly', 'progress', 'discharge'] as const;
 const CONCERN_CATEGORIES = ['behavior', 'sensory', 'health', 'regression', 'activity', 'other'] as const;
-const ALERT_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
-const ALERT_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -98,9 +104,9 @@ export function ChildObservationsAlertsTab({
 
   // Section 3: Safety & Care Alerts state
   const [showAlertForm, setShowAlertForm] = useState(false);
-  const [alertCategory, setAlertCategory] = useState('care');
-  const [alertSeverity, setAlertSeverity] = useState<(typeof ALERT_SEVERITIES)[number]>('medium');
-  const [alertPriority, setAlertPriority] = useState<(typeof ALERT_PRIORITIES)[number]>('normal');
+  const [alertCategory, setAlertCategory] = useState<string>('fever');
+  const [alertSeverity, setAlertSeverity] = useState<'low' | 'medium' | 'high' | 'critical'>('high');
+  const [alertPriority, setAlertPriority] = useState<'low' | 'normal' | 'high' | 'urgent'>('normal');
   const [alertDesc, setAlertDesc] = useState('');
   const [confirmCreateAlert, setConfirmCreateAlert] = useState(false);
   const [resolvingAlertId, setResolvingAlertId] = useState<string | null>(null);
@@ -254,8 +260,15 @@ export function ChildObservationsAlertsTab({
   };
 
   const handleCreateAlert = async () => {
-    if (!alertDesc.trim()) {
-      setAlertError('Enter alert details before submitting.');
+    const validationErr = validateAlertInput({
+      type: alertCategory,
+      severity: alertSeverity,
+      priority: alertPriority,
+      description: alertDesc,
+    });
+    if (validationErr) {
+      setConfirmCreateAlert(false);
+      setAlertError(validationErr);
       return;
     }
     setConfirmCreateAlert(false);
@@ -265,10 +278,10 @@ export function ChildObservationsAlertsTab({
     try {
       await data.alerts.create(
         childId,
-        alertCategory.trim() || 'care',
+        alertCategory.trim() || 'other',
         alertSeverity,
         alertDesc.trim(),
-        alertCategory.trim() || 'care',
+        alertCategory.trim() || 'other',
         alertPriority
       );
       setAlertDesc('');
@@ -746,83 +759,161 @@ export function ChildObservationsAlertsTab({
           ) : null}
 
           {showAlertForm && caps.canCreateAlert ? (
-            <Card variant="information" style={localStyles.formCard}>
-              <FormField
-                label="Alert Category"
-                placeholder="e.g. care, sensory, safety, medical"
-                value={alertCategory}
-                onChange={setAlertCategory}
-              />
+            (() => {
+              const selectedMeta = findAlertCategoryMeta(alertCategory);
+              const trimmedLen = alertDesc.trim().length;
+              const descReady = trimmedLen >= 10;
 
-              <Text style={localStyles.subLabel}>Severity</Text>
-              <View style={localStyles.chipRow}>
-                {ALERT_SEVERITIES.map((sev) => {
-                  const active = alertSeverity === sev;
-                  return (
-                    <Pressable
-                      key={sev}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => setAlertSeverity(sev)}
-                      style={[localStyles.chip, active && localStyles.chipActive]}
-                    >
-                      <Text style={[localStyles.chipText, active && localStyles.chipTextActive]}>
-                        {sev.toUpperCase()}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              return (
+                <Card variant="information" style={localStyles.formCard}>
+                  <Text style={localStyles.subLabel}>Alert Category</Text>
+                  <View style={localStyles.alertGrid}>
+                    {ALERT_CATEGORIES.map((cat) => {
+                      const active = alertCategory === cat.key;
+                      return (
+                        <Pressable
+                          key={cat.key}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => {
+                            setAlertCategory(cat.key);
+                            setAlertSeverity(cat.defaultSeverity);
+                            setAlertError(null);
+                          }}
+                          style={[localStyles.alertTile, active && localStyles.alertTileActive]}
+                        >
+                          <View
+                            style={[
+                              localStyles.alertTileIcon,
+                              active && localStyles.alertTileIconActive,
+                            ]}
+                          >
+                            <Icon
+                              name={cat.icon}
+                              size={16}
+                              color={active ? colors.accentDeep : colors.textSecondary}
+                            />
+                          </View>
+                          <Text
+                            style={[
+                              localStyles.alertTileLabel,
+                              active && localStyles.alertTileLabelActive,
+                            ]}
+                            numberOfLines={2}
+                          >
+                            {cat.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
 
-              <Text style={localStyles.subLabel}>Response Priority</Text>
-              <View style={localStyles.chipRow}>
-                {ALERT_PRIORITIES.map((prio) => {
-                  const active = alertPriority === prio;
-                  return (
-                    <Pressable
-                      key={prio}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => setAlertPriority(prio)}
-                      style={[localStyles.chip, active && localStyles.chipActive]}
-                    >
-                      <Text style={[localStyles.chipText, active && localStyles.chipTextActive]}>
-                        {prio.toUpperCase()}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                  <NoticeBanner
+                    tone={
+                      selectedMeta.defaultSeverity === 'critical' ||
+                      selectedMeta.defaultSeverity === 'high'
+                        ? 'warning'
+                        : 'info'
+                    }
+                    title={selectedMeta.label}
+                    message={selectedMeta.guidance}
+                  />
 
-              <FormField
-                label="Alert Description"
-                placeholder="Detail the urgent observation, incident, or immediate safety note..."
-                value={alertDesc}
-                onChange={setAlertDesc}
-                type="multiline"
-                required
-              />
+                  <Text style={localStyles.subLabel}>Severity</Text>
+                  <View style={localStyles.chipRow}>
+                    {ALERT_SEVERITIES.map((sev) => {
+                      const active = alertSeverity === sev.value;
+                      return (
+                        <Pressable
+                          key={sev.value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => setAlertSeverity(sev.value)}
+                          style={[localStyles.chip, active && localStyles.chipActive]}
+                        >
+                          <Text style={[localStyles.chipText, active && localStyles.chipTextActive]}>
+                            {sev.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
 
-              <View style={localStyles.formActions}>
-                <Button
-                  label="Cancel"
-                  variant="outline"
-                  size="small"
-                  fullWidth={false}
-                  onPress={() => setShowAlertForm(false)}
-                />
-                <Button
-                  label={alertBusy === 'create' ? 'Submitting…' : 'Submit Alert'}
-                  variant="destructive"
-                  size="small"
-                  leadingIcon="alert-triangle"
-                  fullWidth={false}
-                  disabled={!alertDesc.trim()}
-                  loading={alertBusy === 'create'}
-                  onPress={() => setConfirmCreateAlert(true)}
-                />
-              </View>
-            </Card>
+                  <Text style={localStyles.subLabel}>Response Priority</Text>
+                  <View style={localStyles.chipRow}>
+                    {ALERT_PRIORITIES.map((prio) => {
+                      const active = alertPriority === prio.value;
+                      return (
+                        <Pressable
+                          key={prio.value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => setAlertPriority(prio.value)}
+                          style={[localStyles.chip, active && localStyles.chipActive]}
+                        >
+                          <Text style={[localStyles.chipText, active && localStyles.chipTextActive]}>
+                            {prio.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <FormField
+                    label="Alert Description"
+                    placeholder="Detail the urgent observation, incident, or immediate safety note..."
+                    helperText={
+                      descReady
+                        ? `${trimmedLen} characters entered.`
+                        : `Enter at least 10 characters (${trimmedLen}/10).`
+                    }
+                    value={alertDesc}
+                    onChange={(v) => {
+                      setAlertDesc(v);
+                      if (alertError) setAlertError(null);
+                    }}
+                    type="multiline"
+                    required
+                  />
+
+                  <View style={localStyles.formActions}>
+                    <Button
+                      label="Cancel"
+                      variant="outline"
+                      size="small"
+                      fullWidth={false}
+                      onPress={() => {
+                        setShowAlertForm(false);
+                        setAlertError(null);
+                      }}
+                    />
+                    <Button
+                      label={alertBusy === 'create' ? 'Submitting…' : 'Submit Alert'}
+                      variant="destructive"
+                      size="small"
+                      leadingIcon="alert-triangle"
+                      fullWidth={false}
+                      disabled={!descReady || alertBusy === 'create'}
+                      loading={alertBusy === 'create'}
+                      onPress={() => {
+                        const err = validateAlertInput({
+                          type: alertCategory,
+                          severity: alertSeverity,
+                          priority: alertPriority,
+                          description: alertDesc,
+                        });
+                        if (err) {
+                          setAlertError(err);
+                          return;
+                        }
+                        setAlertError(null);
+                        setConfirmCreateAlert(true);
+                      }}
+                    />
+                  </View>
+                </Card>
+              );
+            })()
           ) : null}
 
           {(alerts ?? []).length > 0 ? (
@@ -830,6 +921,7 @@ export function ChildObservationsAlertsTab({
               const aid = recordId(alert);
               const busy = alertBusy === aid;
               const isOpen = alert.status === 'open' || alert.status === 'seen' || alert.status === 'in_progress';
+              const catMeta = findAlertCategoryMeta(alert.type || alert.category || 'other');
               const sevTone =
                 alert.severity === 'critical' || alert.severity === 'high'
                   ? 'red'
@@ -857,9 +949,10 @@ export function ChildObservationsAlertsTab({
                     ) : null}
                   </View>
 
-                  <Text style={localStyles.alertTypeText}>
-                    {(alert.type || alert.category || 'Care Alert').replace(/_/g, ' ')}
-                  </Text>
+                  <View style={localStyles.alertTitleRow}>
+                    <Icon name={catMeta.icon} size={15} color={colors.primary} />
+                    <Text style={localStyles.alertTypeText}>{catMeta.label}</Text>
+                  </View>
                   <Text style={localStyles.bodyText}>{alert.description}</Text>
 
                   {alert.acknowledged_at ? (
@@ -1052,11 +1145,61 @@ const localStyles = StyleSheet.create({
   periodText: {
     ...typographyStyles.caption,
   },
+  alertGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
+    marginBottom: space.sm,
+  },
+  alertTile: {
+    flexGrow: 1,
+    flexBasis: '22%',
+    minWidth: 108,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xxs,
+  },
+  alertTileActive: {
+    backgroundColor: colors.surfaceSoftTeal,
+    borderColor: colors.accent,
+  },
+  alertTileIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  alertTileIconActive: {
+    backgroundColor: colors.surface,
+  },
+  alertTileLabel: {
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  alertTileLabelActive: {
+    color: colors.accentDeep,
+    fontWeight: typography.weight.semibold,
+  },
+  alertTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.xxs,
+  },
   alertTypeText: {
     ...typographyStyles.cardTitle,
     fontSize: typography.size.sub,
     textTransform: 'capitalize',
-    marginTop: space.xxs,
   },
   bodyText: {
     ...typographyStyles.body,

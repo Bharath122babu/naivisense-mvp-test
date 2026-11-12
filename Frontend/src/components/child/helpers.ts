@@ -77,7 +77,7 @@ export interface ChildProfileCapabilities {
   canViewPrivateSessionNotes: boolean;
 }
 
-export type ProgressPeriodKey = '7d' | '30d' | '90d' | 'all';
+export type ProgressPeriodKey = '7d' | '30d' | '90d' | '180d' | 'all';
 
 export interface SessionScorePoint {
   sessionId: string;
@@ -467,13 +467,20 @@ export function getProgressPeriodRange(
   if (period === 'all') {
     return { label: 'All recorded history' };
   }
-  const days = period === '7d' ? 7 : period === '90d' ? 90 : 30;
+  const days = period === '7d' ? 7 : period === '90d' ? 90 : period === '180d' ? 180 : 30;
   const from = new Date(now.getTime());
   from.setDate(from.getDate() - days);
   return {
     from: toLocalYyyyMmDd(from),
     to: toLocalYyyyMmDd(now),
-    label: period === '7d' ? 'Last 7 days' : period === '90d' ? 'Last 90 days' : 'Last 30 days',
+    label:
+      period === '7d'
+        ? 'Last 7 days'
+        : period === '90d'
+          ? 'Last 90 days'
+          : period === '180d'
+            ? 'Last 6 months'
+            : 'Last 30 days',
   };
 }
 

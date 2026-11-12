@@ -1,33 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SessionNotesEditor } from '../../../src/components/SessionNotesEditor';
 import { SessionActions } from '../../../src/components/SessionActions';
 import { SessionEditPanel } from '../../../src/components/SessionEditPanel';
+import { SessionFollowUpCard } from '../../../src/components/clinical/SessionFollowUpCard';
+import { SessionCalendarStatusCard } from '../../../src/components/clinical/SessionCalendarStatusCard';
+import {
+  getClinicalWorkflowCapabilities,
+  resolveFeedbackReplyText,
+} from '../../../src/components/clinical/workflowSpecs';
+import { formatSessionWallClock } from '../../../src/components/dashboards/helpers';
 import { useAuth } from '../../../src/auth/AuthProvider';
 import { ApiError, asMessage } from '../../../src/api/client';
 import { data } from '../../../src/data/repositories';
-import type { Session, SessionFeedback } from '../../../src/data/domain';
-import { personName, sessionCentreDate } from '../../../src/data/domain';
+import type { CalendarContext, Session, SessionFeedback } from '../../../src/data/domain';
+import { personName, recordId } from '../../../src/data/domain';
 import { useRemote } from '../../../src/hooks/useRemote';
 import { locationService } from '../../../src/services/LocationService';
 import {
-  Action,
-  AppHeader,
-  Empty,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   Labeled,
   LoadState,
   NoticeBanner,
-  Panel,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SectionHeader,
+  StatusBadge,
   Tag,
-  type Tone,
 } from '../../../src/components/Ui';
 import { Icon } from '../../../src/components/Icons';
-import { color, round, space, typography } from '../../../src/theme/tokens';
+import { borders, colors, radius, space, typography, typographyStyles } from '../../../src/theme/tokens';
 import { useSafeBack } from '../../../src/navigation/back';
 
 const allowMissing = <T,>(fn: () => Promise<T>): Promise<T | null> =>
@@ -42,21 +50,44 @@ export default function SessionDetail() {
   const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
-  const session = useRemote<Session>(() => data.sessions.one(id), [id]);
-  const feedback = useRemote(() => allowMissing<SessionFeedback>(() => data.sessions.feedback(id)), [id]);
+  const role = state.user?.role ?? '';
+  const caps = getClinicalWorkflowCapabilities(role);
+  const isParent = role === 'parent';
+
+  const session = useRemote<Session>(
+    () =>
+      allowMissing(() => data.sessions.calendarDetail(id)).then((detail) =>
+        detail ? detail : data.sessions.one(id)
+      ),
+    [id]
+  );
+  const feedback = useRemote(
+    () => allowMissing<SessionFeedback>(() => data.sessions.feedback(id)),
+    [id]
+  );
+  const context = useRemote<CalendarContext>(() => data.sessions.calendarContext(), [id]);
+  const publicNotes = useRemote<Record<string, unknown>>(
+    () => (isParent ? data.sessions.notes(id) : Promise.resolve({} as Record<string, unknown>)),
+    [id, isParent]
+  );
 
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [confirmFeedback, setConfirmFeedback] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+  const [attendanceNotice, setAttendanceNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setRating(5);
     setComment('');
     setError(null);
+    setFeedbackSuccess(null);
+    setAttendanceNotice(null);
   }, [id]);
 
-  const canSubmit = state.user?.role === 'parent' && session.data?.status === 'completed';
+  const canSubmitFeedback = caps.canSubmitSessionFeedback && session.data?.status === 'completed';
   const existing = feedback.data;
 
   useEffect(() => {
@@ -64,34 +95,56 @@ export default function SessionDetail() {
       setRating(existing.rating ?? 5);
       setComment(existing.comment ?? '');
     }
-  }, [existing?._id, existing?.updated_at]);
+  }, [existing?._id, existing?.updated_at, existing?.rating, existing?.comment]);
 
-  const publicNotes = useRemote<Record<string, unknown>>(
-    () =>
-      state.user?.role === 'parent'
-        ? data.sessions.notes(id)
-        : Promise.resolve({} as Record<string, unknown>),
-    [id, state.user?.role]
-  );
-
-  async function submit() {
+  async function submitFeedback() {
+    setConfirmFeedback(false);
     if (comment.length > 2000) {
       setError('Feedback must be at most 2,000 characters.');
       return;
     }
     setBusy(true);
     setError(null);
+    setFeedbackSuccess(null);
     try {
       if (existing) {
-        if (!existing.updated_at)
+        if (!existing.updated_at) {
           throw new Error('Cannot safely edit feedback without its server revision. Reload the screen.');
+        }
         await data.sessions.updateFeedback(id, rating, comment.trim(), existing.updated_at);
       } else {
         await data.sessions.submitFeedback(id, rating, comment.trim());
       }
       await feedback.reload();
-      setComment('');
-      Alert.alert('Feedback Recorded', 'Your feedback has been securely saved by the centre.');
+      setFeedbackSuccess(
+        existing
+          ? 'Your session feedback has been updated.'
+          : 'Your feedback has been recorded for the clinical team.'
+      );
+    } catch (e) {
+      setError(asMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleParentCheckin() {
+    setBusy(true);
+    setError(null);
+    setAttendanceNotice(null);
+    try {
+      let coords: { lat: number; lng: number } | undefined;
+      try {
+        const pos = await locationService.getCurrentPosition();
+        if (pos && typeof pos.latitude === 'number' && typeof pos.longitude === 'number') {
+          coords = { lat: pos.latitude, lng: pos.longitude };
+        }
+      } catch {
+        // Online sessions or browsers denying geolocation still submit cleanly when allowed
+      }
+      await data.attendance.parentCheckin(id, coords);
+      await session.reload();
+      setAttendanceNotice('Check-in recorded with the centre.');
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -101,227 +154,325 @@ export default function SessionDetail() {
 
   const isRefreshing = session.loading || feedback.loading || publicNotes.loading;
   const refreshAll = async () => {
-    await Promise.allSettled([session.reload(), feedback.reload(), publicNotes.reload()]);
+    await Promise.allSettled([
+      session.reload(),
+      feedback.reload(),
+      publicNotes.reload(),
+      context.reload(),
+    ]);
   };
 
-  const status = session.data?.status || 'Scheduled';
-  let statusTone: Tone = 'blue';
-  if (status.toLowerCase() === 'completed') statusTone = 'green';
-  else if (status.toLowerCase().includes('progress')) statusTone = 'amber';
-  else if (status.toLowerCase() === 'cancelled') statusTone = 'red';
-
-  const therapyTitle =
+  const therapyTitle = (
     session.data?.therapy_type ||
     session.data?.session_type ||
     session.data?.type ||
-    'Therapy Session';
+    'Therapy Session'
+  ).replace(/_/g, ' ');
+
+  const status = session.data?.status || 'scheduled';
+  const childId = session.data ? recordId(session.data.child_id) : '';
+  const childDisplayName =
+    session.data?.child_name ||
+    personName(session.data?.child_id) ||
+    'Assigned Child';
+  const therapistDisplayName =
+    session.data?.therapist_name ||
+    personName(session.data?.therapist_id) ||
+    'Assigned Clinician';
+  const wall = session.data ? formatSessionWallClock(session.data) : null;
+  const therapistReplyText = resolveFeedbackReplyText(existing);
 
   return (
     <Screen
       refreshControl={
-        <RefreshControl refreshing={isRefreshing} onRefresh={() => void refreshAll()} tintColor={color.primary} />
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={() => void refreshAll()}
+          tintColor={colors.primary}
+        />
       }
     >
-      <AppHeader
-        title={therapyTitle.replace(/_/g, ' ')}
-        subtitle="Appointment Record & Notes"
+      <PageHeader
+        title={therapyTitle}
+        subtitle={`${childDisplayName} · Session Record`}
         onBack={goBack}
+        rightAction={
+          childId ? (
+            <Button
+              label="Child Profile"
+              variant="outline"
+              size="small"
+              leadingIcon="user"
+              fullWidth={false}
+              onPress={() =>
+                router.push({ pathname: '/(app)/child/[id]', params: { id: childId } })
+              }
+            />
+          ) : undefined
+        }
       />
 
       <LoadState loading={session.loading} error={session.error} retry={() => void session.reload()}>
-        {session.data && (
-          <Panel>
-            <View style={styles.headerRow}>
-              <Text style={styles.sessionTitle}>{therapyTitle.replace(/_/g, ' ')}</Text>
-              <Tag tone={statusTone} size="compact">
-                {status.replace(/_/g, ' ')}
-              </Tag>
-            </View>
-
-            <View style={{ marginTop: space.sm }}>
-              <Labeled label="Scheduled wall time" value={sessionCentreDate(session.data)} icon="calendar" />
-              <Labeled
-                label="Therapist"
-                value={
-                  personName(session.data.therapist_id) ||
-                  (typeof session.data.therapist_id === 'string' ? 'Assigned therapist' : 'Not assigned')
-                }
-                icon="users"
-              />
-              <Labeled label="Attendance record" value={session.data.attendance || 'Not yet recorded'} icon="clock" />
-            </View>
-
-            {/* Parent Attendance Action */}
-            {session.data.hasPendingAttendance && state.user?.role === 'parent' ? (
-              <View style={{ marginTop: space.md }}>
-                <NoticeBanner
-                  tone="warning"
-                  title="Session Attendance Pending"
-                  message="Check-in is open for this session. Confirm your attendance with the centre."
+        {session.data ? (
+          <>
+            {/* Overview Summary Card */}
+            <Card
+              variant="clinical"
+              leadingIcon="calendar"
+              eyebrow={session.data.mode === 'online' ? 'Tele-Therapy Session' : 'In-Centre Appointment'}
+              title={therapyTitle}
+              subtitle={`${childDisplayName} · with ${therapistDisplayName}`}
+              trailing={
+                <StatusBadge
+                  status={status}
+                  label={status.replace(/_/g, ' ')}
+                  size="compact"
                 />
-                <View style={{ marginTop: space.xs }}>
-                  <Action
-                    label="Confirm Session Attendance"
-                    icon="check-circle"
-                    busy={busy}
-                    onPress={async () => {
-                      setBusy(true);
-                      setError(null);
-                      try {
-                        try {
-                          await locationService.getCurrentPosition();
-                        } catch {
-                          // Fallback if location permission denied on web
-                        }
-                        await data.attendance.parentCheckin(id);
-                        await session.reload();
-                        Alert.alert('Attendance Recorded', 'Your check-in has been registered successfully.');
-                      } catch (e) {
-                        setError(asMessage(e));
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
+              }
+            >
+              {attendanceNotice ? (
+                <View style={{ marginBottom: space.sm }}>
+                  <NoticeBanner tone="teal" title="Attendance Confirmed" message={attendanceNotice} />
+                </View>
+              ) : null}
+
+              <View style={localStyles.metaGrid}>
+                <View style={localStyles.metaCol}>
+                  <Labeled
+                    label="Date & Time"
+                    value={wall ? `${wall.dateLabel} at ${wall.timeLabel}` : 'Not scheduled'}
+                    note={wall?.timezoneLabel}
+                    icon="clock"
                   />
                 </View>
-              </View>
-            ) : null}
-          </Panel>
-        )}
-      </LoadState>
-
-      {/* Structured Session Ratings & Clinical Observations */}
-      {session.data && (
-        <SessionObservationsOverview
-          notes={
-            (state.user?.role === 'parent'
-              ? publicNotes.data
-              : ((session.data.notes ?? {}) as Record<string, unknown>)) ?? {}
-          }
-          isParent={state.user?.role === 'parent'}
-        />
-      )}
-
-      {/* Published Notes for Parents */}
-      {state.user?.role === 'parent' && (
-        <>
-          <SectionHeading>Published Session Notes</SectionHeading>
-          <LoadState loading={publicNotes.loading} error={publicNotes.error} retry={() => void publicNotes.reload()}>
-            <Panel>
-              {(['homework', 'what_worked', 'observations', 'notes'] as const).map((field) => {
-                const val = publicNotes.data?.[field];
-                return val && typeof val === 'string' ? (
-                  <Labeled key={field} label={field.replace(/_/g, ' ')} value={val} />
-                ) : null;
-              })}
-              {!['homework', 'what_worked', 'observations', 'notes'].some(
-                (k) => !!publicNotes.data?.[k]
-              ) && <Text style={styles.emptyNote}>No notes have been published for this session yet.</Text>}
-            </Panel>
-          </LoadState>
-        </>
-      )}
-
-      {/* Clinician Action Panels */}
-      {session.data && (
-        <SessionEditPanel session={session.data} role={state.user?.role ?? ''} onSaved={session.reload} />
-      )}
-      {session.data && (
-        <SessionActions session={session.data} role={state.user?.role ?? ''} onSaved={session.reload} />
-      )}
-      {session.data && ['therapist', 'lead_therapist', 'center_head'].includes(state.user?.role ?? '') && (
-        <SessionNotesEditor
-          sessionId={id}
-          revision={session.data.updated_at}
-          publishedInitially={session.data.notes_published === true}
-          onSaved={session.reload}
-        />
-      )}
-
-      {/* Parent Feedback Section */}
-      <SectionHeading>Family Experience & Feedback</SectionHeading>
-      <LoadState loading={feedback.loading} error={feedback.error} retry={() => void feedback.reload()}>
-        {existing ? (
-          <Panel>
-            <View style={styles.feedbackHeader}>
-              <Tag tone="teal" size="compact">
-                Feedback Recorded
-              </Tag>
-              <Text style={styles.ratingNumber}>{existing.rating || 0} / 5 Stars</Text>
-            </View>
-            <View style={styles.starDisplayRow}>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Icon
-                  key={i}
-                  name="heart"
-                  size={16}
-                  color={i < (existing.rating || 0) ? color.teal : color.dividerStrong}
-                />
-              ))}
-            </View>
-            <Labeled label="Parent comment" value={existing.comment || 'No written comment'} />
-            {existing.therapist_reply && (
-              <Labeled label="Therapist response" value={existing.therapist_reply} icon="chat" />
-            )}
-          </Panel>
-        ) : (
-          <Empty title="No feedback recorded for this session" icon="info" />
-        )}
-
-        {canSubmit && (
-          <Panel style={{ marginTop: space.md }}>
-            <SectionHeading>{existing ? 'Update Your Feedback' : 'Submit Session Feedback'}</SectionHeading>
-            <Text style={styles.instructionText}>How satisfied were you with this therapy session?</Text>
-
-            {/* Interactive Rating Chips */}
-            <View style={styles.ratingRow}>
-              {([1, 2, 3, 4, 5] as const).map((n) => {
-                const isSelected = n === rating;
-                return (
-                  <Pressable
-                    key={n}
-                    onPress={() => setRating(n)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${n} star rating`}
-                    style={[styles.ratingChip, isSelected && styles.ratingChipActive]}
-                  >
-                    <Icon
-                      name="heart"
-                      size={16}
-                      color={isSelected ? color.primary : color.inkMuted}
+                <View style={localStyles.metaCol}>
+                  <Labeled
+                    label="Duration"
+                    value={session.data.duration_min ? `${session.data.duration_min} minutes` : '45 minutes'}
+                    icon="activity"
+                  />
+                </View>
+                <View style={localStyles.metaCol}>
+                  <Labeled
+                    label="Attendance"
+                    value={
+                      session.data.attendance
+                        ? session.data.attendance.replace(/_/g, ' ')
+                        : 'Pending check-in'
+                    }
+                    icon="check-circle"
+                  />
+                </View>
+                {session.data.mode === 'offline' && session.data.offline_location ? (
+                  <View style={localStyles.metaCol}>
+                    <Labeled
+                      label="Clinic Room / Location"
+                      value={session.data.offline_location}
+                      icon="centres"
                     />
-                    <Text
-                      style={[styles.ratingChipText, isSelected && styles.ratingChipTextActive]}
-                    >
-                      {n}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                  </View>
+                ) : null}
+              </View>
 
-            <Input
-              label="Feedback comment"
-              placeholder="Share your experience or observations..."
-              value={comment}
-              onChange={setComment}
-              multiline
+              {session.data.outcome_reason ? (
+                <View style={localStyles.outcomeBox}>
+                  <Text style={localStyles.outcomeLabel}>Recorded Outcome Note</Text>
+                  <Text style={localStyles.outcomeText}>{session.data.outcome_reason}</Text>
+                </View>
+              ) : null}
+
+              {/* Parent Attendance Action */}
+              {session.data.hasPendingAttendance && isParent ? (
+                <View style={localStyles.checkinWrap}>
+                  <NoticeBanner
+                    tone="warning"
+                    title="Attendance Check-in Open"
+                    message={
+                      session.data.mode === 'offline'
+                        ? 'Location verification is used to confirm arrival at the centre.'
+                        : 'Confirm your attendance for this online session.'
+                    }
+                  />
+                  <Button
+                    label="Confirm Session Attendance"
+                    variant="primary"
+                    leadingIcon="check-circle"
+                    loading={busy}
+                    onPress={() => void handleParentCheckin()}
+                  />
+                </View>
+              ) : null}
+            </Card>
+
+            {/* Google Calendar Sync & Video Link Status */}
+            <SessionCalendarStatusCard
+              session={session.data}
+              role={role}
+              onUpdated={refreshAll}
             />
-            <InlineError message={error} />
-            <Action
-              label={existing ? 'Save edited feedback' : 'Submit session feedback'}
-              busy={busy}
-              icon="check"
-              onPress={() =>
-                Alert.alert('Confirm Feedback', 'Share this session review with your care team?', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Submit', onPress: () => void submit() },
-                ])
+
+            {/* Observations & Published Notes */}
+            <SessionObservationsOverview
+              notes={
+                (isParent
+                  ? publicNotes.data
+                  : ((session.data.notes ?? {}) as Record<string, unknown>)) ?? {}
               }
+              isParent={isParent}
+              loading={isParent && publicNotes.loading}
+              error={isParent ? publicNotes.error : null}
+              onRetry={() => void publicNotes.reload()}
+              notesPublished={session.data.notes_published === true}
             />
-          </Panel>
-        )}
+
+            {/* Clinician & Parent Action Workflows */}
+            <SessionEditPanel
+              session={session.data}
+              role={role}
+              onSaved={refreshAll}
+            />
+
+            <SessionActions
+              session={session.data}
+              role={role}
+              centerNowIso={context.data?.center_now}
+              onSaved={refreshAll}
+            />
+
+            {caps.canManageFollowUp ? (
+              <SessionFollowUpCard
+                session={session.data}
+                role={role}
+                currentUserId={recordId(state.user)}
+                centerTodayKey={context.data?.center_now?.slice(0, 10)}
+                onSaved={refreshAll}
+              />
+            ) : null}
+
+            {caps.canDocumentSessionNotes ? (
+              <SessionNotesEditor
+                sessionId={id}
+                revision={session.data.updated_at}
+                sessionStatus={session.data.status}
+                publishedInitially={session.data.notes_published === true}
+                onSaved={refreshAll}
+              />
+            ) : null}
+          </>
+        ) : null}
       </LoadState>
+
+      {/* Family Feedback & Reply */}
+      <View style={localStyles.feedbackSection}>
+        <SectionHeader
+          title="Family Experience & Feedback"
+          subtitle="Separate from clinical progress metrics"
+        />
+        <LoadState loading={feedback.loading} error={feedback.error} retry={() => void feedback.reload()}>
+          {feedbackSuccess ? (
+            <View style={{ marginBottom: space.sm }}>
+              <NoticeBanner tone="teal" title="Feedback Recorded" message={feedbackSuccess} />
+            </View>
+          ) : null}
+
+          {existing ? (
+            <Card variant="standard" style={{ marginBottom: space.md }}>
+              <View style={localStyles.feedbackHeader}>
+                <Tag tone="teal" size="compact">
+                  Feedback Recorded
+                </Tag>
+                <Text style={localStyles.ratingNumber}>{existing.rating || 0} / 5</Text>
+              </View>
+              <View style={localStyles.starDisplayRow}>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Icon
+                    key={i}
+                    name="star"
+                    size={16}
+                    color={i < (existing.rating || 0) ? colors.warning : colors.border}
+                  />
+                ))}
+              </View>
+              <Labeled label="Family Comment" value={existing.comment || 'Rating only (no written comment)'} />
+
+              {therapistReplyText ? (
+                <View style={localStyles.replyBox}>
+                  <Text style={localStyles.replyLabel}>Care Team Reply</Text>
+                  <Text style={localStyles.replyBody}>{therapistReplyText}</Text>
+                </View>
+              ) : null}
+            </Card>
+          ) : (
+            <EmptyState
+              title="No family feedback yet"
+              detail={
+                canSubmitFeedback
+                  ? 'Share your experience below to help the care team continuously improve.'
+                  : 'Family feedback is available after a session is marked completed.'
+              }
+              icon="reviews"
+            />
+          )}
+
+          {canSubmitFeedback ? (
+            <Card variant="information" title={existing ? 'Edit Your Session Feedback' : 'Share Session Feedback'}>
+              <Text style={localStyles.instructionText}>
+                How was your experience with this therapy session?
+              </Text>
+              <View style={localStyles.ratingRow}>
+                {([1, 2, 3, 4, 5] as const).map((n) => {
+                  const isSelected = n === rating;
+                  return (
+                    <Pressable
+                      key={n}
+                      onPress={() => setRating(n)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`${n} star rating`}
+                      style={[localStyles.ratingChip, isSelected && localStyles.ratingChipActive]}
+                    >
+                      <Icon
+                        name="star"
+                        size={16}
+                        color={isSelected ? colors.primary : colors.textSubtle}
+                      />
+                      <Text style={[localStyles.ratingChipText, isSelected && localStyles.ratingChipTextActive]}>
+                        {n}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <FormField
+                label="Written Feedback (Optional)"
+                placeholder="Share what worked well or anything the team should follow up on..."
+                value={comment}
+                onChange={setComment}
+                type="multiline"
+              />
+              <InlineError message={error} />
+              <Button
+                label={existing ? 'Update Feedback' : 'Submit Session Feedback'}
+                variant="primary"
+                leadingIcon="check"
+                loading={busy}
+                onPress={() => setConfirmFeedback(true)}
+              />
+            </Card>
+          ) : null}
+        </LoadState>
+      </View>
+
+      <ConfirmationDialog
+        visible={confirmFeedback}
+        title={existing ? 'Update Session Feedback?' : 'Submit Session Feedback?'}
+        message={`Share your ${rating}/5 rating and comments with your clinical team?`}
+        confirmLabel={existing ? 'Save Changes' : 'Submit Feedback'}
+        loading={busy}
+        onCancel={() => setConfirmFeedback(false)}
+        onConfirm={() => void submitFeedback()}
+      />
     </Screen>
   );
 }
@@ -329,126 +480,161 @@ export default function SessionDetail() {
 function SessionObservationsOverview({
   notes,
   isParent,
+  loading,
+  error,
+  onRetry,
+  notesPublished,
 }: {
   notes?: Record<string, unknown>;
   isParent: boolean;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  notesPublished: boolean;
 }) {
-  if (!notes || Object.keys(notes).length === 0) return null;
+  if (loading || error) {
+    return (
+      <View style={{ marginTop: space.md }}>
+        <SectionHeader title={isParent ? 'Published Session Summary' : 'Session Clinical Overview'} />
+        <LoadState loading={loading} error={error} retry={onRetry}>
+          <View />
+        </LoadState>
+      </View>
+    );
+  }
 
-  const mood = typeof notes.mood === 'string' ? notes.mood : null;
-  const activities = Array.isArray(notes.activities) ? (notes.activities as string[]) : [];
-  const followUp = notes.follow_up_required === true;
+  const safeNotes = notes ?? {};
+  const mood = typeof safeNotes.mood === 'string' && safeNotes.mood.trim() ? safeNotes.mood : null;
+  const activities = Array.isArray(safeNotes.activities)
+    ? (safeNotes.activities as string[]).filter(Boolean)
+    : [];
+  const followUp = safeNotes.follow_up_required === true;
 
   const scores = [
-    { label: 'Attention', val: typeof notes.attention_score === 'number' ? notes.attention_score : null },
-    { label: 'Communication', val: typeof notes.communication_score === 'number' ? notes.communication_score : null },
-    { label: 'Motor Skills', val: typeof notes.motor_score === 'number' ? notes.motor_score : null },
-    { label: 'Behavior', val: typeof notes.behavior_score === 'number' ? notes.behavior_score : null },
+    { label: 'Attention', val: typeof safeNotes.attention_score === 'number' ? safeNotes.attention_score : null },
+    { label: 'Communication', val: typeof safeNotes.communication_score === 'number' ? safeNotes.communication_score : null },
+    { label: 'Motor Skills', val: typeof safeNotes.motor_score === 'number' ? safeNotes.motor_score : null },
+    { label: 'Behavior', val: typeof safeNotes.behavior_score === 'number' ? safeNotes.behavior_score : null },
   ];
   const hasScores = scores.some((s) => s.val !== null);
 
-  const hasAnyContent =
-    mood ||
+  const hasContent =
+    Boolean(mood) ||
     hasScores ||
     activities.length > 0 ||
-    notes.observations ||
-    notes.tantrums_observed ||
-    notes.resolution_notes ||
-    notes.what_worked ||
-    notes.homework;
+    Boolean(safeNotes.observations) ||
+    Boolean(safeNotes.what_worked) ||
+    Boolean(safeNotes.homework) ||
+    (!isParent &&
+      Boolean(
+        safeNotes.tantrums_observed ||
+          safeNotes.resolution_notes ||
+          safeNotes.what_didnt_work ||
+          safeNotes.progress_log ||
+          safeNotes.notes
+      ));
 
-  if (!hasAnyContent) return null;
+  if (!hasContent) {
+    if (!isParent) return null;
+    return (
+      <View style={{ marginTop: space.md }}>
+        <SectionHeader title="Published Session Summary" />
+        <EmptyState
+          title="No notes published yet"
+          detail={
+            notesPublished
+              ? 'No written guidance was attached to this session.'
+              : 'Your clinician has not published family notes for this session yet.'
+          }
+          icon="file-text"
+        />
+      </View>
+    );
+  }
 
   return (
-    <>
-      <SectionHeading>Session Observations & Clinical Progress</SectionHeading>
-      <Panel>
-        {/* Mood & Follow-up Row */}
-        <View style={obsStyles.topRow}>
+    <Card
+      variant="clinical"
+      leadingIcon="activity"
+      eyebrow={isParent ? 'Shared Care Summary' : 'Clinical Summary'}
+      title={isParent ? 'Published Session Observations' : 'Recorded Session Summary'}
+      trailing={
+        <View style={obsStyles.tagCluster}>
           {mood ? (
             <Tag tone="teal" size="compact">
               Mood: {mood}
             </Tag>
-          ) : (
-            <View />
-          )}
-          {followUp && !isParent ? (
+          ) : null}
+          {!isParent && followUp ? (
             <Tag tone="amber" size="compact">
-              Follow-up Required
+              Follow-up Flagged
             </Tag>
           ) : null}
         </View>
-
-        {/* 4-Domain Scores */}
-        {hasScores ? (
-          <View style={obsStyles.scoreRow}>
-            {scores.map(
-              (s) =>
-                s.val !== null && (
-                  <View key={s.label} style={obsStyles.scoreTile}>
-                    <Text style={obsStyles.scoreTileLabel}>{s.label}</Text>
-                    <Text style={obsStyles.scoreTileVal}>{s.val}</Text>
-                    <Text style={obsStyles.scoreTileMax}>/ 10</Text>
-                  </View>
-                )
-            )}
-          </View>
-        ) : null}
-
-        {/* Activities Performed */}
-        {activities.length > 0 ? (
-          <View style={{ marginTop: space.sm }}>
-            <Text style={obsStyles.fieldLabel}>Activities Performed</Text>
-            <View style={obsStyles.activityPillContainer}>
-              {activities.map((act, i) => (
-                <View key={i} style={obsStyles.activityPill}>
-                  <Text style={obsStyles.activityPillText}>{act}</Text>
+      }
+      style={{ marginTop: space.md }}
+    >
+      {hasScores ? (
+        <View style={obsStyles.scoreRow}>
+          {scores.map(
+            (s) =>
+              s.val !== null && (
+                <View key={s.label} style={obsStyles.scoreTile}>
+                  <Text style={obsStyles.scoreTileLabel}>{s.label}</Text>
+                  <Text style={obsStyles.scoreTileVal}>{s.val}/10</Text>
                 </View>
-              ))}
-            </View>
+              )
+          )}
+        </View>
+      ) : null}
+
+      {activities.length > 0 ? (
+        <View style={obsStyles.sectionGap}>
+          <Text style={obsStyles.subLabel}>Activities Performed</Text>
+          <View style={obsStyles.activityPillContainer}>
+            {activities.map((act, i) => (
+              <Tag key={`${act}-${i}`} tone="blue" size="compact">
+                {act}
+              </Tag>
+            ))}
           </View>
-        ) : null}
+        </View>
+      ) : null}
 
-        {/* General Observations */}
-        {typeof notes.observations === 'string' && notes.observations.trim() ? (
-          <Labeled label="General observations" value={notes.observations} icon="activity" />
-        ) : null}
+      {typeof safeNotes.observations === 'string' && safeNotes.observations.trim() ? (
+        <Labeled label="Observations" value={safeNotes.observations} icon="activity" />
+      ) : null}
+      {typeof safeNotes.what_worked === 'string' && safeNotes.what_worked.trim() ? (
+        <Labeled label="What Worked (Strengths)" value={safeNotes.what_worked} icon="check" />
+      ) : null}
+      {typeof safeNotes.homework === 'string' && safeNotes.homework.trim() ? (
+        <Labeled label="Home Practice & Parent Guidance" value={safeNotes.homework} icon="file-text" />
+      ) : null}
 
-        {/* Tantrums & Dysregulation */}
-        {!isParent && typeof notes.tantrums_observed === 'string' && notes.tantrums_observed.trim() ? (
-          <Labeled label="Observed tantrums & dysregulation" value={notes.tantrums_observed} icon="alert-circle" />
-        ) : null}
-
-        {/* Resolution Notes */}
-        {!isParent && typeof notes.resolution_notes === 'string' && notes.resolution_notes.trim() ? (
-          <Labeled label="Resolution & de-escalation notes" value={notes.resolution_notes} icon="check-circle" />
-        ) : null}
-
-        {/* What Worked */}
-        {typeof notes.what_worked === 'string' && notes.what_worked.trim() ? (
-          <Labeled label="What worked (strengths)" value={notes.what_worked} icon="check" />
-        ) : null}
-
-        {/* Homework */}
-        {typeof notes.homework === 'string' && notes.homework.trim() ? (
-          <Labeled label="Homework & home reinforcement" value={notes.homework} icon="file-text" />
-        ) : null}
-
-        {/* Private Clinical Progress Log */}
-        {!isParent && typeof notes.progress_log === 'string' && notes.progress_log.trim() ? (
-          <Labeled label="Private progress log (internal)" value={notes.progress_log} icon="lock" />
-        ) : null}
-      </Panel>
-    </>
+      {!isParent && typeof safeNotes.tantrums_observed === 'string' && safeNotes.tantrums_observed.trim() ? (
+        <Labeled label="Observed Tantrums & Dysregulation" value={safeNotes.tantrums_observed} icon="alert-circle" />
+      ) : null}
+      {!isParent && typeof safeNotes.resolution_notes === 'string' && safeNotes.resolution_notes.trim() ? (
+        <Labeled label="Resolution & De-escalation" value={safeNotes.resolution_notes} icon="check-circle" />
+      ) : null}
+      {!isParent && typeof safeNotes.what_didnt_work === 'string' && safeNotes.what_didnt_work.trim() ? (
+        <Labeled label="Challenges / What Did Not Work" value={safeNotes.what_didnt_work} icon="info" />
+      ) : null}
+      {!isParent && typeof safeNotes.progress_log === 'string' && safeNotes.progress_log.trim() ? (
+        <Labeled label="Private Progress Log (Internal)" value={safeNotes.progress_log} icon="lock" />
+      ) : null}
+      {!isParent && typeof safeNotes.notes === 'string' && safeNotes.notes.trim() ? (
+        <Labeled label="Confidential Clinical Notes" value={safeNotes.notes} icon="lock" />
+      ) : null}
+    </Card>
   );
 }
 
 const obsStyles = StyleSheet.create({
-  topRow: {
+  tagCluster: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: space.sm,
+    flexWrap: 'wrap',
+    gap: space.xs,
   },
   scoreRow: {
     flexDirection: 'row',
@@ -458,74 +644,71 @@ const obsStyles = StyleSheet.create({
   },
   scoreTile: {
     flex: 1,
-    minWidth: 65,
-    backgroundColor: color.surfaceMuted,
-    borderRadius: round.md,
+    minWidth: 96,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
     paddingVertical: space.sm,
-    paddingHorizontal: space.xs,
+    paddingHorizontal: space.sm,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: color.border,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
   },
   scoreTileLabel: {
-    fontSize: typography.size.tiny,
-    color: color.inkSecondary,
+    ...typographyStyles.caption,
     marginBottom: 2,
   },
   scoreTileVal: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.heavy,
-    color: color.primary,
+    ...typographyStyles.sectionTitle,
+    color: colors.primary,
   },
-  scoreTileMax: {
-    fontSize: 9,
-    color: color.inkMuted,
+  sectionGap: {
+    marginBottom: space.md,
   },
-  fieldLabel: {
-    fontSize: typography.size.tiny,
-    fontWeight: typography.weight.bold,
-    color: color.inkSecondary,
+  subLabel: {
+    ...typographyStyles.label,
+    color: colors.textSecondary,
     marginBottom: space.xs,
-    textTransform: 'uppercase',
   },
   activityPillContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.xs,
-    marginBottom: space.sm,
-  },
-  activityPill: {
-    backgroundColor: color.primaryPale,
-    borderRadius: round.full,
-    paddingHorizontal: space.sm,
-    paddingVertical: 4,
-  },
-  activityPillText: {
-    fontSize: typography.size.tiny,
-    fontWeight: typography.weight.medium,
-    color: color.primary,
   },
 });
 
-const styles = StyleSheet.create({
-  headerRow: {
+const localStyles = StyleSheet.create({
+  metaGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: space.sm,
-    marginBottom: space.xs,
+    flexWrap: 'wrap',
+    gap: space.md,
   },
-  sessionTitle: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
-    textTransform: 'capitalize',
+  metaCol: {
+    minWidth: 140,
     flex: 1,
   },
-  emptyNote: {
-    fontSize: typography.size.small,
-    color: color.inkMuted,
-    fontStyle: 'italic',
+  outcomeBox: {
+    marginTop: space.sm,
+    padding: space.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
+    gap: 4,
+  },
+  outcomeLabel: {
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.semibold,
+    color: colors.primary,
+  },
+  outcomeText: {
+    ...typographyStyles.body,
+  },
+  checkinWrap: {
+    marginTop: space.md,
+    gap: space.sm,
+  },
+  feedbackSection: {
+    marginTop: space.xl,
   },
   feedbackHeader: {
     flexDirection: 'row',
@@ -534,23 +717,38 @@ const styles = StyleSheet.create({
     marginBottom: space.xs,
   },
   ratingNumber: {
-    fontSize: typography.size.callout,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
+    color: colors.primary,
   },
   starDisplayRow: {
     flexDirection: 'row',
     gap: 4,
-    marginVertical: space.sm,
+    marginBottom: space.md,
+  },
+  replyBox: {
+    marginTop: space.sm,
+    padding: space.md,
+    backgroundColor: colors.surfaceSoftTeal,
+    borderRadius: radius.md,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
+    gap: 4,
+  },
+  replyLabel: {
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.semibold,
+    color: colors.accentDeep,
+  },
+  replyBody: {
+    ...typographyStyles.body,
   },
   instructionText: {
-    fontSize: typography.size.body,
-    color: color.inkSecondary,
+    ...typographyStyles.bodySecondary,
     marginBottom: space.sm,
   },
   ratingRow: {
     flexDirection: 'row',
-    gap: space.sm,
+    gap: space.xs,
     marginBottom: space.md,
   },
   ratingChip: {
@@ -559,23 +757,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: 10,
-    borderRadius: round.md,
-    backgroundColor: color.bgSubtle,
-    borderWidth: 1,
-    borderColor: color.border,
+    paddingVertical: space.sm + 2,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    minHeight: 44,
   },
   ratingChipActive: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primary,
+    backgroundColor: colors.primaryPale,
+    borderColor: colors.primary,
   },
   ratingChipText: {
-    fontSize: typography.size.body,
+    ...typographyStyles.bodySecondary,
     fontWeight: typography.weight.medium,
-    color: color.inkSecondary,
+    color: colors.textSecondary,
   },
   ratingChipTextActive: {
-    color: color.primary,
-    fontWeight: typography.weight.bold,
+    color: colors.primary,
+    fontWeight: typography.weight.semibold,
   },
 });

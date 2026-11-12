@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,191 +12,202 @@ import { useAuth } from '../../src/auth/AuthProvider';
 import { data } from '../../src/data/repositories';
 import { useRemote } from '../../src/hooks/useRemote';
 import type { CalendarContext, Child, Session, User } from '../../src/data/domain';
-import { personName, sessionCentreDate } from '../../src/data/domain';
+import { personName, recordId } from '../../src/data/domain';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
-  InlineError,
-  Labeled,
+  Button,
+  Card,
+  EmptyState,
   LoadState,
-  NoticeBanner,
-  Panel,
-  RecordRow,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SectionHeader,
+  SelectField,
+  StatusBadge,
   Tag,
 } from '../../src/components/Ui';
 import { Icon } from '../../src/components/Icons';
-import { color, round, shadow, space, typography } from '../../src/theme/tokens';
+import { formatSessionWallClock } from '../../src/components/dashboards/helpers';
 import { GoogleCalendarCard } from '../../src/components/GoogleCalendarCard';
+import {
+  buildWeekDaysStrip,
+  extractCentreDateKey,
+  formatDateKeyHeader,
+  formatMonthYearFromKey,
+  getClinicalWorkflowCapabilities,
+  isValidIsoDateKey,
+  shiftDateKey,
+  sortSessionsChronological,
+} from '../../src/components/clinical/workflowSpecs';
+import { borders, colors, radius, shadow, space, typography, typographyStyles } from '../../src/theme/tokens';
 import { useSafeBack } from '../../src/navigation/back';
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
-
-function pad(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-function formatDateKey(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function parseDateKey(key: string): Date {
-  const parts = key.split('-').map(Number);
-  const y = parts[0] ?? 2026;
-  const m = parts[1] ?? 1;
-  const d = parts[2] ?? 1;
-  return new Date(y, m - 1, d);
-}
-
-function addDays(d: Date, days: number): Date {
-  const result = new Date(d);
-  result.setDate(result.getDate() + days);
-  return result;
-}
-
-function startOfWeek(d: Date): Date {
-  const result = new Date(d);
-  const day = result.getDay();
-  result.setDate(result.getDate() - day);
-  return result;
-}
 
 export default function AppointmentCalendar() {
   const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
-  const role = state.user?.role;
+  const role = state.user?.role ?? '';
+  const caps = getClinicalWorkflowCapabilities(role);
   const isParent = role === 'parent';
-  const isCenterHead = role === 'center_head';
+
+  const context = useRemote<CalendarContext>(() => data.sessions.calendarContext(), [recordId(state.user)]);
+  const serverTodayKey = useMemo(() => {
+    const raw = context.data?.center_now?.slice(0, 10) ?? '';
+    return isValidIsoDateKey(raw) ? raw : new Date().toISOString().slice(0, 10);
+  }, [context.data?.center_now]);
 
   const [activeTab, setActiveTab] = useState<'day' | 'week' | 'sync'>('day');
-  const [selectedDate, setSelectedDate] = useState<string>(() => formatDateKey(new Date()));
-  const [filterTherapistId, setFilterTherapistId] = useState<string>('');
-  const [filterChildId, setFilterChildId] = useState<string>('');
+  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const userPickedDateRef = useRef(false);
+
+  // Align selectedDate to server centre today once context arrives (unless user already navigated)
+  useEffect(() => {
+    const serverKey = context.data?.center_now?.slice(0, 10) ?? '';
+    if (!userPickedDateRef.current && isValidIsoDateKey(serverKey)) {
+      setSelectedDate(serverKey);
+    }
+  }, [context.data?.center_now]);
+
+  // Ensure Google Sync tab cannot linger active if role lacks permission
+  useEffect(() => {
+    if (activeTab === 'sync' && !caps.canViewWorkspaceGoogleSync) {
+      setActiveTab('day');
+    }
+  }, [activeTab, caps.canViewWorkspaceGoogleSync]);
+
+  const [filterTherapistId, setFilterTherapistId] = useState<string>('all');
+  const [filterChildId, setFilterChildId] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterMode, setFilterMode] = useState<string>('all');
 
-  // Load calendar context (centre timezone, authority)
-  const context = useRemote<CalendarContext>(() => data.sessions.calendarContext(), []);
+  const weekDays = useMemo(
+    () => buildWeekDaysStrip(selectedDate, serverTodayKey),
+    [selectedDate, serverTodayKey]
+  );
 
-  // Compute the 7-day strip anchor (Sunday of the current week of selectedDate)
-  const currentDate = useMemo(() => parseDateKey(selectedDate), [selectedDate]);
-  const weekStart = useMemo(() => startOfWeek(currentDate), [currentDate]);
+  const queryFrom = weekDays[0]?.key ?? selectedDate;
+  const queryTo = weekDays[6]?.key ?? selectedDate;
 
-  const weekDays = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(weekStart, i);
-      const key = formatDateKey(d);
-      return {
-        key,
-        date: d,
-        dayName: WEEKDAYS[d.getDay()],
-        dayNum: d.getDate(),
-        month: d.toLocaleString('default', { month: 'short' }),
-        isToday: key === formatDateKey(new Date()),
-        isSelected: key === selectedDate,
-      };
-    });
-  }, [weekStart, selectedDate]);
-
-  // Determine query range based on active tab
-  const { queryFrom, queryTo } = useMemo(() => {
-    if (activeTab === 'week') {
-      const from = formatDateKey(weekStart);
-      const to = formatDateKey(addDays(weekStart, 6));
-      return { queryFrom: from, queryTo: to };
-    }
-    // Day view loads 7 days around selected date to display badges accurately
-    const from = formatDateKey(weekStart);
-    const to = formatDateKey(addDays(weekStart, 6));
-    return { queryFrom: from, queryTo: to };
-  }, [activeTab, weekStart]);
-
-  // Load appointments
   const calendarSessions = useRemote<Session[]>(
     () =>
       data.sessions.calendar({
         from_date: queryFrom,
         to_date: queryTo,
-        child_id: filterChildId || undefined,
-        therapist_id: filterTherapistId || undefined,
+        child_id: filterChildId !== 'all' ? filterChildId : undefined,
+        therapist_id: filterTherapistId !== 'all' ? filterTherapistId : undefined,
         status: filterStatus !== 'all' ? filterStatus : undefined,
         mode: filterMode !== 'all' ? filterMode : undefined,
       }),
-    [queryFrom, queryTo, filterChildId, filterTherapistId, filterStatus, filterMode]
+    [queryFrom, queryTo, filterChildId, filterTherapistId, filterStatus, filterMode, recordId(state.user)]
   );
 
-  // Load filter options (children and therapists)
-  const children = useRemote<Child[]>(() => data.children.list(), []);
-  const therapists = useRemote<User[]>(() => data.users.staff('therapist'), []);
+  const children = useRemote<Child[]>(() => data.children.list(), [recordId(state.user)]);
+  // Only centre heads can query GET /users/staff without receiving 403
+  const therapists = useRemote<User[]>(
+    () => (caps.canViewWorkspaceGoogleSync ? data.users.staff('therapist') : Promise.resolve([])),
+    [caps.canViewWorkspaceGoogleSync, recordId(state.user)]
+  );
 
-  // Group sessions by date
   const sessionsByDate = useMemo(() => {
     const map = new Map<string, Session[]>();
     for (const session of calendarSessions.data ?? []) {
-      const rawDate = session.center_scheduled_at || session.scheduled_at || session.date || '';
-      const dateKey = rawDate.slice(0, 10);
+      const dateKey = extractCentreDateKey(session);
       if (dateKey) {
         const list = map.get(dateKey) ?? [];
         list.push(session);
         map.set(dateKey, list);
       }
     }
+    for (const [k, list] of map.entries()) {
+      map.set(k, sortSessionsChronological(list));
+    }
     return map;
   }, [calendarSessions.data]);
 
-  // Sessions to display for Day view
-  const daySessions = useMemo(() => {
-    return sessionsByDate.get(selectedDate) ?? [];
-  }, [sessionsByDate, selectedDate]);
+  const daySessions = useMemo(
+    () => sessionsByDate.get(selectedDate) ?? [],
+    [sessionsByDate, selectedDate]
+  );
 
-  // Date navigation handlers
-  const handlePrevDay = () => {
-    const prev = addDays(parseDateKey(selectedDate), -1);
-    setSelectedDate(formatDateKey(prev));
-  };
-
-  const handleNextDay = () => {
-    const next = addDays(parseDateKey(selectedDate), 1);
-    setSelectedDate(formatDateKey(next));
-  };
-
-  const handlePrevWeek = () => {
-    const prev = addDays(parseDateKey(selectedDate), -7);
-    setSelectedDate(formatDateKey(prev));
-  };
-
-  const handleNextWeek = () => {
-    const next = addDays(parseDateKey(selectedDate), 7);
-    setSelectedDate(formatDateKey(next));
+  const selectDate = (nextKey: string) => {
+    userPickedDateRef.current = true;
+    setSelectedDate(nextKey);
   };
 
   const handleToday = () => {
-    setSelectedDate(formatDateKey(new Date()));
+    userPickedDateRef.current = true;
+    setSelectedDate(serverTodayKey);
   };
 
   const timezoneLabel = context.data?.timezone || 'Centre Time';
+
+  const childFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Children' },
+      ...(children.data ?? []).map((c) => ({
+        value: recordId(c),
+        label: c.name,
+      })),
+    ],
+    [children.data]
+  );
+
+  const therapistFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Clinicians' },
+      ...(therapists.data ?? []).map((t) => ({
+        value: recordId(t),
+        label: t.name,
+      })),
+    ],
+    [therapists.data]
+  );
+
+  const hasActiveFilters =
+    filterStatus !== 'all' ||
+    filterMode !== 'all' ||
+    filterChildId !== 'all' ||
+    filterTherapistId !== 'all';
+
+  const openBookSession = (dateKey: string) => {
+    router.push({
+      pathname: '/(app)/session/new',
+      params: {
+        date: dateKey,
+        ...(filterChildId !== 'all' ? { childId: filterChildId } : {}),
+      },
+    });
+  };
 
   return (
     <Screen
       refreshControl={
         <RefreshControl
           refreshing={calendarSessions.loading}
-          onRefresh={() => void calendarSessions.reload()}
-          tintColor={color.primary}
+          onRefresh={() => void Promise.allSettled([calendarSessions.reload(), context.reload()])}
+          tintColor={colors.primary}
         />
       }
     >
-      <AppHeader
+      <PageHeader
+        eyebrow="Schedule"
         title="Appointment Calendar"
-        subtitle={`Clinical Schedule · ${timezoneLabel}`}
+        subtitle={`Centre Clock · ${timezoneLabel}`}
         onBack={goBack}
+        rightAction={
+          caps.canScheduleSession ? (
+            <Button
+              label="Book"
+              variant="primary"
+              size="small"
+              leadingIcon="plus"
+              fullWidth={false}
+              onPress={() => openBookSession(selectedDate)}
+            />
+          ) : undefined
+        }
       />
 
-      {/* View Switcher Bar */}
+      {/* Segmented View Switcher */}
       <View style={calStyles.tabBar}>
         <Pressable
           accessibilityRole="tab"
@@ -205,7 +215,7 @@ export default function AppointmentCalendar() {
           onPress={() => setActiveTab('day')}
           style={[calStyles.tabButton, activeTab === 'day' && calStyles.tabButtonActive]}
         >
-          <Icon name="calendar" size={16} color={activeTab === 'day' ? color.primary : color.inkSubtle} />
+          <Icon name="calendar" size={16} color={activeTab === 'day' ? colors.primary : colors.textSecondary} />
           <Text style={[calStyles.tabText, activeTab === 'day' && calStyles.tabTextActive]}>
             Day Agenda
           </Text>
@@ -217,40 +227,41 @@ export default function AppointmentCalendar() {
           onPress={() => setActiveTab('week')}
           style={[calStyles.tabButton, activeTab === 'week' && calStyles.tabButtonActive]}
         >
-          <Icon name="clock" size={16} color={activeTab === 'week' ? color.primary : color.inkSubtle} />
+          <Icon name="clock" size={16} color={activeTab === 'week' ? colors.primary : colors.textSecondary} />
           <Text style={[calStyles.tabText, activeTab === 'week' && calStyles.tabTextActive]}>
             7-Day Agenda
           </Text>
         </Pressable>
 
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'sync' }}
-          onPress={() => setActiveTab('sync')}
-          style={[calStyles.tabButton, activeTab === 'sync' && calStyles.tabButtonActive]}
-        >
-          <Icon name="refresh" size={16} color={activeTab === 'sync' ? color.primary : color.inkSubtle} />
-          <Text style={[calStyles.tabText, activeTab === 'sync' && calStyles.tabTextActive]}>
-            Google Sync
-          </Text>
-        </Pressable>
+        {caps.canViewWorkspaceGoogleSync ? (
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'sync' }}
+            onPress={() => setActiveTab('sync')}
+            style={[calStyles.tabButton, activeTab === 'sync' && calStyles.tabButtonActive]}
+          >
+            <Icon name="refresh" size={16} color={activeTab === 'sync' ? colors.primary : colors.textSecondary} />
+            <Text style={[calStyles.tabText, activeTab === 'sync' && calStyles.tabTextActive]}>
+              Google Sync
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      {/* Render Google Calendar Sync Tab */}
-      {activeTab === 'sync' ? (
+      {activeTab === 'sync' && caps.canViewWorkspaceGoogleSync ? (
         <View style={{ marginTop: space.sm }}>
           <GoogleCalendarCard />
         </View>
       ) : (
         <>
-          {/* Calendar Navigation & 7-Day Strip */}
-          <Panel style={calStyles.navPanel}>
+          {/* Week Strip & Navigation Card */}
+          <Card variant="standard" style={calStyles.navPanel}>
             <View style={calStyles.navHeader}>
-              <View>
-                <Text style={calStyles.monthTitle}>
-                  {currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
+              <View style={{ flex: 1 }}>
+                <Text style={calStyles.monthTitle}>{formatMonthYearFromKey(selectedDate)}</Text>
+                <Text style={calStyles.timezoneNote}>
+                  Selected: {formatDateKeyHeader(selectedDate)} · {timezoneLabel}
                 </Text>
-                <Text style={calStyles.timezoneNote}>Timezone: {timezoneLabel}</Text>
               </View>
 
               <View style={calStyles.navControls}>
@@ -265,23 +276,22 @@ export default function AppointmentCalendar() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={activeTab === 'week' ? 'Previous week' : 'Previous day'}
-                  onPress={activeTab === 'week' ? handlePrevWeek : handlePrevDay}
+                  onPress={() => selectDate(shiftDateKey(selectedDate, activeTab === 'week' ? -7 : -1))}
                   style={calStyles.navArrow}
                 >
-                  <Icon name="chevron-left" size={18} color={color.ink} />
+                  <Icon name="chevron-left" size={18} color={colors.textPrimary} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={activeTab === 'week' ? 'Next week' : 'Next day'}
-                  onPress={activeTab === 'week' ? handleNextWeek : handleNextDay}
+                  onPress={() => selectDate(shiftDateKey(selectedDate, activeTab === 'week' ? 7 : 1))}
                   style={calStyles.navArrow}
                 >
-                  <Icon name="chevron-right" size={18} color={color.ink} />
+                  <Icon name="chevron-right" size={18} color={colors.textPrimary} />
                 </Pressable>
               </View>
             </View>
 
-            {/* Horizontal 7-Day Strip */}
             <View style={calStyles.weekStrip}>
               {weekDays.map((d) => {
                 const count = (sessionsByDate.get(d.key) ?? []).length;
@@ -289,170 +299,152 @@ export default function AppointmentCalendar() {
                   <Pressable
                     key={d.key}
                     accessibilityRole="button"
-                    accessibilityLabel={`${d.dayName} ${d.dayNum}`}
-                    onPress={() => setSelectedDate(d.key)}
+                    accessibilityState={{ selected: d.isSelected }}
+                    accessibilityLabel={`${d.dayName} ${d.monthLabel} ${d.dayNum}, ${count} sessions`}
+                    onPress={() => selectDate(d.key)}
                     style={[
                       calStyles.dayCol,
                       d.isSelected && calStyles.dayColSelected,
                       d.isToday && !d.isSelected && calStyles.dayColToday,
                     ]}
                   >
-                    <Text
-                      style={[
-                        calStyles.dayColName,
-                        d.isSelected && calStyles.dayColNameSelected,
-                      ]}
-                    >
+                    <Text style={[calStyles.dayColName, d.isSelected && calStyles.dayColNameSelected]}>
                       {d.dayName}
                     </Text>
-                    <Text
-                      style={[
-                        calStyles.dayColNum,
-                        d.isSelected && calStyles.dayColNumSelected,
-                      ]}
-                    >
+                    <Text style={[calStyles.dayColNum, d.isSelected && calStyles.dayColNumSelected]}>
                       {d.dayNum}
                     </Text>
                     {count > 0 ? (
-                      <View
-                        style={[
-                          calStyles.countDot,
-                          d.isSelected && calStyles.countDotSelected,
-                        ]}
-                      >
-                        <Text style={calStyles.countDotText}>{count}</Text>
+                      <View style={[calStyles.countDot, d.isSelected && calStyles.countDotSelected]}>
+                        <Text
+                          style={[
+                            calStyles.countDotText,
+                            d.isSelected && calStyles.countDotTextSelected,
+                          ]}
+                        >
+                          {count}
+                        </Text>
                       </View>
                     ) : (
-                      <View style={{ height: 16 }} />
+                      <View style={{ height: 18 }} />
                     )}
                   </Pressable>
                 );
               })}
             </View>
-          </Panel>
+          </Card>
 
-          {/* Filter Bar (Scrollable chips) */}
+          {/* Status & Delivery Mode Chips */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={calStyles.filterRow}
           >
-            {/* Status Filter */}
-            <View style={calStyles.filterGroup}>
-              {(['all', 'scheduled', 'completed', 'cancelled'] as const).map((st) => (
+            {(
+              [
+                { id: 'all', label: 'All Status' },
+                { id: 'scheduled', label: 'Scheduled' },
+                { id: 'completed', label: 'Completed' },
+                { id: 'no_show', label: 'No-Show' },
+                { id: 'cancelled', label: 'Cancelled' },
+              ] as const
+            ).map((st) => {
+              const active = filterStatus === st.id;
+              return (
                 <Pressable
-                  key={st}
+                  key={st.id}
                   accessibilityRole="button"
-                  onPress={() => setFilterStatus(st)}
-                  style={[
-                    calStyles.filterChip,
-                    filterStatus === st && calStyles.filterChipActive,
-                  ]}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFilterStatus(st.id)}
+                  style={[calStyles.filterChip, active && calStyles.filterChipActive]}
                 >
-                  <Text
-                    style={[
-                      calStyles.filterChipText,
-                      filterStatus === st && calStyles.filterChipTextActive,
-                    ]}
-                  >
-                    {st === 'all' ? 'All Status' : st.charAt(0).toUpperCase() + st.slice(1)}
+                  <Text style={[calStyles.filterChipText, active && calStyles.filterChipTextActive]}>
+                    {st.label}
                   </Text>
                 </Pressable>
-              ))}
-            </View>
+              );
+            })}
 
-            {/* Mode Filter */}
-            <View style={calStyles.filterGroup}>
-              {(['all', 'online', 'offline'] as const).map((m) => (
+            {(
+              [
+                { id: 'all', label: 'All Formats' },
+                { id: 'online', label: 'Online (Meet)' },
+                { id: 'offline', label: 'In-Centre' },
+              ] as const
+            ).map((m) => {
+              const active = filterMode === m.id;
+              return (
                 <Pressable
-                  key={m}
+                  key={m.id}
                   accessibilityRole="button"
-                  onPress={() => setFilterMode(m)}
-                  style={[
-                    calStyles.filterChip,
-                    filterMode === m && calStyles.filterChipActive,
-                  ]}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFilterMode(m.id)}
+                  style={[calStyles.filterChip, active && calStyles.filterChipActive]}
                 >
-                  <Text
-                    style={[
-                      calStyles.filterChipText,
-                      filterMode === m && calStyles.filterChipTextActive,
-                    ]}
-                  >
-                    {m === 'all' ? 'All Modes' : m === 'online' ? 'Online (Meet)' : 'In-Centre'}
+                  <Text style={[calStyles.filterChipText, active && calStyles.filterChipTextActive]}>
+                    {m.label}
                   </Text>
                 </Pressable>
-              ))}
-            </View>
-
-            {/* Child Filter (if centre head / therapist) */}
-            {!isParent && (children.data ?? []).length > 0 && (
-              <View style={calStyles.filterGroup}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setFilterChildId('')}
-                  style={[
-                    calStyles.filterChip,
-                    !filterChildId && calStyles.filterChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      calStyles.filterChipText,
-                      !filterChildId && calStyles.filterChipTextActive,
-                    ]}
-                  >
-                    All Children
-                  </Text>
-                </Pressable>
-                {(children.data ?? []).slice(0, 5).map((c) => (
-                  <Pressable
-                    key={c._id}
-                    accessibilityRole="button"
-                    onPress={() => setFilterChildId(c._id)}
-                    style={[
-                      calStyles.filterChip,
-                      filterChildId === c._id && calStyles.filterChipActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        calStyles.filterChipText,
-                        filterChildId === c._id && calStyles.filterChipTextActive,
-                      ]}
-                    >
-                      {c.name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
+              );
+            })}
           </ScrollView>
 
-          {/* Action Header with Appointment Creation */}
-          <View style={calStyles.scheduleHeader}>
-            <SectionHeading count={activeTab === 'day' ? daySessions.length : calendarSessions.data?.length}>
-              {activeTab === 'day'
-                ? `Appointments for ${selectedDate}`
-                : `Week of ${formatDateKey(weekStart)} – ${formatDateKey(addDays(weekStart, 6))}`}
-            </SectionHeading>
+          {/* Child & Clinician Filter Pickers */}
+          {!isParent && (childFilterOptions.length > 2 || therapistFilterOptions.length > 2) ? (
+            <View style={calStyles.selectFiltersRow}>
+              {childFilterOptions.length > 2 ? (
+                <View style={calStyles.selectFilterCol}>
+                  <SelectField
+                    label="Child"
+                    value={filterChildId}
+                    options={childFilterOptions}
+                    onSelect={(val) => setFilterChildId(val)}
+                    leadingIcon="users"
+                  />
+                </View>
+              ) : null}
+              {caps.canViewWorkspaceGoogleSync && therapistFilterOptions.length > 2 ? (
+                <View style={calStyles.selectFilterCol}>
+                  <SelectField
+                    label="Clinician"
+                    value={filterTherapistId}
+                    options={therapistFilterOptions}
+                    onSelect={(val) => setFilterTherapistId(val)}
+                    leadingIcon="user"
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
-            {!isParent && (
-              <Action
-                label="Book Appointment"
-                icon="plus"
-                compact
-                onPress={() =>
-                  router.push({
-                    pathname: '/(app)/session/new',
-                    params: { date: selectedDate },
-                  })
-                }
-              />
-            )}
-          </View>
+          <SectionHeader
+            title={
+              activeTab === 'day'
+                ? `Schedule · ${formatDateKeyHeader(selectedDate)}`
+                : `Week · ${formatDateKeyHeader(queryFrom)} – ${formatDateKeyHeader(queryTo)}`
+            }
+            count={activeTab === 'day' ? daySessions.length : (calendarSessions.data ?? []).length}
+            actionLabel={
+              hasActiveFilters
+                ? 'Reset Filters'
+                : caps.canScheduleSession
+                  ? 'Book Appointment'
+                  : undefined
+            }
+            onAction={
+              hasActiveFilters
+                ? () => {
+                    setFilterStatus('all');
+                    setFilterMode('all');
+                    setFilterChildId('all');
+                    setFilterTherapistId('all');
+                  }
+                : caps.canScheduleSession
+                  ? () => openBookSession(selectedDate)
+                  : undefined
+            }
+          />
 
-          {/* Appointment List / Agenda Views */}
           <LoadState
             loading={calendarSessions.loading}
             error={calendarSessions.error}
@@ -465,40 +457,42 @@ export default function AppointmentCalendar() {
                     key={s._id}
                     session={s}
                     onOpen={() =>
-                      router.push({
-                        pathname: '/(app)/session/[id]',
-                        params: { id: s._id },
-                      })
+                      router.push({ pathname: '/(app)/session/[id]', params: { id: s._id } })
                     }
                   />
                 ))
               ) : (
-                <Empty
+                <EmptyState
                   title="No appointments scheduled"
-                  detail={`No clinical appointments found for ${selectedDate}. Tap "+ Book Appointment" to schedule.`}
-                  actionLabel={!isParent ? 'Schedule an Appointment' : undefined}
-                  onAction={
-                    !isParent
-                      ? () =>
-                          router.push({
-                            pathname: '/(app)/session/new',
-                            params: { date: selectedDate },
-                          })
-                      : undefined
-                  }
+                  detail={`No sessions found for ${formatDateKeyHeader(selectedDate)}${hasActiveFilters ? ' with the current filters' : ''}.`}
+                  icon="calendar"
+                  actionLabel={caps.canScheduleSession ? 'Schedule Appointment' : undefined}
+                  onAction={caps.canScheduleSession ? () => openBookSession(selectedDate) : undefined}
                 />
               )
             ) : (
-              /* Seven-day Agenda View */
               weekDays.map((d) => {
                 const dayItems = sessionsByDate.get(d.key) ?? [];
                 return (
                   <View key={d.key} style={calStyles.weekDaySection}>
                     <View style={calStyles.weekDayHeader}>
                       <Text style={calStyles.weekDayTitle}>
-                        {d.dayName}, {d.month} {d.dayNum}
+                        {d.dayName}, {d.monthLabel} {d.dayNum}
                       </Text>
-                      {d.isToday && <Tag tone="blue" size="compact">Today</Tag>}
+                      <View style={calStyles.weekDayHeaderRight}>
+                        {d.isToday ? <Tag tone="teal" size="compact">Today</Tag> : null}
+                        {caps.canScheduleSession ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Book session for ${d.key}`}
+                            onPress={() => openBookSession(d.key)}
+                            style={calStyles.inlineBookBtn}
+                          >
+                            <Icon name="plus" size={14} color={colors.primary} />
+                            <Text style={calStyles.inlineBookText}>Book</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
                     </View>
 
                     {dayItems.length > 0 ? (
@@ -507,10 +501,7 @@ export default function AppointmentCalendar() {
                           key={s._id}
                           session={s}
                           onOpen={() =>
-                            router.push({
-                              pathname: '/(app)/session/[id]',
-                              params: { id: s._id },
-                            })
+                            router.push({ pathname: '/(app)/session/[id]', params: { id: s._id } })
                           }
                         />
                       ))
@@ -537,67 +528,70 @@ function AppointmentCard({
   session: Session;
   onOpen: () => void;
 }) {
-  const child = personName(session.child_id);
-  const therapist = personName(session.therapist_id);
+  const child = session.child_name || personName(session.child_id) || 'Child Record';
+  const therapist = session.therapist_name || personName(session.therapist_id);
   const status = session.status || 'scheduled';
   const isOnline = session.mode === 'online';
-
-  let statusTone: 'teal' | 'amber' | 'red' | 'blue' = 'blue';
-  if (status === 'completed') statusTone = 'teal';
-  else if (status === 'cancelled') statusTone = 'red';
-  else if (status === 'no_show') statusTone = 'amber';
+  const wall = formatSessionWallClock(session);
+  const therapyLabel = (
+    session.type ||
+    session.therapy_type ||
+    session.session_type ||
+    'Therapy Session'
+  ).replace(/_/g, ' ');
 
   return (
-    <Panel style={calStyles.appointmentCard}>
-      <Pressable onPress={onOpen} style={calStyles.appointmentPressable}>
-        <View style={calStyles.cardTop}>
-          <View style={calStyles.timeBlock}>
-            <Text style={calStyles.timeText}>
-              {session.start_time || session.date || sessionCentreDate(session).slice(0, 16)}
-            </Text>
-            {session.duration_min ? (
-              <Text style={calStyles.durationText}>{session.duration_min} mins</Text>
-            ) : null}
-          </View>
-
-          <View style={calStyles.badgeGroup}>
-            <Tag tone={isOnline ? 'blue' : 'neutral'} size="compact">
-              {isOnline ? 'Online (Meet)' : 'In-Centre'}
-            </Tag>
-            <Tag tone={statusTone} size="compact">
-              {status.replace(/_/g, ' ')}
-            </Tag>
-          </View>
+    <Card
+      variant="interactive"
+      onPress={onOpen}
+      style={calStyles.appointmentCard}
+    >
+      <View style={calStyles.cardTop}>
+        <View style={calStyles.timeBlock}>
+          <Tag tone="blue" size="compact" icon="clock">
+            {wall.timeLabel}
+          </Tag>
+          {session.duration_min ? (
+            <Text style={calStyles.durationText}>{session.duration_min} mins</Text>
+          ) : null}
         </View>
 
-        <View style={calStyles.cardBody}>
-          <Text style={calStyles.childName}>{child || 'Assigned Child'}</Text>
-          <Text style={calStyles.metaText}>
-            {session.type || session.therapy_type || 'Therapy Session'}
-            {therapist ? ` · Clinician: ${therapist}` : ''}
-          </Text>
+        <View style={calStyles.badgeGroup}>
+          <Tag tone={isOnline ? 'teal' : 'neutral'} size="compact">
+            {isOnline ? 'Online' : 'In-Centre'}
+          </Tag>
+          <StatusBadge status={status} label={status.replace(/_/g, ' ')} size="compact" />
         </View>
+      </View>
 
-        {session.hasPendingAttendance && (
-          <View style={calStyles.attendanceNotice}>
-            <Icon name="clock" size={14} color={color.warning} />
-            <Text style={calStyles.attendanceNoticeText}>
-              Attendance check-in pending confirmation
-            </Text>
-          </View>
-        )}
-      </Pressable>
-    </Panel>
+      <View style={calStyles.cardBody}>
+        <Text style={calStyles.childName}>{child}</Text>
+        <Text style={calStyles.metaText}>
+          {therapyLabel}
+          {therapist ? ` · Clinician: ${therapist}` : ''}
+          {session.offline_location && !isOnline ? ` · ${session.offline_location}` : ''}
+        </Text>
+      </View>
+
+      {session.hasPendingAttendance ? (
+        <View style={calStyles.attendanceNotice}>
+          <Icon name="clock" size={14} color={colors.warning} />
+          <Text style={calStyles.attendanceNoticeText}>Attendance check-in open</Text>
+        </View>
+      ) : null}
+    </Card>
   );
 }
 
 const calStyles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: color.bgSubtle,
-    borderRadius: round.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
     padding: 3,
-    marginBottom: space.sm,
+    marginBottom: space.md,
   },
   tabButton: {
     flex: 1,
@@ -605,40 +599,38 @@ const calStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.xs,
-    paddingVertical: 10,
-    borderRadius: round.sm,
+    paddingVertical: space.sm,
+    borderRadius: radius.sm,
+    minHeight: 40,
   },
   tabButtonActive: {
-    backgroundColor: color.surface,
+    backgroundColor: colors.surface,
     ...shadow.sm,
   },
   tabText: {
-    fontSize: typography.size.small,
+    ...typographyStyles.caption,
     fontWeight: typography.weight.medium,
-    color: color.inkSubtle,
+    color: colors.textSecondary,
   },
   tabTextActive: {
-    color: color.primary,
-    fontWeight: typography.weight.bold,
+    color: colors.primary,
+    fontWeight: typography.weight.semibold,
   },
   navPanel: {
-    padding: space.sm,
-    gap: space.sm,
-    marginBottom: space.sm,
+    marginBottom: space.md,
+    gap: space.md,
   },
   navHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: space.sm,
   },
   monthTitle: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.sectionTitle,
   },
   timezoneNote: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
     marginTop: 2,
   },
   navControls: {
@@ -647,22 +639,27 @@ const calStyles = StyleSheet.create({
     gap: space.xs,
   },
   todayBtn: {
-    backgroundColor: color.primaryPale,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: round.sm,
-    marginRight: 4,
+    backgroundColor: colors.primaryPale,
+    borderWidth: borders.thin,
+    borderColor: colors.primaryBorder,
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+    borderRadius: radius.chip,
+    minHeight: 34,
+    justifyContent: 'center',
   },
   todayBtnText: {
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.bold,
-    color: color.primary,
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.semibold,
+    color: colors.primary,
   },
   navArrow: {
-    width: 32,
-    height: 32,
-    borderRadius: round.sm,
-    backgroundColor: color.bgSubtle,
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surfaceSecondary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -674,128 +671,132 @@ const calStyles = StyleSheet.create({
   dayCol: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: round.md,
-    backgroundColor: color.bgSubtle,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
   },
   dayColSelected: {
-    backgroundColor: color.primary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   dayColToday: {
     borderWidth: 1.5,
-    borderColor: color.primary,
+    borderColor: colors.accent,
+    backgroundColor: colors.surfaceSoftTeal,
   },
   dayColName: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
     fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
   },
   dayColNameSelected: {
-    color: '#FFFFFF',
-    fontWeight: typography.weight.bold,
+    color: colors.textInverse,
+    fontWeight: typography.weight.semibold,
   },
   dayColNum: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
     marginVertical: 4,
   },
   dayColNumSelected: {
-    color: '#FFFFFF',
+    color: colors.textInverse,
   },
   countDot: {
-    width: 18,
+    minWidth: 20,
     height: 18,
-    borderRadius: round.full,
-    backgroundColor: color.primaryPale,
+    paddingHorizontal: 5,
+    borderRadius: radius.full,
+    backgroundColor: colors.primaryPale,
     alignItems: 'center',
     justifyContent: 'center',
   },
   countDotSelected: {
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    backgroundColor: colors.surface,
   },
   countDotText: {
+    fontFamily: typography.fontFamily.semibold,
     fontSize: 10,
-    fontWeight: typography.weight.bold,
-    color: color.primary,
+    fontWeight: typography.weight.semibold,
+    color: colors.primary,
+  },
+  countDotTextSelected: {
+    color: colors.primary,
   },
   filterRow: {
     flexDirection: 'row',
-    gap: space.sm,
+    gap: space.xs,
     paddingVertical: space.xs,
     marginBottom: space.sm,
   },
-  filterGroup: {
-    flexDirection: 'row',
-    gap: space.xs,
-  },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: round.full,
-    backgroundColor: color.bgSubtle,
-    borderWidth: 1,
-    borderColor: color.divider,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs + 2,
+    borderRadius: radius.chip,
+    backgroundColor: colors.surface,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    minHeight: 36,
+    justifyContent: 'center',
   },
   filterChipActive: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primaryBorder,
+    backgroundColor: colors.primaryPale,
+    borderColor: colors.primary,
   },
   filterChipText: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
   },
   filterChipTextActive: {
-    color: color.primary,
-    fontWeight: typography.weight.bold,
+    color: colors.primary,
+    fontWeight: typography.weight.semibold,
   },
-  scheduleHeader: {
+  selectFiltersRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: space.sm,
     marginBottom: space.xs,
+  },
+  selectFilterCol: {
+    flex: 1,
+    minWidth: 160,
   },
   appointmentCard: {
-    marginBottom: space.xs,
-    padding: space.sm,
-  },
-  appointmentPressable: {
+    marginBottom: space.sm,
     gap: space.xs,
   },
   cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: space.xs,
   },
   timeBlock: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.xs,
   },
-  timeText: {
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
-  },
   durationText: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
+    color: colors.textSecondary,
   },
   badgeGroup: {
     flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: space.xs,
   },
   cardBody: {
     marginTop: 2,
   },
   childName: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
+    ...typographyStyles.cardTitle,
   },
   metaText: {
-    fontSize: typography.size.small,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
+    textTransform: 'capitalize',
     marginTop: 2,
   },
   attendanceNotice: {
@@ -803,39 +804,63 @@ const calStyles = StyleSheet.create({
     alignItems: 'center',
     gap: space.xs,
     marginTop: space.xs,
-    paddingTop: space.xs,
-    borderTopWidth: 1,
-    borderTopColor: color.divider,
+    padding: space.sm,
+    backgroundColor: colors.warningPale,
+    borderRadius: radius.sm,
+    borderWidth: borders.thin,
+    borderColor: colors.warningBorder,
   },
   attendanceNoticeText: {
-    fontSize: typography.size.small,
-    color: color.warning,
+    ...typographyStyles.caption,
+    color: colors.warning,
     fontWeight: typography.weight.medium,
   },
   weekDaySection: {
-    marginBottom: space.sm,
+    marginBottom: space.lg,
   },
   weekDayHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: space.xs,
-    marginBottom: 4,
+    marginBottom: space.xs,
+    borderBottomWidth: borders.hairline,
+    borderBottomColor: colors.borderSubtle,
+  },
+  weekDayHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
   },
   weekDayTitle: {
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.bold,
-    color: color.inkMuted,
-    textTransform: 'uppercase',
+    ...typographyStyles.cardTitle,
+  },
+  inlineBookBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
+    borderRadius: radius.chip,
+    backgroundColor: colors.primaryPale,
+    borderWidth: borders.thin,
+    borderColor: colors.primaryBorder,
+  },
+  inlineBookText: {
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.semibold,
+    color: colors.primary,
   },
   emptyDayRow: {
-    padding: space.sm,
-    backgroundColor: color.bgSubtle,
-    borderRadius: round.sm,
+    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
   },
   emptyDayText: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
     fontStyle: 'italic',
   },
 });

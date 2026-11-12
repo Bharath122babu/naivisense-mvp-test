@@ -1,71 +1,108 @@
 import React, { useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { KeyboardAvoidingView, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { data } from '../../src/data/repositories';
 import type { ChatMessage, ChatThread, Child } from '../../src/data/domain';
-import { recordId, prettyDate } from '../../src/data/domain';
+import { prettyDate, recordId } from '../../src/data/domain';
 import { useRemote } from '../../src/hooks/useRemote';
 import { asMessage } from '../../src/api/client';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   LoadState,
   NoticeBanner,
-  Panel,
+  PageHeader,
   RecordRow,
   Screen,
-  SectionHeading,
-  Tag,
+  SectionHeader,
+  StatusBadge,
 } from '../../src/components/Ui';
-import { Icon } from '../../src/components/Icons';
+import {
+  AIContextSelector,
+  AIGenerationStatus,
+  AIMessage,
+  CLINICAL_AI_NOTICE,
+  validateAiMessageInput,
+  type AIGenerationStatusState,
+} from '../../src/components/ai';
 import { VoiceDictationButton } from '../../src/components/VoiceDictationButton';
-import { color, round, space, typography } from '../../src/theme/tokens';
+import { colors, space, typographyStyles } from '../../src/theme/tokens';
 
 export default function Chat() {
-  const router = useRouter();
   const threads = useRemote(() => data.chat.threads(), []);
   const children = useRemote(() => data.children.list(), []);
   const [selected, setSelected] = useState<ChatThread | null>(null);
+  const [childSearch, setChildSearch] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [lastPrompt, setLastPrompt] = useState('');
+  const [status, setStatus] = useState<AIGenerationStatusState>('idle');
+  const [opening, setOpening] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const history = useRemote<ChatMessage[]>(
-    () => (selected ? data.chat.messages(selected._id) : Promise.resolve([])),
+    () => (selected ? data.chat.messages(recordId(selected)) : Promise.resolve([])),
     [selected?._id]
   );
 
-  async function open(child: Child) {
+  async function openForChild(child: Child) {
+    if (opening) return;
     setError(null);
-    setBusy(true);
+    setOpening(true);
     try {
-      const thread = await data.chat.open(child._id, child.name);
+      const thread = await data.chat.open(recordId(child), child.name);
       setSelected(thread);
+      setStatus('idle');
+      setLastPrompt('');
       await threads.reload();
     } catch (e) {
       setError(asMessage(e));
     } finally {
-      setBusy(false);
+      setOpening(false);
     }
   }
 
-  async function send() {
-    const text = message.trim();
-    if (!selected || !text || text.length > 10000) return;
-    setBusy(true);
+  async function send(overridePrompt?: string) {
+    if (!selected || status === 'generating' || selected.is_active === false) return;
+    const raw = overridePrompt ?? message;
+    const validation = validateAiMessageInput(raw);
+    if (!validation.valid) {
+      setError(validation.error || 'Enter a question.');
+      return;
+    }
+    const text = raw.trim();
+    setLastPrompt(text);
+    setStatus('generating');
     setError(null);
     try {
-      await data.chat.send(selected._id, text);
-      setMessage('');
+      await data.chat.send(recordId(selected), text);
+      if (!overridePrompt) setMessage('');
       await history.reload();
+      setStatus('completed');
+    } catch (e) {
+      setStatus('failed');
+      setError(asMessage(e));
+    }
+  }
+
+  async function closeSelectedThread() {
+    if (!selected || closing) return;
+    setClosing(true);
+    setError(null);
+    try {
+      const updated = await data.chat.close(recordId(selected));
+      setSelected(updated);
+      setConfirmClose(false);
+      await threads.reload();
     } catch (e) {
       setError(asMessage(e));
+      setConfirmClose(false);
     } finally {
-      setBusy(false);
+      setClosing(false);
     }
   }
 
@@ -78,186 +115,241 @@ export default function Chat() {
     }
   };
 
+  const isThreadClosed = selected?.is_active === false;
+
   return (
-    <Screen
-      refreshControl={
-        <RefreshControl refreshing={isRefreshing} onRefresh={() => void refreshAll()} tintColor={color.primary} />
-      }
+    <KeyboardAvoidingView
+      style={localStyles.keyboardRoot}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {selected ? (
-        <AppHeader
-          title={selected.title || selected.child_name || 'Care Conversation'}
-          subtitle="Clinical AI Assistant"
-          onBack={() => {
-            setSelected(null);
-            setMessage('');
-            setError(null);
-          }}
+      <Screen
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void refreshAll()}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        {selected ? (
+          <PageHeader
+            title={selected.title || selected.child_name || 'Care Conversation'}
+            subtitle={isThreadClosed ? 'Closed Conversation' : 'Persistent Care Assistant'}
+            onBack={() => {
+              setSelected(null);
+              setMessage('');
+              setLastPrompt('');
+              setStatus('idle');
+              setError(null);
+            }}
+            rightAction={
+              !isThreadClosed ? (
+                <Button
+                  label="Close Chat"
+                  variant="outline"
+                  size="small"
+                  fullWidth={false}
+                  onPress={() => setConfirmClose(true)}
+                />
+              ) : (
+                <StatusBadge status="inactive" label="Closed" size="compact" />
+              )
+            }
+          />
+        ) : (
+          <PageHeader
+            eyebrow="Family & Care Intelligence"
+            title="Care Assistant"
+            subtitle="Ask grounded questions about daily routines, nutrition guidance, and published reviews."
+          />
+        )}
+
+        <NoticeBanner
+          tone="teal"
+          title={CLINICAL_AI_NOTICE.title}
+          message="Guidance explains your child's published plans and never exposes private clinician notes or substitutes formal care decisions."
         />
-      ) : (
-        <Heading
-          eyebrow="Clinical Intelligence"
-          title="Care Assistant"
-          description="Ask questions about your child's home routines, dietary suggestions, and developmental milestones."
-        />
-      )}
 
-      {/* Clinical Disclaimer Banner */}
-      <NoticeBanner
-        tone="teal"
-        title="Clinical AI Guidance"
-        message="AI-assisted guidance is informational and supplementary. Always consult your centre's licensed specialists for formal medical decisions."
-      />
-
-      {selected ? (
-        <>
-          <LoadState loading={history.loading} error={history.error} retry={() => void history.reload()}>
-            {!history.data?.length ? (
-              <Empty
-                title="No messages in this conversation yet"
-                detail="Ask any question about your child's daily therapy activities, behavioral support, or nutrition."
-                icon="chat"
-              />
-            ) : null}
-
-            {history.data?.map((item, index) => {
-              const isUser = item.role === 'user';
-              return (
-                <View
-                  key={recordId(item) || String(index)}
-                  style={[styles.messageBubble, isUser ? styles.userBubble : styles.assistantBubble]}
-                >
-                  <View style={styles.bubbleHeader}>
-                    <Tag tone={isUser ? 'teal' : 'blue'} size="compact">
-                      {isUser ? 'You' : 'Clinical AI'}
-                    </Tag>
-                    {item.created_at ? (
-                      <Text style={styles.bubbleTimestamp}>{prettyDate(item.created_at)}</Text>
-                    ) : null}
-                  </View>
-                  <Text style={[styles.bubbleText, isUser && styles.userBubbleText]}>
-                    {item.content}
-                  </Text>
+        {selected ? (
+          <View style={localStyles.threadBody}>
+            <LoadState
+              loading={history.loading}
+              error={history.error}
+              retry={() => void history.reload()}
+            >
+              {!history.data?.length ? (
+                <EmptyState
+                  title="No messages in this conversation yet"
+                  detail="Ask a question about daily therapy home plans, sensory routines, or nutrition schedules."
+                  icon="chat"
+                />
+              ) : (
+                <View style={localStyles.messagesList}>
+                  {history.data.map((item, index) => (
+                    <AIMessage
+                      key={recordId(item) || String(index)}
+                      role={item.role}
+                      senderLabel={item.role === 'user' ? 'You' : 'NaiviSense AI'}
+                      content={item.content}
+                      createdAt={item.created_at}
+                      model={item.model}
+                      contextSources={item.context_sources}
+                      notice={item.notice}
+                      busy={status === 'generating'}
+                      onRetry={
+                        item.role === 'assistant' && !isThreadClosed && lastPrompt
+                          ? () => void send(lastPrompt)
+                          : undefined
+                      }
+                    />
+                  ))}
                 </View>
-              );
-            })}
-          </LoadState>
+              )}
+            </LoadState>
 
-          {/* Composer */}
-          <Panel style={styles.composerPanel}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <Text style={{ fontSize: typography.size.small, fontWeight: typography.weight.semibold, color: color.inkSecondary }}>
-                Your Question
-              </Text>
-              <VoiceDictationButton
-                currentText={message}
-                onUpdateText={setMessage}
-                disabled={busy}
-              />
-            </View>
-            <Input
-              label=""
-              placeholder="Type or dictate your question for the clinical AI assistant..."
-              value={message}
-              onChange={setMessage}
-              multiline
-              hint="Questions are securely processed by your centre's configured clinical model."
+            <AIGenerationStatus
+              status={status}
+              taskLabel="care guidance"
+              errorMessage={error}
+              onRetry={lastPrompt && !isThreadClosed ? () => void send(lastPrompt) : undefined}
             />
+
+            {!isThreadClosed ? (
+              <Card variant="standard" style={localStyles.composerCard}>
+                <View style={localStyles.composerTop}>
+                  <Text style={localStyles.composerLabel}>Your Question</Text>
+                  <VoiceDictationButton
+                    currentText={message}
+                    onUpdateText={setMessage}
+                    onError={setError}
+                    disabled={status === 'generating'}
+                  />
+                </View>
+                <FormField
+                  label=""
+                  type="multiline"
+                  placeholder="Type or dictate a question for the care assistant..."
+                  value={message}
+                  onChangeText={setMessage}
+                  maxLength={10000}
+                  hint={`${message.length}/10000 · Responses cite verified record labels where available.`}
+                />
+                <InlineError message={status !== 'failed' ? error : null} />
+                <Button
+                  label={status === 'generating' ? 'Sending Question…' : 'Send Message'}
+                  variant="primary"
+                  leadingIcon="chat"
+                  loading={status === 'generating'}
+                  disabled={!message.trim() || status === 'generating'}
+                  onPress={() => void send()}
+                />
+              </Card>
+            ) : (
+              <NoticeBanner
+                tone="info"
+                title="Conversation Closed"
+                message="This thread has been closed. Return to the conversation directory to start a fresh thread if needed."
+              />
+            )}
+          </View>
+        ) : (
+          <View style={localStyles.directoryBody}>
+            <SectionHeader title="Recent Conversations" count={threads.data?.length} />
+            <LoadState
+              loading={threads.loading}
+              error={threads.error}
+              retry={() => void threads.reload()}
+            >
+              {threads.data?.length ? (
+                <View style={localStyles.threadList}>
+                  {threads.data.map((thread) => (
+                    <Card
+                      key={recordId(thread)}
+                      variant="interactive"
+                      padding="compact"
+                      onPress={() => setSelected(thread)}
+                    >
+                      <RecordRow
+                        title={thread.title || thread.child_name || 'Care conversation'}
+                        description={prettyDate(thread.created_at)}
+                        icon="chat"
+                        right={thread.is_active === false ? 'Closed' : 'Active'}
+                      />
+                    </Card>
+                  ))}
+                </View>
+              ) : (
+                <EmptyState
+                  title="No conversations yet"
+                  detail="Choose a child below to open a care assistant thread."
+                  icon="chat"
+                />
+              )}
+            </LoadState>
+
+            <SectionHeader title="Start Thread for Child" count={children.data?.length} />
+            <LoadState
+              loading={children.loading}
+              error={children.error}
+              retry={() => void children.reload()}
+            >
+              {children.data?.length ? (
+                <AIContextSelector
+                  childrenList={children.data}
+                  selectedChildId=""
+                  onSelectChild={(child) => void openForChild(child)}
+                  searchQuery={childSearch}
+                  onSearchChange={setChildSearch}
+                />
+              ) : (
+                <EmptyState title="No children available" icon="users" />
+              )}
+            </LoadState>
             <InlineError message={error} />
-            <Action
-              label="Send message"
-              busy={busy}
-              icon="chat"
-              disabled={!message.trim() || message.length > 10000}
-              onPress={() => void send()}
-            />
-          </Panel>
-        </>
-      ) : (
-        <>
-          <SectionHeading count={threads.data?.length}>Recent Conversations</SectionHeading>
-          <LoadState loading={threads.loading} error={threads.error} retry={() => void threads.reload()}>
-            {threads.data?.length ? (
-              threads.data.map((thread) => (
-                <Panel key={thread._id} style={{ paddingVertical: space.sm }}>
-                  <RecordRow
-                    title={thread.title || thread.child_name || 'Care conversation'}
-                    description={prettyDate(thread.created_at)}
-                    icon="chat"
-                    onPress={() => setSelected(thread)}
-                  />
-                </Panel>
-              ))
-            ) : (
-              <Empty
-                title="No conversations yet"
-                detail="Select a child below to begin a new clinical conversation."
-                icon="chat"
-              />
-            )}
-          </LoadState>
+          </View>
+        )}
 
-          <SectionHeading count={children.data?.length}>Start for a Child</SectionHeading>
-          <LoadState loading={children.loading} error={children.error} retry={() => void children.reload()}>
-            {children.data?.length ? (
-              children.data.map((child) => (
-                <Panel key={child._id} style={{ paddingVertical: space.sm }}>
-                  <RecordRow
-                    title={child.name}
-                    description="Open a dedicated clinical assistant thread"
-                    icon="users"
-                    onPress={() => void open(child)}
-                  />
-                </Panel>
-              ))
-            ) : (
-              <Empty title="No children available" icon="users" />
-            )}
-          </LoadState>
-          <InlineError message={error} />
-        </>
-      )}
-    </Screen>
+        <ConfirmationDialog
+          visible={confirmClose}
+          title="Close Care Conversation?"
+          message="Closing stops further messages in this thread while keeping previous answers readable."
+          confirmLabel="Close Chat"
+          destructive
+          loading={closing}
+          onConfirm={() => void closeSelectedThread()}
+          onCancel={() => setConfirmClose(false)}
+        />
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  messageBubble: {
-    padding: space.md,
-    borderRadius: round.lg,
-    borderWidth: 1,
-    marginBottom: space.md,
+const localStyles = StyleSheet.create({
+  keyboardRoot: {
+    flex: 1,
   },
-  userBubble: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primaryBorder,
-    marginLeft: space.lg,
+  threadBody: {
+    gap: space.md,
   },
-  assistantBubble: {
-    backgroundColor: color.surface,
-    borderColor: color.border,
-    marginRight: space.lg,
+  messagesList: {
+    gap: space.md,
   },
-  bubbleHeader: {
+  composerCard: {
+    gap: space.sm,
+  },
+  composerTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: space.xs,
+    justifyContent: 'space-between',
   },
-  bubbleTimestamp: {
-    fontSize: typography.size.tiny,
-    color: color.inkMuted,
+  composerLabel: {
+    ...typographyStyles.label,
+    color: colors.textSecondary,
   },
-  bubbleText: {
-    fontSize: typography.size.body,
-    color: color.ink,
-    lineHeight: 22,
-    marginTop: space.xs,
+  directoryBody: {
+    gap: space.md,
   },
-  userBubbleText: {
-    color: color.primaryDeep,
-  },
-  composerPanel: {
-    marginTop: space.sm,
+  threadList: {
+    gap: space.sm,
   },
 });

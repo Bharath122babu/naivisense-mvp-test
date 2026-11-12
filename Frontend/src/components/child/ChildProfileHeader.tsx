@@ -88,7 +88,7 @@ export function ChildProfileHeader({
 
         <View style={localStyles.actionsRow}>
           <Button
-            label="30-Day Report"
+            label="Progress Report"
             variant="secondary"
             size="small"
             leadingIcon="activity"

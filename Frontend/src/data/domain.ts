@@ -80,7 +80,16 @@ export interface Session extends BaseRecord {
   session_type?: string; therapy_type?: string; type?: string; status?: string; scheduled_at?: string;
   scheduled_at_utc?: string; date?: string; start_time?: string; end_time?: string;
   notes?: Record<string, unknown>; notes_published?: boolean; center_scheduled_at?: string; center_end_at?: string; duration_min?: number; mode?: string; offline_location?: string; attendance?: string; center_timezone?: string;
-  follow_up_due?: string; follow_up_status?: string; outcome_reason?: string; meeting_link?: string | null;
+  follow_up_owner?: string | null; follow_up_due?: string; follow_up_status?: string; follow_up_resolution?: string | null; outcome_reason?: string; meeting_link?: string | null;
+  calendar_sync_status?: string | null; calendar_event_id?: string | null;
+  calendar_detail?: {
+    error_code?: string | null;
+    meet_state?: string | null;
+    last_success_at?: string | null;
+    delivery_state?: string | null;
+    next_retry_at?: string | null;
+    invitation_recipients?: string[];
+  };
   hasPendingAttendance?: boolean; canMarkAttendanceNow?: boolean;
 }
 export interface Task {
@@ -255,8 +264,72 @@ export interface PaymentSummary extends PaymentCurrencyGroup {
   totals_by_currency?: Record<string, PaymentCurrencyGroup>;
 }
 export interface ChatThread extends BaseRecord { child_id?: string; child_name?: string; title?: string; is_active?: boolean }
-export interface ChatMessage extends BaseRecord { role: 'user' | 'assistant' | 'system'; content: string; created_at?: string }
-export interface SessionFeedback extends BaseRecord { session_id?: string; rating?: number; comment?: string; parent_comment?: string; therapist_reply?: string; status?: string }
+export interface AiContextSource { label: string; title: string; date?: string | null }
+export interface ChatMessage extends BaseRecord {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  created_at?: string;
+  child_id?: string;
+  child_name?: string;
+  provider?: string;
+  model?: string;
+  context_sources?: AiContextSource[];
+  notice?: string | null;
+  history_persisted?: boolean;
+}
+export interface AiDraftRecord extends BaseRecord {
+  child_id: string;
+  type: string;
+  status: 'pending' | 'approved' | 'rejected' | string;
+  content?: string;
+  structured_content?: Record<string, unknown>;
+  model_used?: string;
+  generated_by?: string;
+  approved_by?: string | null;
+  approved_at?: string | null;
+}
+export interface AiStatusInfo {
+  provider?: string;
+  model?: string;
+  configured?: boolean;
+  clinical_tasks_enabled?: boolean;
+  tts_enabled?: boolean;
+  speech_input_enabled?: boolean;
+  limits?: {
+    user_per_minute?: number;
+    centre_per_minute?: number;
+    centre_per_day?: number;
+    provider_concurrency?: number;
+  };
+  [key: string]: unknown;
+}
+export interface SessionFeedback extends BaseRecord {
+  child_id?: string; child_name?: string | null; session_id?: string; scheduled_at?: string | null;
+  rating?: number; comment?: string; parent_comment?: string;
+  reply?: string | null; replied_by?: string | null; therapist_reply?: string;
+  needs_follow_up?: boolean; status?: string;
+}
+export interface CalendarBookingPreview {
+  will_export: boolean;
+  google_connected: boolean;
+  organizer?: string | null;
+  recipients: string[];
+  mode: 'online' | 'offline' | string;
+}
+export interface FollowUpOption {
+  _id: string;
+  name: string;
+  role: string;
+}
+export interface FeedbackSummaryData {
+  days: number;
+  since: string;
+  count: number;
+  average_rating: number | null;
+  distribution: Record<string, number>;
+  measure: string;
+  [key: string]: unknown;
+}
 export interface ApiErrorBody { error: { code: string; message: string } }
 export function recordId(record: unknown): string {
   if (record && typeof record === 'object') return String((record as { _id?: string; id?: string })._id ?? (record as { id?: string }).id ?? '');

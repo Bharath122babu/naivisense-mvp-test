@@ -1,27 +1,27 @@
 import React, { useState } from 'react';
-import { Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { data } from '../data/repositories';
 import { useRemote } from '../hooks/useRemote';
 import { asMessage } from '../api/client';
-import type { GoogleCalendarStatus } from '../data/domain';
+import { prettyDate, type GoogleCalendarStatus } from '../data/domain';
 import {
-  Action,
+  Button,
+  Card,
+  ConfirmationDialog,
   InlineError,
   Labeled,
   LoadState,
   NoticeBanner,
-  Panel,
-  SectionHeading,
-  Tag,
+  StatusBadge,
 } from './Ui';
-import { Icon } from './Icons';
-import { color, round, space, typography } from '../theme/tokens';
+import { borders, colors, radius, space, typography, typographyStyles } from '../theme/tokens';
 
 export function GoogleCalendarCard() {
   const status = useRemote<GoogleCalendarStatus>(() => data.google.status(), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const isConnected = status.data?.connected === true;
   const isConfigured = status.data?.configured === true;
@@ -50,7 +50,9 @@ export function GoogleCalendarCard() {
     setSyncMessage(null);
     try {
       const res = await data.google.syncUpcoming();
-      setSyncMessage(`${res.queued} upcoming session(s) queued for Google Calendar synchronization.`);
+      setSyncMessage(
+        `${res.queued} upcoming session(s) queued for Google Calendar synchronization.`
+      );
       await status.reload();
     } catch (e) {
       setError(asMessage(e));
@@ -65,14 +67,13 @@ export function GoogleCalendarCard() {
     setError(null);
     setSyncMessage(null);
     try {
-      const current = Boolean(status.data.sync_offline);
-      await data.google.preferences({ sync_offline: !current });
+      const next = !status.data.sync_offline;
+      const res = await data.google.preferences({ sync_offline: next });
       await status.reload();
-      Alert.alert(
-        'Preferences Updated',
-        !current
-          ? 'Offline in-centre appointments will now be synchronized to Google Calendar.'
-          : 'Offline appointments will no longer be exported to Google Calendar.'
+      setSyncMessage(
+        next
+          ? `In-centre appointments will now sync to Google Calendar (${res.queued} queued).`
+          : 'Offline appointments will remain in NaiviSense only.'
       );
     } catch (e) {
       setError(asMessage(e));
@@ -81,66 +82,52 @@ export function GoogleCalendarCard() {
     }
   };
 
-  const handleDisconnect = () => {
-    Alert.alert(
-      'Disconnect Google Calendar?',
-      'Stop centre scheduling access to this Google Calendar. Existing calendar events will remain in your Google account.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Disconnect',
-          style: 'destructive',
-          onPress: async () => {
-            setBusy(true);
-            setError(null);
-            setSyncMessage(null);
-            try {
-              await data.google.disconnect();
-              await status.reload();
-              Alert.alert('Disconnected', 'Google Calendar connection has been removed.');
-            } catch (e) {
-              setError(asMessage(e));
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ]
-    );
+  const executeDisconnect = async () => {
+    setConfirmDisconnect(false);
+    setBusy(true);
+    setError(null);
+    setSyncMessage(null);
+    try {
+      await data.google.disconnect();
+      await status.reload();
+      setSyncMessage('Google Calendar connection removed. Existing Google events were untouched.');
+    } catch (e) {
+      setError(asMessage(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <Panel style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.providerRow}>
-          <View style={styles.iconCircle}>
-            <Icon name="calendar" size={20} color={color.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Google Calendar Integration</Text>
-            <Text style={styles.subtitle}>
-              {isConnected
-                ? `Connected · ${status.data?.email || 'Active Workspace'}`
-                : isConfigured
-                ? 'OAuth configured · Connection pending'
-                : 'Server setup required (OAuth credentials needed)'}
-            </Text>
-          </View>
-        </View>
-        <Tag tone={isConnected ? 'teal' : isConfigured ? 'amber' : 'red'}>
-          {isConnected ? 'Active' : isConfigured ? 'Ready to Connect' : 'Not Configured'}
-        </Tag>
-      </View>
-
-      <Text style={styles.desc}>
-        The centre account manages online therapy appointments and Google Meet links in its primary
-        Google Calendar.
+    <Card
+      variant="clinical"
+      leadingIcon="calendar"
+      eyebrow="Centre Workspace Sync"
+      title="Google Calendar & Meet"
+      subtitle={
+        isConnected
+          ? `Connected · ${status.data?.email || 'Active Workspace'}`
+          : isConfigured
+            ? 'OAuth configured · Connection pending'
+            : 'Server OAuth credentials not configured'
+      }
+      trailing={
+        <StatusBadge
+          status={isConnected ? 'active' : isConfigured ? 'pending' : 'inactive'}
+          label={isConnected ? 'Connected' : isConfigured ? 'Ready' : 'Not Configured'}
+          size="compact"
+        />
+      }
+      style={localStyles.card}
+    >
+      <Text style={localStyles.desc}>
+        The centre workspace calendar coordinates tele-therapy Google Meet rooms and calendar invitations for assigned clinicians and parents.
       </Text>
 
       <LoadState loading={status.loading} error={status.error} retry={() => void status.reload()}>
-        {status.data && (
+        {status.data ? (
           <>
-            <View style={styles.metaGrid}>
+            <View style={localStyles.metaGrid}>
               <Labeled
                 label="Connection State"
                 value={status.data.state === 'active' ? 'Active & Authorized' : status.data.state}
@@ -152,150 +139,131 @@ export function GoogleCalendarCard() {
                 icon="calendar"
               />
               <Labeled
-                label="Offline Appointment Sync"
-                value={status.data.sync_offline ? 'Enabled (All sessions)' : 'Online Sessions Only'}
+                label="Offline Appointment Export"
+                value={status.data.sync_offline ? 'Enabled (Online + In-Centre)' : 'Online Sessions Only'}
                 icon="settings"
               />
               <Labeled
-                label="Last Sync Success"
-                value={status.data.last_success_at ? status.data.last_success_at.slice(0, 16).replace('T', ' ') : 'None recorded'}
+                label="Last Verified Sync"
+                value={
+                  status.data.last_success_at
+                    ? prettyDate(status.data.last_success_at)
+                    : 'None recorded'
+                }
                 icon="clock"
               />
             </View>
 
-            {status.data.counts && Object.keys(status.data.counts).length > 0 && (
-              <View style={styles.countsContainer}>
-                <Text style={styles.countsHeading}>Session Sync Status Breakdown</Text>
-                <View style={styles.countsRow}>
+            {status.data.counts && Object.keys(status.data.counts).length > 0 ? (
+              <View style={localStyles.countsContainer}>
+                <Text style={localStyles.countsHeading}>Scheduled Appointment Sync Breakdown</Text>
+                <View style={localStyles.countsRow}>
                   {Object.entries(status.data.counts).map(([syncStatus, count]) => (
-                    <View key={syncStatus} style={styles.countBadge}>
-                      <Text style={styles.countNumber}>{count}</Text>
-                      <Text style={styles.countLabel}>{syncStatus}</Text>
+                    <View key={syncStatus} style={localStyles.countBadge}>
+                      <Text style={localStyles.countNumber}>{count}</Text>
+                      <Text style={localStyles.countLabel}>{syncStatus.replace(/_/g, ' ')}</Text>
                     </View>
                   ))}
                 </View>
               </View>
-            )}
+            ) : null}
 
-            {syncMessage && (
-              <NoticeBanner
-                tone="teal"
-                title="Synchronization Triggered"
-                message={syncMessage}
-              />
-            )}
+            {syncMessage ? (
+              <NoticeBanner tone="teal" title="Google Calendar Updated" message={syncMessage} />
+            ) : null}
 
             <InlineError message={error} />
 
-            <View style={styles.actions}>
+            <View style={localStyles.actions}>
               {!isConnected ? (
-                <Action
+                <Button
                   label="Connect Google Calendar"
-                  icon="check"
-                  busy={busy}
+                  variant="primary"
+                  leadingIcon="check"
+                  loading={busy}
                   disabled={!isConfigured}
                   onPress={() => void connect()}
                 />
               ) : (
                 <>
-                  <Action
-                    label="Sync Upcoming Online Sessions"
-                    icon="refresh"
-                    busy={busy}
+                  <Button
+                    label="Sync Upcoming Sessions Now"
+                    variant="primary"
+                    leadingIcon="refresh"
+                    loading={busy}
                     onPress={() => void handleSyncUpcoming()}
                   />
-                  <Action
-                    label={status.data.sync_offline ? 'Disable Offline Sync' : 'Enable Offline Sync'}
-                    secondary
-                    compact
-                    busy={busy}
-                    icon="settings"
+                  <Button
+                    label={status.data.sync_offline ? 'Sync Online Sessions Only' : 'Enable Offline Session Export'}
+                    variant="secondary"
+                    size="small"
+                    leadingIcon="settings"
+                    loading={busy}
                     onPress={() => void handleToggleOfflineSync()}
                   />
-                  <Action
-                    label="Disconnect Calendar"
-                    danger
-                    compact
-                    busy={busy}
-                    icon="x"
-                    onPress={handleDisconnect}
+                  <Button
+                    label="Disconnect Google Calendar"
+                    variant="destructive"
+                    size="small"
+                    leadingIcon="x"
+                    loading={busy}
+                    onPress={() => setConfirmDisconnect(true)}
                   />
                 </>
               )}
-              <Action
-                label="Refresh Status"
-                secondary
-                compact
-                busy={status.loading}
-                icon="refresh"
+              <Button
+                label="Refresh Sync Status"
+                variant="outline"
+                size="small"
+                leadingIcon="refresh"
+                loading={status.loading}
                 onPress={() => void status.reload()}
               />
             </View>
           </>
-        )}
+        ) : null}
       </LoadState>
-    </Panel>
+
+      <ConfirmationDialog
+        visible={confirmDisconnect}
+        title="Disconnect Google Calendar?"
+        message="Stop centre scheduling access to this Google Calendar? Existing events remain in your Google account."
+        confirmLabel="Disconnect"
+        destructive
+        loading={busy}
+        onCancel={() => setConfirmDisconnect(false)}
+        onConfirm={() => void executeDisconnect()}
+      />
+    </Card>
   );
 }
 
-const styles = StyleSheet.create({
+const localStyles = StyleSheet.create({
   card: {
     gap: space.md,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  providerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    flex: 1,
-  },
-  iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: round.full,
-    backgroundColor: color.primaryPale,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: color.primaryBorder,
-  },
-  title: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.ink,
-  },
-  subtitle: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
-    marginTop: 2,
-  },
   desc: {
-    fontSize: typography.size.body,
-    color: color.inkMuted,
-    lineHeight: 20,
+    ...typographyStyles.bodySecondary,
   },
   metaGrid: {
-    backgroundColor: color.bgSubtle,
-    borderRadius: round.md,
-    padding: space.sm,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
+    padding: space.md,
     gap: space.xs,
   },
   countsContainer: {
-    backgroundColor: color.bgSubtle,
-    borderRadius: round.md,
-    padding: space.sm,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: borders.thin,
+    borderColor: colors.borderSubtle,
+    padding: space.md,
   },
   countsHeading: {
-    fontSize: typography.size.small,
-    fontWeight: typography.weight.bold,
-    color: color.inkMuted,
-    marginBottom: space.xs,
-    textTransform: 'uppercase',
+    ...typographyStyles.label,
+    color: colors.textSecondary,
+    marginBottom: space.sm,
   },
   countsRow: {
     flexDirection: 'row',
@@ -303,26 +271,26 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   countBadge: {
-    backgroundColor: color.surface,
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    borderRadius: round.sm,
-    borderWidth: 1,
-    borderColor: color.divider,
+    backgroundColor: colors.surface,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs + 2,
+    borderRadius: radius.sm,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
     alignItems: 'center',
+    minWidth: 72,
   },
   countNumber: {
-    fontSize: typography.size.titleSm,
-    fontWeight: typography.weight.bold,
-    color: color.primary,
+    ...typographyStyles.sectionTitle,
+    color: colors.primary,
   },
   countLabel: {
-    fontSize: typography.size.small,
-    color: color.inkSubtle,
+    ...typographyStyles.caption,
     textTransform: 'capitalize',
+    marginTop: 2,
   },
   actions: {
-    gap: space.xs,
+    gap: space.sm,
     marginTop: space.xs,
   },
 });

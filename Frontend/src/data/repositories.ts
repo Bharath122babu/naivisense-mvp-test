@@ -1,5 +1,7 @@
 import { api } from '../api/session';
 import type {
+  AiDraftRecord,
+  AiStatusInfo,
   AssessmentRecord,
   Child,
   ChildSnapshot,
@@ -19,9 +21,12 @@ import type {
   VideoItem,
   AiHomePlanDraft,
   AlertItem,
+  CalendarBookingPreview,
   CalendarContext,
-  GoogleCalendarStatus,
   CentreProfile,
+  FeedbackSummaryData,
+  FollowUpOption,
+  GoogleCalendarStatus,
   TherapistDocumentType,
 } from './domain';
 import { paths } from './paths';
@@ -46,9 +51,22 @@ export const data = {
     calendar: (query: { from_date: string; to_date: string; child_id?: string; therapist_id?: string; mode?: string; status?: string }) =>
       api.get<Session[]>('/sessions/calendar', query),
     calendarContext: () => api.get<CalendarContext>('/sessions/calendar-context'),
+    calendarBookingPreview: (query: { child_id: string; mode: 'online' | 'offline'; therapist_id?: string }) =>
+      api.get<CalendarBookingPreview>('/sessions/calendar-booking-preview', query),
     calendarDetail: (sid: string) => api.get<Session & { calendar_detail?: Record<string, unknown> }>(`/sessions/${encodeURIComponent(sid)}/calendar-detail`),
     calendarRetry: (sid: string) => api.post<Session>(`/sessions/${encodeURIComponent(sid)}/calendar-retry`, undefined, { idempotent: false }),
     calendarRestore: (sid: string) => api.post<Session>(`/sessions/${encodeURIComponent(sid)}/calendar-restore`, undefined, { idempotent: false }),
+    followUpOptions: (sid: string) => api.get<FollowUpOption[]>(`/sessions/${encodeURIComponent(sid)}/follow-up-options`),
+    updateFollowUp: (
+      sid: string,
+      payload: {
+        owner_id: string;
+        due_at: string;
+        status: 'open' | 'resolved';
+        resolution?: string | null;
+        expected_edit_version: string;
+      }
+    ) => api.patch<Session>(`/sessions/${encodeURIComponent(sid)}/follow-up`, payload),
     create: (payload: Record<string, unknown>) => api.post<Session>('/sessions', payload),
     update: (id: string, values: Record<string, unknown>) => api.patch<Session>(`/sessions/${encodeURIComponent(id)}`, values),
     cancel: (id: string, ifMatch?: string) => api.delete<Session>(`/sessions/${encodeURIComponent(id)}`, ifMatch ? { ifMatch } : undefined),
@@ -56,8 +74,9 @@ export const data = {
     notes: (id: string) => api.get<Record<string, unknown>>(`/parent/session/${encodeURIComponent(id)}/notes`),
     feedback: (id: string) => api.get<SessionFeedback>(`/sessions/${encodeURIComponent(id)}/feedback`),
     pendingFeedback: () => api.get<Session[]>('/session-feedback/pending'),
+    myFeedback: () => api.get<SessionFeedback[]>('/session-feedback/mine'),
     feedbackList: () => api.get<SessionFeedback[]>('/session-feedback'),
-    feedbackSummary: (days?: number) => api.get<Record<string, unknown>>('/session-feedback/summary', days ? { days } : undefined),
+    feedbackSummary: (days?: number) => api.get<FeedbackSummaryData>('/session-feedback/summary', days ? { days } : undefined),
     followups: () => api.get<Record<string, unknown>[]>('/session-follow-ups'),
     changes: () => api.get<Record<string, unknown>[]>('/session-change-requests'),
     submitFeedback: (id: string, rating: number, comment: string) => api.post<SessionFeedback>(`/sessions/${encodeURIComponent(id)}/feedback`, { rating, comment }),
@@ -117,6 +136,8 @@ export const data = {
   },
   utility: {
     notifications: () => api.get<Notice[]>('/notifications'),
+    notificationsPage: (limit = 25, offset = 0) =>
+      api.request<Notice[]>('GET', '/notifications', { query: { limit, offset } }),
     markNotificationRead: (id: string) => api.patch<Notice>(`/notifications/${encodeURIComponent(id)}/read`),
     payments: (childId?: string) => api.get<Record<string, unknown>[]>('/payments', childId ? { childId } : undefined),
     verification: () => api.get<Record<string, unknown>[]>('/verification/pending'),
@@ -143,6 +164,15 @@ export const data = {
       ...(childId ? { childId } : {}),
       ...(category ? { category } : {}),
     }),
+    listPage: (params?: { childId?: string; category?: string; limit?: number; offset?: number }) =>
+      api.request<VideoItem[]>('GET', '/videos', {
+        query: {
+          ...(params?.childId ? { childId: params.childId } : {}),
+          ...(params?.category ? { category: params.category } : {}),
+          limit: params?.limit ?? 20,
+          offset: params?.offset ?? 0,
+        },
+      }),
     one: (id: string) => api.get<VideoItem>(`/videos/${encodeURIComponent(id)}`),
     upload: (formData: FormData) =>
       api.post<VideoItem>('/videos', formData, { idempotent: false }),
@@ -203,6 +233,12 @@ export const data = {
   attendance: {
     parentCheckin: (sessionId: string, location?: { lat: number; lng: number }) =>
       api.post<Record<string, unknown>>('/attendance/parent-checkin', { session_id: sessionId, ...(location ? { location } : {}) }),
+    manual: (sessionId: string, status: 'present' | 'absent' | 'late', notes?: string) =>
+      api.post<Record<string, unknown>>(
+        '/attendance/manual',
+        { session_id: sessionId, status, ...(notes?.trim() ? { notes: notes.trim() } : {}) },
+        { idempotent: false }
+      ),
   },
   dietPlans: {
     active: (childId: string) => api.get<DietPlan>('/diet-plans/active', { childId }),
@@ -230,9 +266,19 @@ export const data = {
     open: (childId?: string, childName?: string) => api.post<ChatThread>('/chatbot/thread', { child_id: childId ?? null, child_name: childName ?? null }, { idempotent: false }),
     messages: (id: string) => api.get<ChatMessage[]>(`/chatbot/thread/${encodeURIComponent(id)}/messages`),
     send: (id: string, message: string) => api.post<ChatMessage>(`/chatbot/thread/${encodeURIComponent(id)}/messages`, { message, input_mode: 'text' }),
-    status: () => api.get<Record<string, unknown>>('/ai/status'),
+    close: (id: string) => api.patch<ChatThread>(`/chatbot/thread/${encodeURIComponent(id)}/close`),
+    status: () => api.get<AiStatusInfo>('/ai/status'),
     clinical: (childId: string, message: string, history: ChatMessage[]) => api.post<ChatMessage>('/ai/chat', {
       child_id: childId, message, input_mode: 'text', history: history.slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 1800) })),
     }, { idempotent: false }),
+  },
+  ai: {
+    drafts: (childId?: string) => api.get<AiDraftRecord[]>('/ai/drafts', childId ? { child_id: childId } : undefined),
+    generateTherapyPlan: (childId: string) => api.post<AiDraftRecord>('/ai/therapy-plan', { child_id: childId }),
+    generateHomePlanSummary: (childId: string) => api.post<AiDraftRecord>('/ai/home-plan', { child_id: childId }),
+    generateDietSummary: (childId: string) => api.post<AiDraftRecord>('/ai/diet-summary', { child_id: childId }),
+    generateReinforcementActivities: (childId: string) => api.post<AiDraftRecord>('/ai/reinforcement-activities', { child_id: childId }),
+    generateInsights: (childId: string) => api.post<AiDraftRecord>('/ai/insights-v2', { child_id: childId }),
+    approveDraft: (draftId: string) => api.patch<AiDraftRecord>(`/ai/drafts/${encodeURIComponent(draftId)}/approve`),
   },
 };

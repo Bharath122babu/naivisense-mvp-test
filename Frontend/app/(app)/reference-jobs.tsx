@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { api } from '../../src/api/session';
 import { asMessage } from '../../src/api/client';
@@ -15,23 +14,28 @@ import {
 } from '../../src/api/referenceJobs';
 import { useRemote } from '../../src/hooks/useRemote';
 import {
-  Action,
-  AppHeader,
-  Empty,
-  Heading,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   LoadState,
   NoticeBanner,
-  Panel,
-  RecordRow,
+  PageHeader,
   Screen,
-  SectionHeading,
-  Tag,
-  styles,
+  SectionHeader,
+  StatusBadge,
 } from '../../src/components/Ui';
-import { color, radius, typography } from '../../src/theme/tokens';
-import { Icon } from '../../src/components/Icons';
+import {
+  borders,
+  colors,
+  layout,
+  radius,
+  space,
+  typography,
+  typographyStyles,
+} from '../../src/theme/tokens';
 import { useSafeBack } from '../../src/navigation/back';
 
 async function fetchPage(offset: number): Promise<ReferencePage> {
@@ -40,7 +44,6 @@ async function fetchPage(offset: number): Promise<ReferencePage> {
 }
 
 export default function ReferenceJobs() {
-  const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
   const [title, setTitle] = useState('');
@@ -48,6 +51,8 @@ export default function ReferenceJobs() {
   const [audience, setAudience] = useState<ReferenceAudience>('clinical');
   const [busy, setBusy] = useState(false);
   const [paging, setPaging] = useState(false);
+  const [confirmQueue, setConfirmQueue] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ReferenceJob[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -68,14 +73,25 @@ export default function ReferenceJobs() {
   if (state.user?.role !== 'center_head') {
     return (
       <Screen>
-        <AppHeader title="Reference Indexing" onBack={goBack} />
-        <Heading title="Access Restricted" />
-        <Empty
+        <PageHeader title="Reference Indexing" onBack={goBack} />
+        <EmptyState
           title="Centre Head Access Required"
           detail="Knowledge base indexing and reference materials are managed by facility administrators."
+          icon="shield"
         />
       </Screen>
     );
+  }
+
+  function requestEnqueue() {
+    setError(null);
+    setFeedback(null);
+    try {
+      buildReferenceJob(title, content, audience);
+      setConfirmQueue(true);
+    } catch (e) {
+      setError(asMessage(e));
+    }
   }
 
   async function enqueue() {
@@ -86,6 +102,7 @@ export default function ReferenceJobs() {
       payload = buildReferenceJob(title, content, audience);
     } catch (e) {
       setError(asMessage(e));
+      setConfirmQueue(false);
       return;
     }
     setBusy(true);
@@ -94,13 +111,12 @@ export default function ReferenceJobs() {
       parseReferenceJob(reply);
       setTitle('');
       setContent('');
+      setConfirmQueue(false);
       await initial.reload();
-      Alert.alert(
-        'Reference Job Queued',
-        'Your reference material has been queued for semantic embedding. Check status in the table below.'
-      );
+      setFeedback('Reference material queued for semantic embedding.');
     } catch (e) {
       setError(asMessage(e));
+      setConfirmQueue(false);
     } finally {
       setBusy(false);
     }
@@ -110,12 +126,13 @@ export default function ReferenceJobs() {
     if (busy || job.status !== 'failed') return;
     setBusy(true);
     setError(null);
+    setFeedback(null);
     try {
       parseReferenceJob(
         await api.post<unknown>(referenceRetryPath(job.id), undefined, { idempotent: false })
       );
       await initial.reload();
-      Alert.alert('Job Retried', 'The failed indexing job was resubmitted for processing.');
+      setFeedback(`Job "${job.title}" resubmitted for processing.`);
     } catch (e) {
       setError(asMessage(e));
     } finally {
@@ -147,29 +164,34 @@ export default function ReferenceJobs() {
   ];
 
   return (
-    <Screen>
-      <AppHeader
-        title="Knowledge Base Jobs"
-        subtitle="RAG Reference Indexing"
+    <Screen
+      refreshControl={
+        <RefreshControl
+          refreshing={initial.loading}
+          onRefresh={() => void initial.reload()}
+          tintColor={colors.primary}
+        />
+      }
+    >
+      <PageHeader
+        eyebrow="Clinical Intelligence"
+        title="Knowledge Base Indexing"
+        subtitle="Queue practice protocols and centre guidance for grounded AI retrieval."
         onBack={goBack}
       />
 
-      <Heading
-        eyebrow="Clinical Intelligence"
-        title="Knowledge Base Indexing"
-        description="Submit validated clinical practice guidelines, milestone reference protocols, and facility standard operating procedures for semantic AI assistance."
-      />
+      {feedback ? <NoticeBanner tone="teal" title="Indexing Updated" message={feedback} /> : null}
 
-      <Panel style={localStyles.enqueueCard}>
-        <SectionHeading>Index New Clinical Material</SectionHeading>
-        <Input
+      <Card variant="standard" style={localStyles.enqueueCard}>
+        <SectionHeader title="Index New Clinical Material" />
+        <FormField
           label="Document / Reference Title"
           value={title}
-          onChange={setTitle}
-          placeholder="e.g. Pediatric Sensory Processing Assessment Protocol v2"
+          onChangeText={setTitle}
+          placeholder="e.g. Pediatric Sensory Processing Protocol v2"
         />
 
-        <Text style={styles.fieldLabel}>Target Audience Scope</Text>
+        <Text style={localStyles.fieldLabel}>Target Audience Scope</Text>
         <View style={localStyles.chipGroup}>
           {audiences.map((a) => {
             const isSelected = audience === a.id;
@@ -189,147 +211,152 @@ export default function ReferenceJobs() {
           })}
         </View>
 
-        <Input
+        <FormField
           label="Clinical Reference Content"
+          type="multiline"
           value={content}
-          onChange={setContent}
-          multiline
-          placeholder="Paste guidelines, milestone indicators, intervention strategies..."
+          onChangeText={setContent}
+          placeholder="Paste clinical guidelines, milestone indicators, or safe home strategies..."
         />
 
         <InlineError message={error} />
 
-        <Action
+        <Button
           label="Queue for Semantic Embedding"
-          busy={busy}
+          variant="primary"
+          leadingIcon="activity"
+          loading={busy}
           disabled={!title.trim() || !content.trim() || busy}
-          onPress={() =>
-            Alert.alert(
-              'Queue Reference Material',
-              'The backend will parse and embed this clinical material into the centre RAG index. Continue?',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Queue Job', onPress: () => void enqueue() },
-              ]
-            )
-          }
+          onPress={requestEnqueue}
         />
-      </Panel>
+      </Card>
 
-      <SectionHeading count={jobs.length}>Recent Indexing Jobs</SectionHeading>
+      <SectionHeader title="Recent Indexing Jobs" count={jobs.length} />
 
       <LoadState loading={initial.loading} error={initial.error} retry={() => void initial.reload()}>
         {jobs.length ? (
-          <View style={{ gap: 8 }}>
-            {jobs.map((job) => {
-              const statusTone =
-                job.status === 'done'
-                  ? 'green'
-                  : job.status === 'failed'
-                  ? 'red'
-                  : 'amber';
-              return (
-                <Panel key={job.id} style={localStyles.jobCard}>
-                  <View style={localStyles.jobHeader}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={localStyles.jobTitle}>{job.title}</Text>
-                      <Text style={localStyles.jobMeta}>
-                        Status: {job.status.toUpperCase()} · Attempts: {job.attempts} · ID: {job.id.slice(-6)}
-                      </Text>
-                    </View>
-                    <Tag tone={statusTone}>{job.status.toUpperCase()}</Tag>
+          <View style={localStyles.jobsList}>
+            {jobs.map((job) => (
+              <Card key={job.id} variant="standard" style={localStyles.jobCard}>
+                <View style={localStyles.jobHeader}>
+                  <View style={localStyles.jobTitleCol}>
+                    <Text style={localStyles.jobTitle}>{job.title}</Text>
+                    <Text style={localStyles.jobMeta}>
+                      Attempts: {job.attempts} · ID: {job.id.slice(-6)}
+                    </Text>
                   </View>
+                  <StatusBadge
+                    status={job.status}
+                    label={job.status.toUpperCase()}
+                    size="compact"
+                  />
+                </View>
 
-                  {job.status === 'failed' && (
-                    <Action
-                      label="Retry Indexing"
-                      danger
-                      compact
-                      busy={busy}
-                      onPress={() => void retry(job)}
-                    />
-                  )}
-                </Panel>
-              );
-            })}
+                {job.status === 'failed' ? (
+                  <Button
+                    label="Retry Indexing"
+                    variant="destructive"
+                    size="small"
+                    leadingIcon="refresh"
+                    fullWidth={false}
+                    loading={busy}
+                    onPress={() => void retry(job)}
+                  />
+                ) : null}
+              </Card>
+            ))}
 
-            {cursor !== null && (
-              <Action
+            {cursor !== null ? (
+              <Button
                 label="Load Older Indexing Jobs"
-                secondary
-                busy={paging}
+                variant="secondary"
+                loading={paging}
                 onPress={() => void more()}
               />
-            )}
+            ) : null}
           </View>
         ) : (
-          <Empty
+          <EmptyState
             title="No Knowledge Base Jobs"
             detail="No reference documents have been submitted for indexing at your centre."
+            icon="file-text"
           />
         )}
       </LoadState>
+
+      <ConfirmationDialog
+        visible={confirmQueue}
+        title="Queue Reference Material?"
+        message="The backend will validate and embed this material into your centre's private RAG index."
+        confirmLabel="Queue Job"
+        loading={busy}
+        onConfirm={() => void enqueue()}
+        onCancel={() => setConfirmQueue(false)}
+      />
     </Screen>
   );
 }
 
 const localStyles = StyleSheet.create({
   enqueueCard: {
-    padding: 16,
-    gap: 10,
-    marginBottom: 8,
+    gap: space.md,
+  },
+  fieldLabel: {
+    ...typographyStyles.label,
+    color: colors.textSecondary,
   },
   chipGroup: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginVertical: 4,
+    gap: space.sm,
   },
   chip: {
-    borderWidth: 1,
-    borderColor: color.divider,
-    backgroundColor: color.surface,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: 40,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    minHeight: layout.minTouchTarget,
     justifyContent: 'center',
     alignItems: 'center',
   },
   chipSelected: {
-    borderColor: color.primary,
-    backgroundColor: color.primaryPale,
+    borderColor: colors.accent,
+    backgroundColor: colors.surfaceSoftTeal,
   },
   chipText: {
-    fontFamily: typography.font,
-    fontSize: 12,
-    fontWeight: '600',
-    color: color.inkSecondary,
+    ...typographyStyles.caption,
+    fontFamily: typography.fontFamily.medium,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
   },
   chipTextSelected: {
-    color: color.primary,
-    fontWeight: '700',
+    color: colors.accentDeep,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
+  },
+  jobsList: {
+    gap: space.sm,
   },
   jobCard: {
-    padding: 14,
-    gap: 8,
+    gap: space.sm,
   },
   jobHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: 8,
+    gap: space.sm,
+  },
+  jobTitleCol: {
+    flex: 1,
+    minWidth: 0,
   },
   jobTitle: {
-    fontFamily: typography.font,
-    fontSize: 14,
-    fontWeight: '700',
-    color: color.ink,
+    ...typographyStyles.cardTitle,
   },
   jobMeta: {
-    fontFamily: typography.font,
-    fontSize: 12,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
     marginTop: 2,
   },
 });

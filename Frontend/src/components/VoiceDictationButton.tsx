@@ -1,28 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Alert,
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { insertDictation, speechService, type SpeechStatus } from '../services/SpeechService';
-import { color, round, space, typography } from '../theme/tokens';
+import { borders, colors, layout, radius, space, typography, typographyStyles } from '../theme/tokens';
 import { Icon } from './Icons';
 
 interface VoiceDictationButtonProps {
   currentText: string;
   onUpdateText: (newText: string) => void;
+  onError?: (message: string) => void;
   disabled?: boolean;
 }
 
 export function VoiceDictationButton({
   currentText,
   onUpdateText,
+  onError,
   disabled = false,
 }: VoiceDictationButtonProps) {
   const [status, setStatus] = useState<SpeechStatus>('idle');
+  const [localError, setLocalError] = useState<string | null>(null);
   const [pulse] = useState(() => new Animated.Value(1));
 
   const isListening = status === 'listening';
@@ -32,7 +28,7 @@ export function VoiceDictationButton({
       Animated.loop(
         Animated.sequence([
           Animated.timing(pulse, {
-            toValue: 1.25,
+            toValue: 1.15,
             duration: 600,
             useNativeDriver: true,
           }),
@@ -56,6 +52,7 @@ export function VoiceDictationButton({
 
   const toggleListening = async () => {
     if (disabled) return;
+    setLocalError(null);
 
     if (isListening) {
       speechService.stop();
@@ -70,7 +67,11 @@ export function VoiceDictationButton({
       },
       onError: (errMsg) => {
         setStatus('idle');
-        Alert.alert('Voice Input', errMsg);
+        if (onError) {
+          onError(errMsg);
+        } else {
+          setLocalError(errMsg);
+        }
       },
       onStatusChange: (newStatus) => {
         setStatus(newStatus);
@@ -79,38 +80,48 @@ export function VoiceDictationButton({
   };
 
   return (
-    <View style={styles.container}>
-      {isListening && (
-        <View style={styles.listeningBadge}>
-          <View style={styles.recordingDot} />
-          <Text style={styles.listeningText}>Listening...</Text>
-        </View>
-      )}
+    <View style={localStyles.wrapper}>
+      <View style={localStyles.container}>
+        {isListening ? (
+          <View style={localStyles.listeningBadge}>
+            <View style={localStyles.recordingDot} />
+            <Text style={localStyles.listeningText}>Listening…</Text>
+          </View>
+        ) : null}
 
-      <Animated.View style={{ transform: [{ scale: pulse }] }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isListening ? 'Stop voice dictation' : 'Start speech-to-text dictation'}
-          disabled={disabled}
-          onPress={() => void toggleListening()}
-          style={[
-            styles.micButton,
-            isListening && styles.micButtonListening,
-            disabled && styles.micButtonDisabled,
-          ]}
-        >
-          <Icon
-            name="activity"
-            size={16}
-            color={isListening ? color.inkInverse : color.primary}
-          />
-        </Pressable>
-      </Animated.View>
+        <Animated.View style={{ transform: [{ scale: pulse }] }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isListening ? 'Stop voice dictation' : 'Start speech-to-text dictation'
+            }
+            disabled={disabled}
+            onPress={() => void toggleListening()}
+            style={[
+              localStyles.micButton,
+              isListening && localStyles.micButtonListening,
+              disabled && localStyles.micButtonDisabled,
+            ]}
+          >
+            <Icon
+              name="activity"
+              size={16}
+              color={isListening ? colors.primaryForeground : colors.primary}
+            />
+          </Pressable>
+        </Animated.View>
+      </View>
+
+      {localError ? <Text style={localStyles.errorText}>{localError}</Text> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const localStyles = StyleSheet.create({
+  wrapper: {
+    alignItems: 'flex-end',
+    gap: space.xxs,
+  },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -119,40 +130,47 @@ const styles = StyleSheet.create({
   listeningBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: color.dangerPale,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: round.full,
-    borderWidth: 1,
-    borderColor: color.danger,
+    backgroundColor: colors.errorPale,
+    borderWidth: borders.thin,
+    borderColor: colors.errorBorder,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xxs,
+    borderRadius: radius.full,
+    gap: space.xs,
   },
   recordingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: round.full,
-    backgroundColor: color.danger,
+    width: 7,
+    height: 7,
+    borderRadius: radius.full,
+    backgroundColor: colors.error,
   },
   listeningText: {
+    ...typographyStyles.caption,
     fontSize: typography.size.tiny,
-    fontWeight: typography.weight.bold,
-    color: color.danger,
+    fontFamily: typography.fontFamily.semibold,
+    fontWeight: typography.weight.semibold,
+    color: colors.error,
   },
   micButton: {
-    width: 36,
-    height: 36,
-    borderRadius: round.full,
-    backgroundColor: color.primaryPale,
-    borderWidth: 1,
-    borderColor: color.primaryBorder,
-    alignItems: 'center',
+    width: layout.minTouchTarget - 8,
+    height: layout.minTouchTarget - 8,
+    borderRadius: radius.full,
+    backgroundColor: colors.primaryPale,
+    borderWidth: borders.thin,
+    borderColor: colors.primaryBorder,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   micButtonListening: {
-    backgroundColor: color.danger,
-    borderColor: color.danger,
+    backgroundColor: colors.error,
+    borderColor: colors.error,
   },
   micButtonDisabled: {
-    opacity: 0.5,
+    opacity: 0.45,
+  },
+  errorText: {
+    ...typographyStyles.caption,
+    fontSize: typography.size.tiny,
+    color: colors.error,
   },
 });

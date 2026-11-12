@@ -1,75 +1,82 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { data } from '../../src/data/repositories';
 import type { Concern, Child } from '../../src/data/domain';
-import { prettyDate, recordId } from '../../src/data/domain';
+import { prettyDate, recordId, roleTitle } from '../../src/data/domain';
 import { useRemote } from '../../src/hooks/useRemote';
 import { asMessage } from '../../src/api/client';
 import {
-  Action,
-  AppHeader,
-  Empty,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  FormField,
   InlineError,
-  Input,
   LoadState,
   NoticeBanner,
-  Panel,
+  PageHeader,
   Screen,
-  SectionHeading,
+  SectionHeader,
+  SelectField,
+  StatusBadge,
   Tag,
-  type Tone,
 } from '../../src/components/Ui';
-import { Icon } from '../../src/components/Icons';
-import { color, round, space, typography } from '../../src/theme/tokens';
+import {
+  CONCERN_CATEGORIES,
+  findConcernCategoryMeta,
+  getClinicalWorkflowCapabilities,
+} from '../../src/components/clinical/workflowSpecs';
+import { borders, colors, radius, space, typography, typographyStyles } from '../../src/theme/tokens';
 import { useSafeBack } from '../../src/navigation/back';
-
-const CATEGORIES = [
-  { key: 'tantrum', label: 'Tantrum', tone: 'red' as Tone },
-  { key: 'behavior', label: 'Behavior', tone: 'amber' as Tone },
-  { key: 'health', label: 'Health', tone: 'red' as Tone },
-  { key: 'regression', label: 'Regression', tone: 'amber' as Tone },
-  { key: 'activity', label: 'Activity', tone: 'teal' as Tone },
-  { key: 'other', label: 'Other', tone: 'neutral' as Tone },
-];
 
 export default function ConcernsScreen() {
   const router = useRouter();
   const goBack = useSafeBack();
   const { state } = useAuth();
-  const user = state.user!;
-  const role = user.role;
+  const role = state.user?.role ?? '';
+  const caps = getClinicalWorkflowCapabilities(role);
   const params = useLocalSearchParams<{ childId?: string }>();
-  const initialChildId = typeof params.childId === 'string' ? params.childId : undefined;
+  const initialChildId =
+    typeof params.childId === 'string' && /^[a-f\d]{24}$/i.test(params.childId)
+      ? params.childId
+      : 'all';
 
   const [activeTab, setActiveTab] = useState<'open' | 'resolved' | 'all'>('open');
-  const [selectedChildId, setSelectedChildId] = useState<string | undefined>(initialChildId);
-  const [showRaiseModal, setShowRaiseModal] = useState(false);
+  const [selectedChildId, setSelectedChildId] = useState<string>(initialChildId);
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
-  // New Concern Form State
+  // Create form state
   const [newCategory, setNewCategory] = useState('behavior');
   const [newDescription, setNewDescription] = useState('');
-  const [newChildId, setNewChildId] = useState(initialChildId || '');
+  const [newChildId, setNewChildId] = useState(initialChildId !== 'all' ? initialChildId : '');
+  const [confirmCreate, setConfirmCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  // Resolution State
+  // Resolution state
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolutionText, setResolutionText] = useState('');
+  const [pendingResolve, setPendingResolve] = useState<{
+    id: string;
+    action: 'resolved' | 'dismissed';
+  } | null>(null);
   const [submittingResolution, setSubmittingResolution] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
-  const children = useRemote<Child[]>(() => data.children.list(), []);
+  const children = useRemote<Child[]>(() => data.children.list(), [recordId(state.user)]);
   const concerns = useRemote<Concern[]>(
-    () => data.concerns.list(selectedChildId, activeTab === 'all' ? undefined : activeTab),
-    [selectedChildId, activeTab]
+    () =>
+      data.concerns.list(
+        selectedChildId !== 'all' ? selectedChildId : undefined,
+        activeTab === 'all' ? undefined : activeTab
+      ),
+    [selectedChildId, activeTab, recordId(state.user)]
   );
 
-  const canReview = role === 'lead_therapist' || role === 'center_head' || role === 'therapist';
-  const canCreate = role === 'parent' || role === 'therapist' || role === 'lead_therapist' || role === 'clinical_psychologist';
-
-  const childMap = React.useMemo(() => {
+  const childMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of children.data ?? []) {
       map.set(recordId(c), c.name);
@@ -77,25 +84,51 @@ export default function ConcernsScreen() {
     return map;
   }, [children.data]);
 
-  const handleResolve = async (concernId: string, status: 'resolved' | 'dismissed') => {
+  const filterChildOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Children' },
+      ...(children.data ?? []).map((c) => ({
+        value: recordId(c),
+        label: c.name,
+      })),
+    ],
+    [children.data]
+  );
+
+  const createChildOptions = useMemo(
+    () =>
+      (children.data ?? []).map((c) => ({
+        value: recordId(c),
+        label: c.name,
+      })),
+    [children.data]
+  );
+
+  const executeResolve = async (concernId: string, status: 'resolved' | 'dismissed') => {
+    setPendingResolve(null);
     if (!resolutionText.trim() && status === 'resolved') {
-      setActionError('Please provide clinical guidance or a resolution note.');
+      setActionError('Enter clinical guidance or a resolution note.');
       return;
     }
     setActionError(null);
+    setFeedback(null);
     setSubmittingResolution(true);
     try {
       if (status === 'resolved') {
         await data.concerns.resolve(concernId, resolutionText.trim());
       } else {
-        await data.concerns.dismiss(concernId, resolutionText.trim() || 'Dismissed by supervisory clinician');
+        await data.concerns.dismiss(
+          concernId,
+          resolutionText.trim() || 'Dismissed by clinical supervisor'
+        );
       }
       setResolvingId(null);
       setResolutionText('');
       await concerns.reload();
-      Alert.alert(
-        status === 'resolved' ? 'Concern Resolved' : 'Concern Dismissed',
-        'Clinical resolution record has been saved and shared with the care team.'
+      setFeedback(
+        status === 'resolved'
+          ? 'Clinical concern marked resolved and recorded.'
+          : 'Concern dismissed.'
       );
     } catch (e) {
       setActionError(asMessage(e));
@@ -104,23 +137,25 @@ export default function ConcernsScreen() {
     }
   };
 
-  const handleCreate = async () => {
+  const executeCreate = async () => {
+    setConfirmCreate(false);
     if (!newChildId) {
-      setCreateError('Please select a child for this concern.');
+      setCreateError('Select a child profile for this concern.');
       return;
     }
     if (!newDescription.trim()) {
-      setCreateError('Please enter details of the clinical concern.');
+      setCreateError('Describe the clinical concern before submitting.');
       return;
     }
     setCreateError(null);
+    setFeedback(null);
     setCreating(true);
     try {
       await data.concerns.create(newChildId, newCategory, newDescription.trim());
       setNewDescription('');
-      setShowRaiseModal(false);
+      setShowCreateForm(false);
       await concerns.reload();
-      Alert.alert('Concern Submitted', 'Your concern has been queued for supervisory review.');
+      setFeedback('Clinical concern logged and queued for team review.');
     } catch (e) {
       setCreateError(asMessage(e));
     } finally {
@@ -134,86 +169,104 @@ export default function ConcernsScreen() {
         <RefreshControl
           refreshing={concerns.loading}
           onRefresh={() => void concerns.reload()}
-          tintColor={color.primary}
+          tintColor={colors.primary}
         />
       }
     >
-      <AppHeader
-        title="Clinical Concern Management"
-        subtitle="Review, supervise, and resolve caregiver and therapy concerns."
+      <PageHeader
+        eyebrow="Clinical Supervision"
+        title="Clinical Concerns"
+        subtitle="Track, review, and resolve observations raised by caregivers and clinicians."
         onBack={goBack}
+        rightAction={
+          caps.canCreateConcern ? (
+            <Button
+              label={showCreateForm ? 'Close' : 'Report'}
+              variant={showCreateForm ? 'outline' : 'primary'}
+              size="small"
+              leadingIcon={showCreateForm ? 'x' : 'plus'}
+              fullWidth={false}
+              onPress={() => setShowCreateForm((p) => !p)}
+            />
+          ) : undefined
+        }
       />
 
-      {/* Action Header */}
-      <View style={localStyles.topBar}>
-        <View style={localStyles.filterRow}>
-          {(['open', 'resolved', 'all'] as const).map((tab) => {
-            const active = activeTab === tab;
-            return (
-              <Pressable
-                key={tab}
-                onPress={() => setActiveTab(tab)}
-                style={[localStyles.tabChip, active && localStyles.tabChipActive]}
-              >
-                <Text style={[localStyles.tabChipText, active && localStyles.tabChipTextActive]}>
-                  {tab === 'open' ? 'Open Concerns' : tab === 'resolved' ? 'Resolved' : 'All Concerns'}
-                </Text>
-              </Pressable>
-            );
-          })}
+      {feedback ? (
+        <View style={{ marginBottom: space.md }}>
+          <NoticeBanner tone="teal" title="Concerns Updated" message={feedback} />
         </View>
+      ) : null}
 
-        {canCreate ? (
-          <Action
-            label={showRaiseModal ? 'Cancel' : 'Report Concern'}
-            icon={showRaiseModal ? 'refresh' : 'plus'}
-            secondary={!showRaiseModal}
-            compact
-            onPress={() => setShowRaiseModal(!showRaiseModal)}
-          />
-        ) : null}
+      {/* Filter Tabs & Child Selector */}
+      <View style={localStyles.filterRow}>
+        {(
+          [
+            { id: 'open', label: 'Open Queue' },
+            { id: 'resolved', label: 'Resolved' },
+            { id: 'all', label: 'All Concerns' },
+          ] as const
+        ).map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <Pressable
+              key={tab.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => setActiveTab(tab.id)}
+              style={[localStyles.tabChip, active && localStyles.tabChipActive]}
+            >
+              <Text style={[localStyles.tabChipText, active && localStyles.tabChipTextActive]}>
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {/* Raise Concern Form */}
-      {showRaiseModal ? (
-        <Panel style={localStyles.raisePanel}>
-          <SectionHeading>Report New Clinical Concern</SectionHeading>
-          <Text style={localStyles.formHint}>
-            Concerns notify the lead therapist and attending clinical team immediately.
-          </Text>
+      {filterChildOptions.length > 2 ? (
+        <SelectField
+          label="Filter by Child"
+          value={selectedChildId}
+          options={filterChildOptions}
+          onSelect={(val) => setSelectedChildId(val)}
+          leadingIcon="users"
+        />
+      ) : null}
 
-          {/* Child Selection */}
-          <Text style={localStyles.inputLabel}>Select Child</Text>
-          <View style={localStyles.childPillRow}>
-            {(children.data ?? []).map((c) => {
-              const cid = recordId(c);
-              const selected = newChildId === cid;
-              return (
-                <Pressable
-                  key={cid}
-                  onPress={() => setNewChildId(cid)}
-                  style={[localStyles.childPill, selected && localStyles.childPillSelected]}
-                >
-                  <Text style={[localStyles.childPillText, selected && localStyles.childPillTextSelected]}>
-                    {c.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+      {/* Create Concern Card */}
+      {showCreateForm && caps.canCreateConcern ? (
+        <Card
+          variant="information"
+          leadingIcon="info"
+          eyebrow="New Concern"
+          title="Report Clinical Concern"
+          subtitle="Alerts the child's lead clinician and attending team."
+          style={{ marginBottom: space.lg }}
+        >
+          <SelectField
+            label="Child Profile"
+            value={newChildId}
+            options={createChildOptions}
+            onSelect={(val) => setNewChildId(val)}
+            placeholder="Select child…"
+            leadingIcon="users"
+            required
+          />
 
-          {/* Category Selection */}
-          <Text style={[localStyles.inputLabel, { marginTop: space.sm }]}>Category</Text>
-          <View style={localStyles.categoryPillRow}>
-            {CATEGORIES.map((cat) => {
+          <Text style={localStyles.subLabel}>Concern Category</Text>
+          <View style={localStyles.categoryRow}>
+            {CONCERN_CATEGORIES.map((cat) => {
               const selected = newCategory === cat.key;
               return (
                 <Pressable
                   key={cat.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
                   onPress={() => setNewCategory(cat.key)}
-                  style={[localStyles.catPill, selected && localStyles.catPillSelected]}
+                  style={[localStyles.catChip, selected && localStyles.catChipActive]}
                 >
-                  <Text style={[localStyles.catPillText, selected && localStyles.catPillTextSelected]}>
+                  <Text style={[localStyles.catChipText, selected && localStyles.catChipTextActive]}>
                     {cat.label}
                   </Text>
                 </Pressable>
@@ -221,64 +274,96 @@ export default function ConcernsScreen() {
             })}
           </View>
 
-          <Input
-            label="Description of Concern"
-            placeholder="Describe what occurred, context, frequency, or triggers..."
+          <FormField
+            label="Clinical Observation Details"
+            placeholder="Describe what happened, frequency, triggers, or questions for the care team..."
             value={newDescription}
             onChange={setNewDescription}
-            multiline
+            type="multiline"
+            required
           />
 
           <InlineError message={createError} />
 
-          <Action
-            label="Submit Concern"
-            busy={creating}
-            icon="check"
-            onPress={() => void handleCreate()}
-          />
-        </Panel>
+          <View style={localStyles.formActions}>
+            <Button
+              label="Cancel"
+              variant="outline"
+              size="small"
+              fullWidth={false}
+              onPress={() => setShowCreateForm(false)}
+            />
+            <Button
+              label="Submit Concern"
+              variant="primary"
+              size="small"
+              leadingIcon="check"
+              fullWidth={false}
+              loading={creating}
+              onPress={() => {
+                if (!newChildId) {
+                  setCreateError('Select a child profile for this concern.');
+                  return;
+                }
+                if (!newDescription.trim()) {
+                  setCreateError('Describe the clinical concern before submitting.');
+                  return;
+                }
+                setCreateError(null);
+                setConfirmCreate(true);
+              }}
+            />
+          </View>
+        </Card>
       ) : null}
 
-      {/* Concerns List */}
-      <SectionHeading count={concerns.data?.length}>
-        {activeTab === 'open' ? 'Open Review Queue' : activeTab === 'resolved' ? 'Resolved Concerns' : 'All Concerns'}
-      </SectionHeading>
+      <SectionHeader
+        title={
+          activeTab === 'open'
+            ? 'Open Review Queue'
+            : activeTab === 'resolved'
+              ? 'Resolved Concerns'
+              : 'All Recorded Concerns'
+        }
+        count={concerns.data?.length ?? 0}
+      />
 
-      <LoadState loading={concerns.loading} error={concerns.error} retry={() => void concerns.reload()}>
+      <LoadState
+        loading={concerns.loading}
+        error={concerns.error}
+        retry={() => void concerns.reload()}
+      >
         {concerns.data && concerns.data.length > 0 ? (
           concerns.data.map((concern) => {
             const cid = concern.child_id;
             const childName = childMap.get(cid) || 'Assigned Child';
             const isResolving = resolvingId === concern._id;
             const isOpen = concern.status === 'open' || concern.status === 'in_progress';
-            const catMeta = CATEGORIES.find((c) => c.key === concern.category) || { label: concern.category, tone: 'neutral' as Tone };
+            const catMeta = findConcernCategoryMeta(concern.category);
 
             return (
-              <Panel key={concern._id} style={localStyles.concernCard}>
+              <Card key={concern._id} variant="standard" style={localStyles.concernCard}>
                 <View style={localStyles.cardHeader}>
                   <View style={localStyles.childMeta}>
                     <Text style={localStyles.childName}>{childName}</Text>
                     <Text style={localStyles.reportedBy}>
-                      Reported by {concern.created_by_role} · {prettyDate(concern.created_at)}
+                      Reported by {roleTitle(concern.created_by_role)}
+                      {concern.created_at ? ` · ${prettyDate(concern.created_at)}` : ''}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: space.xs }}>
+                  <View style={localStyles.badgeCluster}>
                     <Tag tone={catMeta.tone} size="compact">
                       {catMeta.label}
                     </Tag>
-                    <Tag tone={isOpen ? 'amber' : concern.status === 'resolved' ? 'teal' : 'neutral'} size="compact">
-                      {concern.status.toUpperCase()}
-                    </Tag>
+                    <StatusBadge status={concern.status} size="compact" />
                   </View>
                 </View>
 
                 <Text style={localStyles.descriptionText}>{concern.description}</Text>
 
-                {/* Resolution note if already resolved */}
                 {concern.resolution ? (
                   <View style={localStyles.resolutionBox}>
-                    <Text style={localStyles.resolutionTitle}>Clinical Resolution & Guidance:</Text>
+                    <Text style={localStyles.resolutionTitle}>Clinical Resolution & Guidance</Text>
                     <Text style={localStyles.resolutionBody}>{concern.resolution}</Text>
                     {concern.resolved_at ? (
                       <Text style={localStyles.resolutionDate}>
@@ -288,241 +373,280 @@ export default function ConcernsScreen() {
                   </View>
                 ) : null}
 
-                {/* Inline Action for Reviewers */}
-                {isOpen && canReview ? (
-                  <View style={{ marginTop: space.sm }}>
+                {isOpen && caps.canResolveConcern ? (
+                  <View style={localStyles.resolveContainer}>
                     {isResolving ? (
                       <View style={localStyles.resolveForm}>
-                        <Input
-                          label="Clinical Guidance Note"
-                          placeholder="Document supervisory guidance or action taken..."
+                        <FormField
+                          label="Clinical Guidance / Resolution Note"
+                          placeholder="Document action taken or guidance shared..."
                           value={resolutionText}
                           onChange={setResolutionText}
-                          multiline
+                          type="multiline"
+                          required
                         />
                         <InlineError message={actionError} />
-                        <View style={localStyles.buttonRow}>
-                          <Action
+                        <View style={localStyles.formActions}>
+                          <Button
                             label="Cancel"
-                            secondary
-                            compact
+                            variant="outline"
+                            size="small"
+                            fullWidth={false}
                             onPress={() => {
                               setResolvingId(null);
                               setResolutionText('');
                               setActionError(null);
                             }}
                           />
-                          <Action
+                          <Button
                             label="Dismiss"
-                            secondary
-                            compact
-                            busy={submittingResolution}
-                            onPress={() => void handleResolve(concern._id, 'dismissed')}
+                            variant="ghost"
+                            size="small"
+                            fullWidth={false}
+                            loading={submittingResolution}
+                            onPress={() =>
+                              setPendingResolve({ id: concern._id, action: 'dismissed' })
+                            }
                           />
-                          <Action
-                            label="Resolve"
-                            compact
-                            busy={submittingResolution}
-                            icon="check"
-                            onPress={() => void handleResolve(concern._id, 'resolved')}
+                          <Button
+                            label="Mark Resolved"
+                            variant="primary"
+                            size="small"
+                            leadingIcon="check"
+                            fullWidth={false}
+                            loading={submittingResolution}
+                            onPress={() => {
+                              if (!resolutionText.trim()) {
+                                setActionError('Enter a clinical resolution note before resolving.');
+                                return;
+                              }
+                              setActionError(null);
+                              setPendingResolve({ id: concern._id, action: 'resolved' });
+                            }}
                           />
                         </View>
                       </View>
                     ) : (
-                      <Action
-                        label="Review & Resolve"
-                        secondary
-                        compact
-                        icon="edit"
-                        onPress={() => {
-                          setResolvingId(concern._id);
-                          setResolutionText('');
-                          setActionError(null);
-                        }}
-                      />
+                      <View style={localStyles.itemActions}>
+                        <Button
+                          label="Open Child Profile"
+                          variant="outline"
+                          size="small"
+                          leadingIcon="user"
+                          fullWidth={false}
+                          onPress={() =>
+                            router.push({ pathname: '/(app)/child/[id]', params: { id: cid } })
+                          }
+                        />
+                        <Button
+                          label="Review & Resolve"
+                          variant="secondary"
+                          size="small"
+                          leadingIcon="edit"
+                          fullWidth={false}
+                          onPress={() => {
+                            setResolvingId(concern._id);
+                            setResolutionText('');
+                            setActionError(null);
+                          }}
+                        />
+                      </View>
                     )}
                   </View>
-                ) : null}
-              </Panel>
+                ) : (
+                  <View style={localStyles.itemActions}>
+                    <Button
+                      label="Open Child Profile"
+                      variant="outline"
+                      size="small"
+                      leadingIcon="user"
+                      fullWidth={false}
+                      onPress={() =>
+                        router.push({ pathname: '/(app)/child/[id]', params: { id: cid } })
+                      }
+                    />
+                  </View>
+                )}
+              </Card>
             );
           })
         ) : (
-          <Empty
-            title={activeTab === 'open' ? 'No Open Concerns' : 'No Concerns Found'}
-            detail="There are no clinical concerns recorded in this view."
+          <EmptyState
+            title={activeTab === 'open' ? 'No open concerns' : 'No concerns recorded'}
+            detail="Observations or questions raised by parents and clinicians appear here."
             icon="check-circle"
           />
         )}
       </LoadState>
+
+      <ConfirmationDialog
+        visible={confirmCreate}
+        title="Submit Clinical Concern?"
+        message={`Log this ${findConcernCategoryMeta(newCategory).label} concern for ${childMap.get(newChildId) || 'the selected child'} and notify the care team?`}
+        confirmLabel="Submit Concern"
+        loading={creating}
+        onCancel={() => setConfirmCreate(false)}
+        onConfirm={() => void executeCreate()}
+      />
+
+      <ConfirmationDialog
+        visible={pendingResolve !== null}
+        title={
+          pendingResolve?.action === 'dismissed'
+            ? 'Dismiss Clinical Concern?'
+            : 'Resolve Clinical Concern?'
+        }
+        message={
+          pendingResolve?.action === 'dismissed'
+            ? 'Mark this concern as dismissed and record the optional note?'
+            : 'Mark this concern as resolved and save your clinical guidance?'
+        }
+        confirmLabel={pendingResolve?.action === 'dismissed' ? 'Dismiss' : 'Mark Resolved'}
+        loading={submittingResolution}
+        onCancel={() => setPendingResolve(null)}
+        onConfirm={() => {
+          if (pendingResolve) {
+            void executeResolve(pendingResolve.id, pendingResolve.action);
+          }
+        }}
+      />
     </Screen>
   );
 }
 
 const localStyles = StyleSheet.create({
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: space.sm,
-    marginBottom: space.md,
-  },
   filterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: space.xs,
+    marginBottom: space.md,
   },
   tabChip: {
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    borderRadius: round.full,
-    backgroundColor: color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: color.border,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs + 2,
+    borderRadius: radius.chip,
+    backgroundColor: colors.surface,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    minHeight: 38,
+    justifyContent: 'center',
   },
   tabChipActive: {
-    backgroundColor: color.primaryPale,
-    borderColor: color.primary,
+    backgroundColor: colors.primaryPale,
+    borderColor: colors.primary,
   },
   tabChipText: {
-    fontSize: typography.size.small,
-    fontWeight: '500',
-    color: color.inkSecondary,
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
   },
   tabChipTextActive: {
-    color: color.primary,
-    fontWeight: '700',
+    color: colors.primary,
+    fontWeight: typography.weight.semibold,
   },
-  raisePanel: {
-    marginBottom: space.lg,
-    borderColor: color.primary,
-    borderWidth: 1,
-  },
-  formHint: {
-    fontSize: typography.size.small,
-    color: color.inkSecondary,
-    marginBottom: space.md,
-  },
-  inputLabel: {
-    fontSize: typography.size.tiny,
-    fontWeight: '600',
-    color: color.inkSecondary,
+  subLabel: {
+    ...typographyStyles.label,
+    color: colors.textSecondary,
     marginBottom: space.xs,
-    textTransform: 'uppercase',
   },
-  childPillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.xs,
-    marginBottom: space.sm,
-  },
-  childPill: {
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    borderRadius: round.md,
-    backgroundColor: color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: color.border,
-  },
-  childPillSelected: {
-    backgroundColor: color.primary,
-    borderColor: color.primary,
-  },
-  childPillText: {
-    fontSize: typography.size.small,
-    color: color.ink,
-  },
-  childPillTextSelected: {
-    color: color.surface,
-    fontWeight: '700',
-  },
-  categoryPillRow: {
+  categoryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.xs,
     marginBottom: space.md,
   },
-  catPill: {
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    borderRadius: round.full,
-    backgroundColor: color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: color.border,
+  catChip: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs + 2,
+    borderRadius: radius.chip,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: borders.thin,
+    borderColor: colors.border,
+    minHeight: 36,
+    justifyContent: 'center',
   },
-  catPillSelected: {
-    backgroundColor: color.tealPale,
-    borderColor: color.teal,
+  catChipActive: {
+    backgroundColor: colors.surfaceSoftTeal,
+    borderColor: colors.accent,
   },
-  catPillText: {
-    fontSize: typography.size.small,
-    color: color.inkSecondary,
+  catChipText: {
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.medium,
+    color: colors.textSecondary,
   },
-  catPillTextSelected: {
-    color: color.teal,
-    fontWeight: '700',
+  catChipTextActive: {
+    color: colors.accentDeep,
+    fontWeight: typography.weight.semibold,
+  },
+  formActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: space.sm,
+    marginTop: space.sm,
   },
   concernCard: {
-    marginBottom: space.sm,
+    marginBottom: space.md,
+    gap: space.sm,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: space.xs,
+    flexWrap: 'wrap',
+    gap: space.sm,
   },
   childMeta: {
     flex: 1,
-    marginRight: space.sm,
+    minWidth: 160,
   },
   childName: {
-    fontSize: typography.size.titleSm,
-    fontWeight: '700',
-    color: color.ink,
+    ...typographyStyles.cardTitle,
   },
   reportedBy: {
-    fontSize: typography.size.tiny,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
     marginTop: 2,
+  },
+  badgeCluster: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
   },
   descriptionText: {
-    fontSize: typography.size.body,
-    color: color.ink,
-    lineHeight: 20,
-    marginTop: space.xs,
+    ...typographyStyles.body,
   },
   resolutionBox: {
-    marginTop: space.sm,
-    padding: space.sm,
-    backgroundColor: color.tealPale,
-    borderRadius: round.md,
+    padding: space.md,
+    backgroundColor: colors.surfaceSoftTeal,
+    borderRadius: radius.md,
     borderLeftWidth: 3,
-    borderLeftColor: color.teal,
+    borderLeftColor: colors.accent,
+    gap: 4,
   },
   resolutionTitle: {
-    fontSize: typography.size.small,
-    fontWeight: '700',
-    color: color.teal,
+    ...typographyStyles.caption,
+    fontWeight: typography.weight.semibold,
+    color: colors.accentDeep,
   },
   resolutionBody: {
-    fontSize: typography.size.small,
-    color: color.ink,
-    marginTop: 2,
+    ...typographyStyles.body,
   },
   resolutionDate: {
-    fontSize: typography.size.tiny,
-    color: color.inkMuted,
+    ...typographyStyles.caption,
+  },
+  resolveContainer: {
     marginTop: space.xs,
+    paddingTop: space.sm,
+    borderTopWidth: borders.hairline,
+    borderTopColor: colors.borderSubtle,
   },
   resolveForm: {
-    marginTop: space.xs,
-    paddingTop: space.xs,
-    borderTopWidth: 1,
-    borderTopColor: color.border,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
     gap: space.xs,
+  },
+  itemActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
     marginTop: space.xs,
   },
 });

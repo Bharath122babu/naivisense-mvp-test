@@ -11,7 +11,7 @@ export const paths = {
     verification: '/verification/pending' },
   users: '/users', attendance: '/attendance', videos: '/videos', payments: '/payments',
   notifications: '/notifications', dietRequests: '/diet-requests',
-  chat: { threads: '/chatbot', createThread: '/chatbot/thread', ai: '/ai/chat', status: '/ai/status' },
+  chat: { threads: '/chatbot', createThread: '/chatbot/thread', ai: '/ai/chat', status: '/ai/status', drafts: '/ai/drafts' },
   aiReferences: '/knowledge-jobs', centre: '/centre', centerRequests: '/centre/join-requests',
   settings: '/settings', reports: '/reports/progress', google: '/google', admin: '/admin',
 } as const;
