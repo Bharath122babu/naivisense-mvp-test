@@ -17,7 +17,17 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  const [osReduced, setOsReduced] = useState(false);
+  const [webReduced, setWebReduced] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      try {
+        return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  });
 
   useEffect(() => {
     let active = true;
@@ -26,7 +36,7 @@ export function useReducedMotion(): boolean {
       AccessibilityInfo.isReduceMotionEnabled()
         .then((enabled) => {
           if (active && typeof enabled === 'boolean') {
-            setReduced(enabled);
+            setOsReduced(enabled);
           }
         })
         .catch(() => {
@@ -38,18 +48,49 @@ export function useReducedMotion(): boolean {
       typeof AccessibilityInfo?.addEventListener === 'function'
         ? AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
             if (active && typeof enabled === 'boolean') {
-              setReduced(enabled);
+              setOsReduced(enabled);
             }
           })
         : undefined;
 
+    let mediaQuery: MediaQueryList | null = null;
+    const handleMediaChange = (event?: MediaQueryListEvent) => {
+      if (!active) return;
+      if (typeof event?.matches === 'boolean') {
+        setWebReduced(event.matches);
+      } else if (mediaQuery) {
+        setWebReduced(Boolean(mediaQuery.matches));
+      }
+    };
+
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      try {
+        mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+        setWebReduced(Boolean(mediaQuery.matches));
+        if (typeof mediaQuery.addEventListener === 'function') {
+          mediaQuery.addEventListener('change', handleMediaChange);
+        } else if (typeof mediaQuery.addListener === 'function') {
+          mediaQuery.addListener(handleMediaChange);
+        }
+      } catch {
+        mediaQuery = null;
+      }
+    }
+
     return () => {
       active = false;
       subscription?.remove?.();
+      if (mediaQuery) {
+        if (typeof mediaQuery.removeEventListener === 'function') {
+          mediaQuery.removeEventListener('change', handleMediaChange);
+        } else if (typeof mediaQuery.removeListener === 'function') {
+          mediaQuery.removeListener(handleMediaChange);
+        }
+      }
     };
   }, []);
 
-  return reduced;
+  return osReduced || webReduced;
 }
 
 export function ThemeProvider({

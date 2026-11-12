@@ -473,10 +473,14 @@ export const typographyStyles = {
 export const motion = {
   duration: {
     instant: 0,
+    micro: 120,     // Tactile press feedback (100–140 ms): buttons, interactive cards
     fast: 130,      // Fast interaction (120–140 ms): micro feedback, icon toggles, button press
+    nav: 160,       // Navigation active-state interaction (140–180 ms)
     standard: 200,  // Standard interaction (180–220 ms): screen elements, focus transitions
     expand: 220,    // Expand/collapse (180–240 ms): accordions, inline details, drawers
+    feedback: 220,  // Confirmation & modal transitions (180–260 ms)
     chart: 550,     // Chart animation (450–650 ms): clinical telemetry & progress curves
+    shimmer: 1200,  // Restrained skeleton shimmer half-cycle (1000–1400 ms)
   },
   easing: {
     standard: 'cubic-bezier(0.2, 0.0, 0.0, 1.0)',
@@ -489,6 +493,44 @@ export const motion = {
       accelerate: [0.4, 0.0, 1.0, 1.0] as const,
       sharp: [0.4, 0.0, 0.6, 1.0] as const,
     },
+  },
+  screen: {
+    enterDuration: 200,
+    exitDuration: 150,
+    translateY: 10,
+  },
+  button: {
+    pressScale: 0.985,
+    pressDuration: 120,
+    releaseDuration: 140,
+  },
+  card: {
+    pressScale: 0.988,
+    pressDuration: 120,
+    releaseDuration: 150,
+  },
+  nav: {
+    tabPulseScale: 1.08,
+    duration: 160,
+  },
+  modal: {
+    enterDuration: 220,
+    exitDuration: 160,
+    sheetOffsetY: 28,
+    dialogScale: 0.96,
+  },
+  accordion: {
+    duration: 220,
+    chevronDegrees: 180,
+  },
+  loading: {
+    pulseMinOpacity: 0.48,
+    pulseMaxOpacity: 0.9,
+    pulseDuration: 1200,
+  },
+  chart: {
+    duration: 550,
+    staggerMs: 45,
   },
   /** Returns 0 ms when OS reduced-motion preference is active */
   resolveDuration: (durationMs: number, prefersReducedMotion = false): number =>
