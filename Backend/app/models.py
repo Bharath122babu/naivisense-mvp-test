@@ -674,3 +674,83 @@ class GuardianVerification(Base, IdTsMixin):
     notes: Mapped[str|None] = mapped_column(Text, nullable=True)
     document_url: Mapped[str|None] = mapped_column(Text, nullable=True)
 
+
+class NotificationPreference(Base, IdTsMixin):
+    __tablename__ = 'notification_preferences'
+    __table_args__ = (UniqueConstraint('user_id', name='uq_user_notification_preference'),)
+    user_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    center_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    appointment_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
+    home_activity_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
+    documentation_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
+    clinical_review_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
+    diet_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
+    in_app_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    push_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    email_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    quiet_hours_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    quiet_hours_start: Mapped[str] = mapped_column(String(5), default='22:00')
+    quiet_hours_end: Mapped[str] = mapped_column(String(5), default='07:00')
+    timezone: Mapped[str] = mapped_column(String(50), default='Asia/Kolkata')
+
+
+class DevicePushToken(Base, IdTsMixin):
+    __tablename__ = 'device_push_tokens'
+    __table_args__ = (UniqueConstraint('token', name='uq_device_push_token'),)
+    user_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    token: Mapped[str] = mapped_column(String(255))
+    platform: Mapped[str] = mapped_column(String(20), default='android')
+    device_name: Mapped[str|None] = mapped_column(String(100), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_used_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SmartReminder(Base, IdTsMixin):
+    __tablename__ = 'smart_reminders'
+    __table_args__ = (UniqueConstraint('dedupe_key', name='uq_smart_reminder_dedupe'),)
+    center_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    recipient_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    entity_type: Mapped[str] = mapped_column(String(50), index=True)
+    entity_id: Mapped[str] = mapped_column(String(24), index=True)
+    child_id: Mapped[str|None] = mapped_column(String(24), ForeignKey('children.id', ondelete='SET NULL'), nullable=True, index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    recipient_timezone: Mapped[str] = mapped_column(String(50), default='UTC')
+    channel: Mapped[str] = mapped_column(String(20), default='in_app')
+    status: Mapped[str] = mapped_column(String(20), default='scheduled', index=True)
+    delivery_confirmed_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failure_reason: Mapped[str|None] = mapped_column(Text, nullable=True)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    dedupe_key: Mapped[str] = mapped_column(String(160), index=True)
+    metadata_json: Mapped[dict] = mapped_column(JSONType, default=dict)
+
+
+class EscalationPolicy(Base, IdTsMixin):
+    __tablename__ = 'escalation_policies'
+    __table_args__ = (UniqueConstraint('center_id', 'policy_type', name='uq_center_escalation_policy'),)
+    center_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    policy_type: Mapped[str] = mapped_column(String(50), index=True)
+    target_role: Mapped[str] = mapped_column(String(40))
+    escalate_to_role: Mapped[str] = mapped_column(String(40))
+    threshold_hours: Mapped[int] = mapped_column(Integer, default=24)
+    business_hours_only: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class EscalationEvent(Base, IdTsMixin):
+    __tablename__ = 'escalation_events'
+    center_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    policy_id: Mapped[str|None] = mapped_column(String(24), ForeignKey('escalation_policies.id', ondelete='SET NULL'), nullable=True, index=True)
+    entity_type: Mapped[str] = mapped_column(String(50), index=True)
+    entity_id: Mapped[str] = mapped_column(String(24), index=True)
+    from_user_id: Mapped[str|None] = mapped_column(String(24), ForeignKey('users.id', ondelete='SET NULL'), nullable=True, index=True)
+    escalated_to_user_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default='active', index=True)
+    acknowledged_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_by: Mapped[str|None] = mapped_column(String(24), ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    resolution_notes: Mapped[str|None] = mapped_column(Text, nullable=True)
+
+

@@ -50,7 +50,7 @@ def legacy_schema(engine,create=True):
     added['children']={'birth_date','intake_schema_versions'}
     added['chat_messages']={'metadata_encrypted'}
     for table in Base.metadata.sorted_tables:
-        if table.name in {'consent_events','media_assets','ai_generation_runs','form_drafts','calendar_connections','calendar_bindings'}:continue
+        if table.name in {'consent_events','media_assets','ai_generation_runs','form_drafts','calendar_connections','calendar_bindings','consent_documents','child_consents','guardian_verifications','notification_preferences','device_push_tokens','smart_reminders','escalation_policies','escalation_events'}:continue
         if table.name in {'invitations','centre_code_sequences','session_feedback','session_change_requests','session_note_drafts','ai_leases','centre_join_requests','resource_revisions','clinical_revisions'}:continue
         columns=[column._copy() for column in table.columns if column.name not in added.get(table.name,set())]
         sa.Table(table.name,metadata,*columns)

@@ -135,6 +135,8 @@ def _notify_session(db,session,action):
 def cancel_session(db,session):
     _scheduled(session);session.status='cancelled';session.meeting_link=None
     _queue_calendar(db,session);db.flush();_queue_session_event(db,session);_notify_session(db,session,'cancelled')
+    from ..services.smart_reminders import cancel_reminders_for
+    cancel_reminders_for(db, 'session', session.id)
 
 
 def _assigned_therapy(db,child_id,therapist_id,therapy_type):
@@ -262,6 +264,8 @@ def create(data:SessionCreate=Body(...),user=Depends(require_roles("therapist","
     db.add(s); db.flush()
     _queue_calendar(db,s)
     db.flush(); _queue_session_event(db,s);_notify_session(db,s,'scheduled')
+    from ..services.smart_reminders import schedule_session_reminders
+    schedule_session_reminders(db, s)
     return commit_result(db,session_dict(s,user),201)
 
 @router.get("/upcoming")

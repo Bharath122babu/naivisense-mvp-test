@@ -37,6 +37,11 @@ import type {
   ChildConsentOverview,
   GuardianVerificationInfo,
   ConsentEventItem,
+  NotificationPreferenceItem,
+  DevicePushTokenItem,
+  SmartReminderItem,
+  EscalationPolicyItem,
+  EscalationEventItem,
 } from './domain';
 import { paths } from './paths';
 
@@ -377,5 +382,46 @@ export const data = {
         }[];
         total: number;
       }>('/form-drafts/batch-sync', { drafts }, { idempotent: false }),
+  },
+  reminders: {
+    preferences: () => api.get<NotificationPreferenceItem>('/reminders/preferences'),
+    updatePreferences: (updates: Partial<NotificationPreferenceItem>) =>
+      api.put<NotificationPreferenceItem>('/reminders/preferences', updates, { idempotent: false }),
+    registerDeviceToken: (token: string, platform = 'android', deviceName?: string) =>
+      api.post<DevicePushTokenItem>('/reminders/device-token', {
+        token,
+        platform,
+        device_name: deviceName,
+      }, { idempotent: false }),
+    unregisterDeviceToken: (token: string) =>
+      api.delete<{ success: boolean }>(`/reminders/device-token/${encodeURIComponent(token)}`),
+    list: (category?: string, status?: string) =>
+      api.get<SmartReminderItem[]>('/reminders', {
+        ...(category ? { category } : {}),
+        ...(status ? { status } : {}),
+      }),
+    reschedule: (reminderId: string, scheduledAt: string) =>
+      api.post<SmartReminderItem>(`/reminders/${encodeURIComponent(reminderId)}/reschedule`, {
+        scheduled_at: scheduledAt,
+      }, { idempotent: false }),
+    cancel: (reminderId: string) =>
+      api.post<SmartReminderItem>(`/reminders/${encodeURIComponent(reminderId)}/cancel`, {}, { idempotent: false }),
+    escalations: (status?: string) =>
+      api.get<EscalationEventItem[]>('/reminders/escalations', status ? { status } : undefined),
+    acknowledgeEscalation: (escalationId: string, notes?: string) =>
+      api.post<EscalationEventItem>(`/reminders/escalations/${encodeURIComponent(escalationId)}/acknowledge`, {
+        notes,
+      }, { idempotent: false }),
+    resolveEscalation: (escalationId: string, resolutionNotes: string) =>
+      api.post<EscalationEventItem>(`/reminders/escalations/${encodeURIComponent(escalationId)}/resolve`, {
+        resolution_notes: resolutionNotes,
+      }, { idempotent: false }),
+    policies: () => api.get<EscalationPolicyItem[]>('/reminders/escalations/policies'),
+    updatePolicy: (policyType: string, thresholdHours: number, businessHoursOnly?: boolean) =>
+      api.put<EscalationPolicyItem>('/reminders/escalations/policies', {
+        policy_type: policyType,
+        threshold_hours: thresholdHours,
+        business_hours_only: businessHoursOnly,
+      }, { idempotent: false }),
   },
 };

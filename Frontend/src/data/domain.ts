@@ -574,3 +574,93 @@ export interface ConsentEventItem {
   evidence?: Record<string, unknown> | null;
   reason?: string | null;
 }
+
+export interface NotificationPreferenceItem {
+  id: string;
+  _id?: string;
+  user_id: string;
+  center_id: string;
+  appointment_reminders: boolean;
+  home_activity_reminders: boolean;
+  documentation_reminders: boolean;
+  clinical_review_reminders: boolean;
+  diet_reminders: boolean;
+  in_app_enabled: boolean;
+  push_enabled: boolean;
+  email_enabled: boolean;
+  quiet_hours_enabled: boolean;
+  quiet_hours_start: string;
+  quiet_hours_end: string;
+  timezone: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DevicePushTokenItem {
+  id: string;
+  _id?: string;
+  user_id: string;
+  token: string;
+  platform: string;
+  device_name?: string | null;
+  is_active: boolean;
+  last_used_at?: string | null;
+  created_at?: string;
+}
+
+export interface SmartReminderItem {
+  id: string;
+  _id?: string;
+  center_id: string;
+  recipient_id: string;
+  entity_type: string;
+  entity_id: string;
+  child_id?: string | null;
+  category: string;
+  title: string;
+  body: string;
+  scheduled_at: string;
+  recipient_timezone: string;
+  channel: string;
+  status: 'scheduled' | 'pending' | 'delivered' | 'failed' | 'cancelled' | 'expired';
+  delivery_confirmed_at?: string | null;
+  failure_reason?: string | null;
+  retry_count?: number;
+  dedupe_key?: string;
+  metadata_json?: Record<string, unknown>;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface EscalationPolicyItem {
+  id: string;
+  _id?: string;
+  center_id: string;
+  policy_type: string;
+  target_role: string;
+  escalate_to_role: string;
+  threshold_hours: number;
+  business_hours_only: boolean;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface EscalationEventItem {
+  id: string;
+  _id?: string;
+  center_id: string;
+  policy_id?: string | null;
+  entity_type: string;
+  entity_id: string;
+  from_user_id?: string | null;
+  escalated_to_user_id: string;
+  reason: string;
+  status: 'active' | 'acknowledged' | 'resolved' | 'dismissed';
+  acknowledged_at?: string | null;
+  acknowledged_by?: string | null;
+  resolution_notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+

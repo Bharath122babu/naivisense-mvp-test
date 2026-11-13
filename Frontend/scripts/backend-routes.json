@@ -1630,6 +1630,97 @@
    "method": "POST",
    "relative_path": "/consent/children/{child_id}/guardianship/resolve",
    "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/reminders/preferences",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/reminders/preferences",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/reminders/device-token",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/reminders/device-token/{token}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/reminders",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/reminders/{reminder_id}/reschedule",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/reminders/{reminder_id}/cancel",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/reminders/sweep",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/reminders/escalations",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/reminders/escalations/{escalation_id}/acknowledge",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/reminders/escalations/{escalation_id}/resolve",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/reminders/escalations/policies",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PUT",
+   "relative_path": "/reminders/escalations/policies",
+   "declared_prefix": ""
   }
  ]
 }

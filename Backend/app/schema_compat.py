@@ -26,7 +26,11 @@ def upgrade_local(engine):
                 for index in inspector.get_indexes('chat_threads'))
             provenance = active_threads and inspector.has_table('form_drafts') and 'metadata_encrypted' in {c['name'] for c in inspector.get_columns('chat_messages')}
             calendar = provenance and inspector.has_table('calendar_connections') and inspector.has_table('calendar_bindings')
-            revision = ('0015_calendar_bindings' if calendar else
+            consent = calendar and inspector.has_table('child_consents')
+            reminders = consent and inspector.has_table('smart_reminders')
+            revision = ('0018_smart_reminders_and_escalations' if reminders else
+                        '0017_digital_consent_system' if consent else
+                        '0016_calendar_status_width' if calendar else
                         '0014_chat_provenance' if provenance else
                         '0013_active_chat_threads' if active_threads else
                         '0012_data_foundation' if foundation else

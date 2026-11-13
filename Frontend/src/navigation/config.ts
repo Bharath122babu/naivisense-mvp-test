@@ -281,6 +281,15 @@ const SIDEBAR_AND_MORE_CATALOG: readonly CatalogNavItem[] = [
     icon: 'lock',
     roles: ['parent', 'center_head', 'lead_therapist', 'therapist', 'dietician', 'clinical_psychologist', 'platform_admin'],
   },
+  {
+    id: 'reminders',
+    section: 'care',
+    label: 'Smart Reminders',
+    description: 'Notification preferences, reminder timeline, and clinical SLA escalation',
+    href: '/(app)/reminders',
+    icon: 'bell',
+    roles: ALL_ROLES,
+  },
 
   // Centre & Platform Operations
   {
@@ -908,6 +917,18 @@ const ROUTE_RULES: readonly RouteRule[] = [
     detailRoute: false,
     showBackOnDesktop: false,
     activeNavHref: '/(app)/offline-drafts',
+    mobileFallbackHref: '/(app)/more',
+    fallbackBackHref: '/(app)/more',
+  },
+  {
+    pattern: /^\/reminders$/,
+    exactPath: '/reminders',
+    allowedRoles: ALL_ROLES,
+    title: 'Smart Reminders',
+    subtitle: 'Preferences & Clinical Escalations',
+    detailRoute: false,
+    showBackOnDesktop: false,
+    activeNavHref: '/(app)/reminders',
     mobileFallbackHref: '/(app)/more',
     fallbackBackHref: '/(app)/more',
   },

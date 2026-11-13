@@ -222,6 +222,8 @@ def outcome(sid:str,data:OutcomeWrite,user=Depends(require_roles(*STAFF)),db:Ses
         from ..services.recurrence import ensure_next_sessions
         child=get_child(db,user,s.child_id,True)
         recurrence=ensure_next_sessions(db,child,user)
+        from ..services.smart_reminders import schedule_session_doc_reminder
+        schedule_session_doc_reminder(db, s)
     db.commit()
     result=session_dict(s,user)
     if recurrence is not None:result['recurrence']=recurrence
