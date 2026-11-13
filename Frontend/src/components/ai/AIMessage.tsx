@@ -3,8 +3,10 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import type { AiContextSource } from '../../data/domain';
 import { prettyDate } from '../../data/domain';
 import { useScreenEntrance } from '../../motion/hooks';
-import { borders, colors, radius, space, typography, typographyStyles } from '../../theme/tokens';
+import { borders, colors, fontFamily, radius, space, typography, typographyStyles } from '../../theme/tokens';
 import { Button, Tag } from '../Ui';
+import { Icon } from '../Icons';
+import { AIMarkdown } from './AIMarkdown';
 
 export interface AIMessageProps {
   role: 'user' | 'assistant' | 'system';
@@ -16,6 +18,7 @@ export interface AIMessageProps {
   notice?: string | null;
   onRetry?: () => void;
   busy?: boolean;
+  emergencyDetected?: boolean;
 }
 
 export function AIMessage({
@@ -28,6 +31,7 @@ export function AIMessage({
   notice,
   onRetry,
   busy = false,
+  emergencyDetected = false,
 }: AIMessageProps) {
   const [copied, setCopied] = useState(false);
   const [copyUnsupported, setCopyUnsupported] = useState(false);
@@ -56,11 +60,12 @@ export function AIMessage({
       style={[
         localStyles.bubble,
         isUser ? localStyles.userBubble : localStyles.assistantBubble,
+        emergencyDetected && localStyles.emergencyBubble,
         animatedStyle,
       ]}
     >
       <View style={localStyles.headerRow}>
-        <Tag tone={isUser ? 'teal' : 'blue'} size="compact">
+        <Tag tone={isUser ? 'teal' : emergencyDetected ? 'amber' : 'blue'} size="compact">
           {senderLabel ?? (isUser ? 'You' : 'Clinical AI')}
         </Tag>
         <View style={localStyles.metaRight}>
@@ -69,9 +74,16 @@ export function AIMessage({
         </View>
       </View>
 
-      <Text selectable style={[localStyles.content, isUser && localStyles.userContent]}>
-        {content}
-      </Text>
+      {emergencyDetected && !isUser ? (
+        <View style={localStyles.emergencyBanner}>
+          <Icon name="alert-triangle" size={16} color={colors.warning} />
+          <Text style={localStyles.emergencyText}>
+            ACUTE EMERGENCY DIRECTIVE: If your child is experiencing a seizure, breathing difficulty, or loss of consciousness, seek immediate emergency medical care (call 112 / 911).
+          </Text>
+        </View>
+      ) : null}
+
+      <AIMarkdown content={content} isUser={isUser} />
 
       {!isUser && notice ? (
         <View style={localStyles.noticeBox}>
@@ -98,7 +110,7 @@ export function AIMessage({
       {!isUser ? (
         <View style={localStyles.footerActions}>
           <Button
-            label={copied ? 'Copied' : copyUnsupported ? 'Select text to copy' : 'Copy'}
+            label={copied ? 'Copied' : copyUnsupported ? 'Select text to copy' : 'Copy Response'}
             variant="ghost"
             size="small"
             leadingIcon={copied ? 'check' : 'file-text'}
@@ -139,57 +151,71 @@ const localStyles = StyleSheet.create({
     borderColor: colors.border,
     marginRight: space.md,
   },
+  emergencyBubble: {
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningPale,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: space.xs,
+    gap: space.sm,
   },
   metaRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.xs,
+    gap: space.sm,
   },
   modelLabel: {
     ...typographyStyles.caption,
+    color: colors.textSecondary,
     fontSize: typography.size.tiny,
-    color: colors.textSubtle,
+    fontFamily: fontFamily.mono,
   },
   timestamp: {
     ...typographyStyles.caption,
-    fontSize: typography.size.tiny,
     color: colors.textSecondary,
+    fontSize: typography.size.tiny,
   },
-  content: {
-    ...typographyStyles.body,
-    color: colors.textPrimary,
-    lineHeight: typography.lineHeight.body + 1,
+  emergencyBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.xs,
+    backgroundColor: colors.warningPale,
+    borderColor: colors.warningBorder,
+    borderWidth: borders.thin,
+    borderRadius: radius.sm,
+    padding: space.sm,
   },
-  userContent: {
-    color: colors.primaryDeep,
+  emergencyText: {
+    ...typographyStyles.caption,
+    color: colors.warning,
+    fontWeight: typography.weight.semibold,
+    flex: 1,
+    lineHeight: typography.lineHeight.body,
   },
   noticeBox: {
-    backgroundColor: colors.warningPale,
+    backgroundColor: colors.surfaceMuted,
     borderRadius: radius.sm,
     borderWidth: borders.thin,
-    borderColor: colors.warningBorder,
+    borderColor: colors.border,
     padding: space.sm,
   },
   noticeText: {
     ...typographyStyles.caption,
-    color: colors.warning,
+    color: colors.textSecondary,
+    fontStyle: 'italic',
   },
   sourcesWrap: {
-    paddingTop: space.xs,
-    borderTopWidth: borders.hairline,
-    borderTopColor: colors.borderSubtle,
     gap: space.xs,
+    paddingTop: space.xs,
+    borderTopWidth: borders.thin,
+    borderTopColor: colors.border,
   },
   sourcesHeading: {
     ...typographyStyles.label,
-    fontSize: typography.size.tiny,
     color: colors.textSecondary,
+    fontSize: typography.size.tiny,
   },
   sourcesChips: {
     flexDirection: 'row',
@@ -199,33 +225,30 @@ const localStyles = StyleSheet.create({
   sourceChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.xs,
-    paddingHorizontal: space.sm,
-    paddingVertical: 3,
-    borderRadius: radius.full,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.surfaceSoftTeal,
+    borderColor: colors.accentBorder,
     borderWidth: borders.thin,
-    borderColor: colors.border,
+    borderRadius: radius.badge,
+    paddingHorizontal: space.sm,
+    paddingVertical: 2,
+    gap: 4,
     maxWidth: 220,
   },
   sourceBadge: {
-    ...typographyStyles.clinicalData,
-    fontSize: typography.size.tiny,
+    ...typographyStyles.caption,
     color: colors.accentDeep,
+    fontWeight: typography.weight.bold,
+    fontSize: typography.size.tiny,
   },
   sourceTitle: {
     ...typographyStyles.caption,
+    color: colors.primary,
     fontSize: typography.size.tiny,
-    color: colors.textSecondary,
-    flexShrink: 1,
   },
   footerActions: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    flexWrap: 'wrap',
-    gap: space.xs,
-    borderTopWidth: borders.hairline,
-    borderTopColor: colors.borderSubtle,
+    alignItems: 'center',
+    gap: space.sm,
     paddingTop: space.xs,
   },
 });

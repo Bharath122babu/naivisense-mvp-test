@@ -367,8 +367,29 @@
   {
    "router": "",
    "file": "openapi",
+   "method": "GET",
+   "relative_path": "/chatbot/config",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
    "method": "POST",
    "relative_path": "/chatbot/thread",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "PATCH",
+   "relative_path": "/chatbot/thread/{i}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "DELETE",
+   "relative_path": "/chatbot/thread/{i}",
    "declared_prefix": ""
   },
   {

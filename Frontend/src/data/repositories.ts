@@ -3,6 +3,7 @@ import type {
   AiDraftRecord,
   AiStatusInfo,
   AssessmentRecord,
+  AssistantConfig,
   Child,
   ChildSnapshot,
   ChatMessage,
@@ -262,10 +263,21 @@ export const data = {
       api.get<Record<string, unknown>>('/reports/progress', { childId, ...(fromDate ? { from: fromDate } : {}), ...(toDate ? { to: toDate } : {}) }),
   },
   chat: {
+    config: () => api.get<AssistantConfig>('/chatbot/config'),
     threads: () => api.get<ChatThread[]>('/chatbot'),
-    open: (childId?: string, childName?: string) => api.post<ChatThread>('/chatbot/thread', { child_id: childId ?? null, child_name: childName ?? null }, { idempotent: false }),
+    open: (childId?: string, childName?: string, title?: string, newThread = false) =>
+      api.post<ChatThread>(
+        '/chatbot/thread',
+        { child_id: childId ?? null, child_name: childName ?? null, title: title ?? null, new_thread: newThread },
+        { idempotent: false }
+      ),
     messages: (id: string) => api.get<ChatMessage[]>(`/chatbot/thread/${encodeURIComponent(id)}/messages`),
-    send: (id: string, message: string) => api.post<ChatMessage>(`/chatbot/thread/${encodeURIComponent(id)}/messages`, { message, input_mode: 'text' }),
+    send: (id: string, message: string, inputMode: 'text' | 'speech' = 'text') =>
+      api.post<ChatMessage>(`/chatbot/thread/${encodeURIComponent(id)}/messages`, { message, input_mode: inputMode }),
+    rename: (id: string, title: string) =>
+      api.patch<ChatThread>(`/chatbot/thread/${encodeURIComponent(id)}`, { title }),
+    delete: (id: string) =>
+      api.delete<{ success: boolean; id: string }>(`/chatbot/thread/${encodeURIComponent(id)}`),
     close: (id: string) => api.patch<ChatThread>(`/chatbot/thread/${encodeURIComponent(id)}/close`),
     status: () => api.get<AiStatusInfo>('/ai/status'),
     clinical: (childId: string, message: string, history: ChatMessage[]) => api.post<ChatMessage>('/ai/chat', {

@@ -258,7 +258,7 @@ export function formatAiDraftSections(structured: unknown): FormattedDraftSectio
 
 export function validateAiMessageInput(text: string): { valid: boolean; error?: string } {
   const trimmed = text.trim();
-  if (!trimmed) return { valid: false, error: 'Enter a clinical question or instruction.' };
+  if (!trimmed) return { valid: false, error: 'Enter a question or instruction.' };
   if (trimmed.length > AI_WORKSPACE_MAX_MESSAGE_LENGTH) {
     return {
       valid: false,
@@ -266,4 +266,131 @@ export function validateAiMessageInput(text: string): { valid: boolean; error?: 
     };
   }
   return { valid: true };
+}
+
+export interface ClientRoleAssistantDefaults {
+  name: string;
+  roleTitle: string;
+  tagline: string;
+  badge: string;
+  emergencySupport: boolean;
+  requiresReview: boolean;
+  starterQuestions: { id: string; label: string; prompt: string; category?: string }[];
+  safetyNotice: string;
+}
+
+export const ROLE_ASSISTANT_DEFAULTS: Record<Role, ClientRoleAssistantDefaults> = {
+  parent: {
+    name: 'NaiviSense Care Assistant',
+    roleTitle: 'Caregiver Guidance & Home Support',
+    tagline: 'Friendly, patient guidance for your child’s care journey',
+    badge: 'Care Assistant',
+    emergencySupport: true,
+    requiresReview: false,
+    starterQuestions: [
+      { id: 'p1', label: 'Explain home plan', prompt: 'Explain my child’s current home plan and how to practice the activities.', category: 'Home Support' },
+      { id: 'p2', label: 'Pending activities', prompt: 'What home activities are pending for my child this week?', category: 'Home Support' },
+      { id: 'p3', label: 'Assessment summary', prompt: 'Help me understand the latest assessment summary in simple words.', category: 'Progress' },
+      { id: 'p4', label: 'Therapist questions', prompt: 'Help me prepare questions to ask the therapist at our next session.', category: 'Caregiver Support' },
+      { id: 'p5', label: 'Log completed task', prompt: 'How do I log a completed home activity in the NaiviSense app?', category: 'App Help' },
+    ],
+    safetyNotice: 'Provides educational caregiving guidance. Does not diagnose or prescribe. Call emergency services (112 / 911) immediately for acute emergencies.',
+  },
+  therapist: {
+    name: 'NaiviSense Therapy Copilot',
+    roleTitle: 'Clinical Therapy & Session Support',
+    tagline: 'Professional, structured clinical assistance for pediatric therapists',
+    badge: 'Therapy Copilot',
+    emergencySupport: false,
+    requiresReview: true,
+    starterQuestions: [
+      { id: 't1', label: 'Recent sessions', prompt: 'Summarise this child’s recent sessions and key therapy observations.', category: 'Sessions' },
+      { id: 't2', label: 'Draft session note', prompt: 'Help me draft today’s session notes with subjective observations, interventions, and response.', category: 'Documentation' },
+      { id: 't3', label: 'Suggest goal activities', prompt: 'Suggest targeted therapy activities based on this child’s approved therapy goals.', category: 'Intervention' },
+      { id: 't4', label: 'Assessment history', prompt: 'Summarise the available assessment history and note domain strengths and areas for focus.', category: 'Assessment' },
+      { id: 't5', label: 'Incomplete documentation', prompt: 'Identify any incomplete session notes or documentation needing attention.', category: 'Workflow' },
+    ],
+    safetyNotice: 'Clinical Decision Support: AI recommendations and draft notes require licensed clinician evaluation before becoming permanent.',
+  },
+  lead_therapist: {
+    name: 'NaiviSense Clinical Supervisor Copilot',
+    roleTitle: 'Clinical Supervision & Quality Oversight',
+    tagline: 'Analytical review oversight, documentation audits, and concern tracking',
+    badge: 'Supervisor Copilot',
+    emergencySupport: false,
+    requiresReview: true,
+    starterQuestions: [
+      { id: 'lt1', label: 'Pending reviews', prompt: 'Summarise my pending clinical reviews and case sign-offs requiring attention.', category: 'Supervision' },
+      { id: 'lt2', label: 'Open concerns', prompt: 'Organise the open concerns across our clinical caseload by priority and category.', category: 'Oversight' },
+      { id: 'lt3', label: 'Incomplete documentation', prompt: 'Show incomplete session documentation and missing notes across the centre.', category: 'Quality Audit' },
+      { id: 'lt4', label: 'Review summary draft', prompt: 'Help draft a structured clinical review summary for this child’s upcoming case conference.', category: 'Documentation' },
+      { id: 'lt5', label: 'Audit checklist', prompt: 'Prepare a structured clinical review checklist for upcoming case audits.', category: 'Quality Audit' },
+    ],
+    safetyNotice: 'Supervisory Decision Support: Summaries assist clinical oversight. Formal reviews and concern resolutions require human supervisor authorization.',
+  },
+  dietician: {
+    name: 'NaiviSense Nutrition Copilot',
+    roleTitle: 'Diet & Pediatric Nutrition Copilot',
+    tagline: 'Practical meal planning, allergy checking, and dietary adherence',
+    badge: 'Nutrition Copilot',
+    emergencySupport: false,
+    requiresReview: true,
+    starterQuestions: [
+      { id: 'd1', label: 'Current diet plan', prompt: 'Summarise this child’s current diet plan and feeding guidelines.', category: 'Diet Plan' },
+      { id: 'd2', label: 'Meal plan draft', prompt: 'Help prepare a balanced meal-plan draft respecting all documented allergies and texture preferences.', category: 'Meal Planning' },
+      { id: 'd3', label: 'Allergies & restrictions', prompt: 'Review documented dietary restrictions, allergens, and safety flags for this child.', category: 'Safety' },
+      { id: 'd4', label: 'Adherence summary', prompt: 'Summarise available diet adherence information and caregiver meal logs.', category: 'Adherence' },
+      { id: 'd5', label: 'Pending requests', prompt: 'Check pending diet consultation requests and feeding concerns from caregivers.', category: 'Workflow' },
+    ],
+    safetyNotice: 'Nutrition Decision Support: Allergy verification is paramount. AI-generated meal plans are drafts only and must be reviewed by a certified Dietician.',
+  },
+  clinical_psychologist: {
+    name: 'NaiviSense Clinical Insight Copilot',
+    roleTitle: 'Developmental Assessment & Observation Analysis',
+    tagline: 'Assessment analytics, domain trends, and clinical observation synthesis',
+    badge: 'Clinical Insight',
+    emergencySupport: false,
+    requiresReview: true,
+    starterQuestions: [
+      { id: 'cp1', label: 'Assessment history', prompt: 'Summarise the authorised assessment history across developmental domains for this child.', category: 'Assessments' },
+      { id: 'cp2', label: 'Recent observations', prompt: 'Organise recent behavioural observations from sessions and caregiver reports chronologically.', category: 'Observations' },
+      { id: 'cp3', label: 'Observation note draft', prompt: 'Help draft a structured clinical observation note focusing on regulation and attention.', category: 'Documentation' },
+      { id: 'cp4', label: 'Compare assessments', prompt: 'Compare compatible historical assessment records across the 15 developmental domains.', category: 'Domain Analytics' },
+      { id: 'cp5', label: 'Areas for evaluation', prompt: 'Highlight developmental domains showing divergence or requiring further specialized evaluation.', category: 'Evaluation' },
+    ],
+    safetyNotice: 'Clinical Insight Support: AI syntheses assist licensed psychologists. Diagnostic formulations require licensed clinician evaluation.',
+  },
+  center_head: {
+    name: 'NaiviSense Clinical Director Copilot',
+    roleTitle: 'Center Clinical Operations & Quality Supervision',
+    tagline: 'High-level clinical oversight, review tracking, and multidisciplinary coordination',
+    badge: 'Director Copilot',
+    emergencySupport: false,
+    requiresReview: true,
+    starterQuestions: [
+      { id: 'ch1', label: 'Centre overview', prompt: 'Summarise open clinical concerns, pending reviews, and documentation debts for our centre.', category: 'Centre Operations' },
+      { id: 'ch2', label: 'Child progress', prompt: 'Summarise recent multidisciplinary progress and session adherence for this child.', category: 'Clinical Review' },
+      { id: 'ch3', label: 'Audit readiness', prompt: 'Prepare a quality assurance audit checklist covering clinical notes and verified plans.', category: 'Quality Audit' },
+    ],
+    safetyNotice: 'Administrative Oversight Support: Summaries assist centre operations. Clinical and legal actions require authorized centre personnel sign-off.',
+  },
+  platform_admin: {
+    name: 'NaiviSense Governance Copilot',
+    roleTitle: 'Platform Governance & Operational Support',
+    tagline: 'System operations, center telemetry, and platform integrity',
+    badge: 'Platform Copilot',
+    emergencySupport: false,
+    requiresReview: true,
+    starterQuestions: [
+      { id: 'pa1', label: 'Platform health', prompt: 'Check platform status, AI providers, and tenant connectivity.', category: 'Platform' },
+    ],
+    safetyNotice: 'Platform administrative operations.',
+  },
+};
+
+export function getRoleAssistantDefaults(role?: Role | string): ClientRoleAssistantDefaults {
+  if (role && role in ROLE_ASSISTANT_DEFAULTS) {
+    return ROLE_ASSISTANT_DEFAULTS[role as Role];
+  }
+  return ROLE_ASSISTANT_DEFAULTS.parent;
 }

@@ -276,6 +276,41 @@ export interface ChatMessage extends BaseRecord {
   context_sources?: AiContextSource[];
   notice?: string | null;
   history_persisted?: boolean;
+  emergency_detected?: boolean;
+}
+
+export interface RoleStarterQuestion {
+  id: string;
+  label: string;
+  prompt: string;
+  category?: string;
+}
+
+export interface AssistantIdentity {
+  name: string;
+  role_title: string;
+  tagline: string;
+  badge: string;
+}
+
+export interface AssistantCapabilityCategory {
+  category: string;
+  items: readonly string[];
+}
+
+export interface AssistantConfig {
+  role: Role;
+  identity: AssistantIdentity;
+  personality: readonly string[];
+  capabilities: readonly AssistantCapabilityCategory[];
+  restrictions: readonly string[];
+  starter_questions: readonly RoleStarterQuestion[];
+  safety_notice: string;
+  emergency_support: boolean;
+  requires_review: boolean;
+  user_id?: string;
+  user_name?: string;
+  accessible_children?: { id: string; name: string; age?: number }[];
 }
 export interface AiDraftRecord extends BaseRecord {
   child_id: string;

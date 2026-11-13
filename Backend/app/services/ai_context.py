@@ -1,9 +1,9 @@
 """One consent boundary shared by all child-context AI generation routes."""
 from datetime import datetime,timezone
 import json
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from .. import models
-from ..tenancy import get_child, visible_children
+from ..tenancy import get_child, visible_children, center_id_for
 from ..serializers import iso
 from ..config import get_settings
 from ..errors import AppError
@@ -147,7 +147,7 @@ def _fit_context(context):
     return context
 
 
-def care_records(db,child,*,parent):
+def care_records(db,child,*,parent,user=None):
     """Read fresh, child-scoped facts. Published plans are separate from AI drafts."""
     now=datetime.now(timezone.utc)
     local_now=now.astimezone(center_zone(db,child.center_id))
@@ -196,8 +196,9 @@ def care_records(db,child,*,parent):
     result['upcoming_sessions']=[{**source(s,f'U{i+1}'),'type':s.type,'status':s.status,
         'scheduled_at':aware(s.scheduled_at).astimezone(local_now.tzinfo).isoformat()} for i,s in enumerate(upcoming)]
     if not parent:
+        role=user.role if user else 'therapist'
         assessments=db.query(models.Assessment).filter_by(center_id=child.center_id,child_id=child.id,is_complete=True).order_by(
-            models.Assessment.date.desc(),models.Assessment.id).limit(3).all()
+            models.Assessment.date.desc(),models.Assessment.id).limit(5 if role in ('clinical_psychologist','lead_therapist') else 3).all()
         result['assessments']=[{**source(a,f'A{i+1}'),**{k:getattr(a,k) for k in
             ('date','type','domain_data','domain_scores','overall_score_pct','risk_level','general_notes')}} for i,a in enumerate(assessments)]
         sessions=db.query(models.Session).filter_by(center_id=child.center_id,child_id=child.id).filter(
@@ -212,10 +213,20 @@ def care_records(db,child,*,parent):
             query=db.query(cls).filter_by(center_id=child.center_id,child_id=child.id)
             if cls is models.Alert:query=query.filter(cls.status.in_(['open','seen','in_progress']))
             elif cls is models.Concern:query=query.filter(cls.status.in_(['open','in_progress']))
-            elif cls is models.Review:query=query.filter_by(status='published')
+            elif cls is models.Review:
+                if role in ('lead_therapist','center_head'):
+                    query=query.filter(cls.status.in_(['pending','draft','published']))
+                else:
+                    query=query.filter_by(status='published')
             ordered=cls.date if cls is models.Attendance else cls.updated_at
             result[key]=[{**source(row,f'{prefix}{i+1}'),**{field:getattr(row,field) for field in fields}}
                 for i,row in enumerate(query.order_by(ordered.desc(),cls.id).limit(10).all())]
+        if role=='dietician':
+            diet_reqs=db.query(models.DietRequest).filter_by(center_id=child.center_id,child_id=child.id).order_by(
+                models.DietRequest.created_at.desc(),models.DietRequest.id).limit(5).all()
+            result['diet_requests']=[{**source(dr,f'DR{i+1}'),'reason':dr.reason,'status':dr.status,
+                'requested_by_role':dr.requested_by_role,'notes':dr.notes,'created_at':iso(dr.created_at)}
+                for i,dr in enumerate(diet_reqs)]
     result['_source_manifest']=sources
     return result
 
@@ -225,7 +236,74 @@ def chat_child_context(db,user,child):
     if user.role!='parent':
         base['medical_conditions']=_bounded((child.medical or {}).get('conditions',[]),required=True)
         base['recorded_medications']=_bounded((child.medical or {}).get('medications',[]),required=True)
+        if user.role=='dietician':
+            base['allergies']=_bounded((child.medical or {}).get('allergies',[]),required=True)
+            base['dietary_restrictions']=_bounded((child.medical or {}).get('dietary_restrictions',[]),required=True)
+            base['allergy_safety_directive']='CRITICAL: Never propose meals containing documented allergens or conflicting with dietary restrictions.'
+        elif user.role=='clinical_psychologist':
+            base['developmental_domains_guidance']='Assessments cover 15 standard developmental domains. Synthesize observations and progress trends; do not diagnose.'
     if user.role=='parent':
         # These are clinician intake fields, not published caregiver guidance.
         for key in ('functional_baseline','home_context','nutrition_profile'):base.pop(key,None)
     return bounded_context(base)
+
+
+def chat_general_context(db,user):
+    """Context when the conversation is general, administrative or centre-wide rather than child-specific."""
+    role=user.role
+    cid=center_id_for(user)
+    now=datetime.now(timezone.utc)
+    if role=='parent':
+        kids=visible_children(db,user).all()
+        return {
+            'scope':'parent_general',
+            'registered_children':[{'id':k.id,'name':k.name} for k in kids],
+            'guidance':'General caregiving and platform support. For child-specific routines or progress, select that child.'
+        }
+    elif role in ('lead_therapist','center_head'):
+        open_concerns=db.query(models.Concern).filter_by(center_id=cid).filter(models.Concern.status.in_(['open','in_progress'])).count()
+        pending_reviews=db.query(models.Review).filter_by(center_id=cid).filter(models.Review.status.in_(['pending','draft'])).count()
+        incomplete_sessions=db.query(models.Session).filter_by(center_id=cid,status='completed').filter(
+            or_(models.Session.notes.is_(None),models.Session.notes=={})
+        ).count()
+        scheduled_today=db.query(models.Session).filter_by(center_id=cid,status='scheduled').filter(
+            func.date(models.Session.scheduled_at)==now.date()
+        ).count()
+        return {
+            'scope':'centre_oversight',
+            'centre_metrics':{
+                'open_concerns_count':open_concerns,
+                'pending_reviews_count':pending_reviews,
+                'incomplete_session_notes_count':incomplete_sessions,
+                'sessions_scheduled_today':scheduled_today,
+            },
+            'guidance':'Supervisory oversight and quality control. Child records require opening the specific child.'
+        }
+    elif role=='therapist':
+        my_sessions_today=db.query(models.Session).filter_by(center_id=cid,therapist_id=user.id,status='scheduled').filter(
+            func.date(models.Session.scheduled_at)==now.date()
+        ).count()
+        my_incomplete_notes=db.query(models.Session).filter_by(center_id=cid,therapist_id=user.id,status='completed').filter(
+            or_(models.Session.notes.is_(None),models.Session.notes=={})
+        ).count()
+        return {
+            'scope':'therapist_general',
+            'today_scheduled_sessions':my_sessions_today,
+            'incomplete_documentation_count':my_incomplete_notes,
+            'guidance':'General clinical workflow assistance. Select an assigned child for case-specific assistance.'
+        }
+    elif role=='dietician':
+        pending_requests=db.query(models.DietRequest).filter_by(center_id=cid).filter(
+            models.DietRequest.status.in_(['pending','assigned'])
+        ).count()
+        return {
+            'scope':'nutrition_general',
+            'pending_diet_requests_count':pending_requests,
+            'guidance':'General pediatric nutrition support. Open a specific child for allergy checking and meal plan drafting.'
+        }
+    elif role=='clinical_psychologist':
+        return {
+            'scope':'psychology_general',
+            'guidance':'Assessment analytics and observation synthesis across 15 developmental domains. Select a child for specific evaluations.'
+        }
+    return {'scope':'general','role':role}
