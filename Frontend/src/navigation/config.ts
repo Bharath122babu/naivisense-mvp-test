@@ -364,6 +364,15 @@ const SIDEBAR_AND_MORE_CATALOG: readonly CatalogNavItem[] = [
     icon: 'shield',
     roles: ['center_head', 'lead_therapist', 'therapist', 'dietician', 'clinical_psychologist', 'platform_admin'],
   },
+  {
+    id: 'offline_drafts',
+    section: 'operations',
+    label: 'Offline Drafts & Sync',
+    description: 'Local persistence, synchronization queue, and conflict resolution',
+    href: '/(app)/offline-drafts',
+    icon: 'refresh',
+    roles: ALL_ROLES,
+  },
 ];
 
 function mapCatalogItems(role: Role, items: readonly CatalogNavItem[]): NavLink[] {
@@ -887,6 +896,18 @@ const ROUTE_RULES: readonly RouteRule[] = [
     detailRoute: false,
     showBackOnDesktop: false,
     activeNavHref: '/(app)/consent',
+    mobileFallbackHref: '/(app)/more',
+    fallbackBackHref: '/(app)/more',
+  },
+  {
+    pattern: /^\/offline-drafts$/,
+    exactPath: '/offline-drafts',
+    allowedRoles: ALL_ROLES,
+    title: 'Offline Drafts & Sync',
+    subtitle: 'Local Persistence & Conflict Resolution',
+    detailRoute: false,
+    showBackOnDesktop: false,
+    activeNavHref: '/(app)/offline-drafts',
     mobileFallbackHref: '/(app)/more',
     fallbackBackHref: '/(app)/more',
   },

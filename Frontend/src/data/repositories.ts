@@ -353,4 +353,29 @@ export const data = {
         notes,
       }, { idempotent: false }),
   },
+  drafts: {
+    list: () =>
+      api.get<{ items: { id: string; draft_key: string; actor_role: string; created_at: string; updated_at: string }[]; total: number }>('/form-drafts'),
+    get: (key: string) =>
+      api.get<{ content: Record<string, unknown> | null; updated_at?: string }>(`/form-drafts/${encodeURIComponent(key)}`),
+    save: (key: string, content: Record<string, unknown>, expectedEditVersion?: string) =>
+      api.put<{ saved: boolean }>(`/form-drafts/${encodeURIComponent(key)}`, {
+        content,
+        ...(expectedEditVersion ? { expected_edit_version: expectedEditVersion } : {}),
+      }, { idempotent: false }),
+    delete: (key: string) =>
+      api.delete<{ deleted?: boolean }>(`/form-drafts/${encodeURIComponent(key)}`),
+    batchSync: (drafts: { local_draft_id?: string; draft_key: string; content: Record<string, unknown>; expected_edit_version?: string }[]) =>
+      api.post<{
+        results: {
+          local_draft_id?: string;
+          draft_key: string;
+          status: 'synced' | 'conflict' | 'error';
+          server_version?: string;
+          server_content?: Record<string, unknown>;
+          message?: string;
+        }[];
+        total: number;
+      }>('/form-drafts/batch-sync', { drafts }, { idempotent: false }),
+  },
 };

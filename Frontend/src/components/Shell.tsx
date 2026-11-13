@@ -24,6 +24,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { data } from '../data/repositories';
 import { roleTitle, type Role } from '../data/domain';
 import { socketService } from '../services/SocketService';
+import { ConnectionStatusBanner } from './ConnectionStatusBanner';
 import {
   getSidebarGroupsForRole,
   isPrimaryNavPathForRole,
@@ -825,6 +826,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               sidebarCompact={sidebarCompact}
               onToggleSidebar={toggleSidebar}
             />
+            <ConnectionStatusBanner />
             <View style={styles.contentViewport}>{children}</View>
           </View>
         </View>
@@ -849,6 +851,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           sidebarCompact={false}
           onToggleSidebar={toggleSidebar}
         />
+        <ConnectionStatusBanner />
 
         <View style={styles.contentViewport}>{children}</View>
 

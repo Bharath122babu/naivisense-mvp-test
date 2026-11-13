@@ -634,6 +634,20 @@
    "router": "",
    "file": "openapi",
    "method": "GET",
+   "relative_path": "/form-drafts",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/form-drafts/batch-sync",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
    "relative_path": "/goals",
    "declared_prefix": ""
   },
