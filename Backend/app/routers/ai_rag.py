@@ -38,7 +38,7 @@ def rag_add(data:KnowledgeWrite=Body(...),user=Depends(require_roles("center_hea
     title=req_str(data,"title",1,300);content=req_str(data,"content",10,2_000_000);cat=str(data.get("category","general"));source=data.get("source")
     d=ingest(db,center_id=user.id,uploaded_by=user.id,title=title,content=content,source=source,metadata={"category":cat,"audience":data.get('audience') or 'clinical'},visibility="center");return model_dict(d)
 @rag_router.get("")
-def rag_list(user=Depends(require_roles("center_head","therapist","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+def rag_list(user=Depends(require_roles("center_head","therapist","lead_therapist","clinical_psychologist","dietician")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     cid=center_id_for(user);rows=page.rows(db.query(models.KnowledgeDocument).filter((models.KnowledgeDocument.center_id==cid)|(models.KnowledgeDocument.center_id.is_(None))).order_by(models.KnowledgeDocument.created_at.desc()));return [model_dict(x) for x in rows]
 
 
@@ -58,7 +58,7 @@ def knowledge_publication(document_id:str,data:KnowledgePublication,user=Depends
     db.add(models.AuditEvent(actor_id=user.id,center_id=user.id,action='knowledge.'+data.status,target_id=row.id,details={'reason':data.reason}))
     db.commit();return {'document_id':row.id,'status':data.status}
 @rag_router.get("/chunks")
-def rag_chunks(category:str|None=None,limit:int=5,q:str|None=None,user=Depends(require_roles("center_head","therapist","lead_therapist","dietician")),db:Session=Depends(get_db,scope="function")):
+def rag_chunks(category:str|None=None,limit:int=5,q:str|None=None,user=Depends(require_roles("center_head","therapist","lead_therapist","clinical_psychologist","dietician")),db:Session=Depends(get_db,scope="function")):
     guard=ProviderGuard.capture(db,user)
     query=q or category or "therapy knowledge"; chunks=retrieve(db,center_id=center_id_for(user),query=query,top_k=max(1,min(limit,20)),category=category);
     guard.revalidate(db)
@@ -74,13 +74,17 @@ def _child_prompt(db,user,child_id,task):
 def _generate_draft(db,user,child_id,kind,task,system,instruction):
     instruction+=draft_instruction(kind)
     guard=ProviderGuard.capture(db,user,get_child(db,user,child_id))
-    c,context,knowledge=_child_prompt(db,user,child_id,task); started=time.perf_counter(); client=GeminiClient(); result=ai_trace.generate(db,user,c,client,system,f"Child context: {json.dumps(context,default=str)}\nRetrieved center knowledge: {json.dumps(knowledge)}\n{instruction}",kind,knowledge=knowledge)
+    c,context,knowledge=_child_prompt(db,user,child_id,task)
+    release_read(db)
+    started=time.perf_counter()
+    client=GeminiClient()
+    result=ai_trace.generate(db,user,c,client,system,f"Child context: {json.dumps(context,default=str)}\nRetrieved center knowledge: {json.dumps(knowledge)}\n{instruction}",kind,knowledge=knowledge)
     user,c=guard.revalidate(db)
     result=validate_draft(kind,result)
     latency=int((time.perf_counter()-started)*1000); d=models.AiDraft(center_id=c.center_id,child_id=c.id,generated_by=user.id,type=kind,status="pending",content=json.dumps(result,ensure_ascii=False),structured_content=result,model_used=client.model,prompt_hash=hashlib.sha256((system+instruction).encode()).hexdigest());db.add(d);db.flush();run_id=ai_trace.accept(db,result,d);db.add(models.AiCall(center_id=c.center_id,called_by=user.id,child_id=c.id,endpoint=f"/ai/{kind}",model=client.model,input_tokens=int(client.usage.get("promptTokenCount",0)),output_tokens=int(client.usage.get("candidatesTokenCount",0)),latency_ms=latency,redacted_request={"child_id":c.id,"task":task,"generation_run_id":run_id},response_summary="Structured draft generated; clinical content omitted from telemetry"));commit_result(db,ai_draft_dict(d));return d
 
 @ai_router.post("/plan")
-def legacy_plan(data:dict=Body(...),user=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
+def legacy_plan(data:dict=Body(...),user=Depends(require_roles("therapist","lead_therapist","clinical_psychologist","center_head")),db:Session=Depends(get_db,scope="function")):
     return ai_draft_dict(_generate_draft(db,user,data.get("child_id"),"therapy_plan","therapy plan","You assist licensed pediatric therapists. Do not diagnose or prescribe. Output JSON only.","Create a therapist-reviewable therapy plan with goals, interventions, safety notes and measurable review criteria."))
 @ai_router.post("/plan/{draft_id}/approve")
 def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
@@ -92,7 +96,7 @@ def legacy_approve(draft_id:str,user=Depends(require_roles("therapist","center_h
     validate_draft(d.type,d.structured_content)
     d.status="approved";d.approved_by=user.id;d.approved_at=datetime.now(timezone.utc);db.commit();return ai_draft_dict(d)
 @ai_router.post("/insights")
-def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
+def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
     guard=ProviderGuard.capture(db,user,get_child(db,user,data.get("child_id")))
     c,ctx,k=_child_prompt(db,user,data.get("child_id"),"therapy progress insights")
     release_read(db)
@@ -110,12 +114,12 @@ def legacy_insights(data:dict=Body(...),user=Depends(require_roles("therapist","
         response_summary="Insights generated; clinical content omitted from telemetry"))
     return commit_result(db,result)
 
-GENS={
-"therapy-plan":("therapy_plan","therapy plan","Create a structured therapy-plan draft with goals, interventions, frequency, measurable outcomes, safety and review criteria.",{"therapist","center_head","lead_therapist"}),
-"home-plan":("home_plan_summary","home activities","Create a structured home-support draft for caregiver review with activities, routine, safety and monitoring points.",{"therapist","center_head"}),
-"diet-summary":("diet_summary","nutrition feeding","Create a structured nutrition/feeding summary grounded in allergies and known feeding context. Do not prescribe or diagnose.",{"dietician","center_head","therapist"}),
-"reinforcement-activities":("reinforcement_activities","reinforcement activities","Create structured reinforcement activities with goal, materials, steps, duration, success signal and safety.",{"therapist","center_head","lead_therapist"}),
-"insights-v2":("insights","progress insights","Create structured progress insights with supporting observations, uncertainty and next-review questions.",{"therapist","center_head","lead_therapist"}),
+GENS = {
+    "therapy-plan": ("therapy_plan", "therapy plan", "Create a structured therapy-plan draft with goals, interventions, frequency, measurable outcomes, safety and review criteria.", {"therapist", "center_head", "lead_therapist", "clinical_psychologist"}),
+    "home-plan": ("home_plan_summary", "home activities", "Create a structured home-support draft for caregiver review with activities, routine, safety and monitoring points.", {"therapist", "center_head", "lead_therapist"}),
+    "diet-summary": ("diet_summary", "nutrition feeding", "Create a structured nutrition/feeding summary grounded in allergies and known feeding context. Do not prescribe or diagnose.", {"dietician", "center_head", "therapist", "lead_therapist"}),
+    "reinforcement-activities": ("reinforcement_activities", "reinforcement activities", "Create structured reinforcement activities with goal, materials, steps, duration, success signal and safety.", {"therapist", "center_head", "lead_therapist", "clinical_psychologist"}),
+    "insights-v2": ("insights", "progress insights", "Create structured progress insights with supporting observations, uncertainty and next-review questions.", {"therapist", "center_head", "lead_therapist", "clinical_psychologist"}),
 }
 for _path,(_kind,_task,_inst,_roles) in GENS.items():
     def _factory(path=_path,kind=_kind,task=_task,inst=_inst,roles=_roles):
@@ -417,10 +421,19 @@ def clinical_child_by_name(name:str,user=Depends(require_roles('center_head','th
 
 
 @ai_router.post('/chat')
-def clinical_chat(data:ClinicalChatWrite,user=Depends(require_roles('center_head','therapist','lead_therapist','dietician','clinical_psychologist')),db:Session=Depends(get_db,scope="function")):
-    child=resolve_chat_child(db,user,child_id=data.child_id,child_name=data.child_name)
-    recent=[turn.model_dump() for turn in data.history] if data.child_id or data.child_name else []
-    reply,metadata=_chat_answer(db,user,child,req_str({'message':data.message},'message',1,10000),recent,input_mode=data.input_mode)
+def clinical_chat(
+    data: ClinicalChatWrite,
+    user=Depends(require_roles('center_head', 'therapist', 'lead_therapist', 'dietician', 'clinical_psychologist')),
+    db: Session = Depends(get_db, scope="function"),
+):
+    child = resolve_chat_child(db, user, child_id=data.child_id, child_name=data.child_name)
+    recent = [turn.model_dump() for turn in data.history] if child else []
+    reply, metadata = _chat_answer(db, user, child, req_str({'message': data.message}, 'message', 1, 10000), recent, input_mode=data.input_mode)
     db.commit()
-    return {'role':'assistant','content':reply,'created_at':datetime.now(timezone.utc).isoformat(),**metadata,
-            'history_persisted':False}
+    return {
+        'role': 'assistant',
+        'content': reply,
+        'created_at': datetime.now(timezone.utc).isoformat(),
+        **metadata,
+        'history_persisted': False,
+    }

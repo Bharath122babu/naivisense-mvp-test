@@ -33,6 +33,8 @@ def _tokens(db:Session,u:models.User,request:Request):
     rid=new_id(); refresh=issue_refresh(u,rid)
     db.info['actor_id']=u.id
     db.info['access_session_id']=rid
+    request.state.actor_id=u.id
+    request.state.center_id=u.id if u.role=='center_head' else u.center_id
     db.add(models.RefreshSession(id=rid,user_id=u.id,token_hash=_hash_token(refresh),expires_at=datetime.now(timezone.utc)+timedelta(days=settings.refresh_ttl_days),user_agent=request.headers.get("user-agent"),ip_address=request.client.host if request.client else None)); db.commit()
     return {"accessToken":issue_access(u,rid),"refreshToken":refresh}
 
@@ -88,6 +90,8 @@ def refresh(request:Request,response:Response,data:dict=Body(default={}),db:Sess
     db.add(models.RefreshSession(id=new_rid,user_id=u.id,token_hash=_hash_token(new_refresh),expires_at=now+timedelta(days=settings.refresh_ttl_days),user_agent=request.headers.get("user-agent"),ip_address=request.client.host if request.client else None)); db.commit()
     db.info['actor_id']=u.id
     db.info['access_session_id']=new_rid
+    request.state.actor_id=u.id
+    request.state.center_id=u.id if u.role=='center_head' else u.center_id
     t={"accessToken":issue_access(u,new_rid),"refreshToken":new_refresh}; return _auth_response(u,t,request,response)
 
 @router.post("/logout",status_code=204)
@@ -121,7 +125,7 @@ def forgot_password(request:Request,data:dict=Body(...),db:Session=Depends(get_d
             token=secrets.token_urlsafe(32)
             db.query(models.PasswordReset).filter(models.PasswordReset.user_id==u.id,models.PasswordReset.used_at.is_(None)).delete()
             db.add(models.PasswordReset(token_hash=_hash_token(token),user_id=u.id,expires_at=now+timedelta(minutes=30)))
-            link=settings.public_app_url.rstrip("/")+"/#/reset-password?token="+quote(token,safe="")
+            link=settings.public_app_url.rstrip("/")+"/reset-password?token="+quote(token,safe="")
             enqueue(db,'account_email',{'user_id':u.id,'purpose':'reset','token_hash':_hash_token(token),'to':email,
                 'subject':'Reset your NaiviSense password','body':'Use this one-time link to reset your password. It expires in 30 minutes.\n\n'+link},'reset-email:'+_hash_token(token))
             db.commit()
@@ -150,7 +154,7 @@ def _verification_email(db,u,*,commit=True):
     token=secrets.token_urlsafe(32)
     db.query(models.EmailVerification).filter_by(user_id=u.id,used_at=None).delete()
     db.add(models.EmailVerification(token_hash=_hash_token(token),user_id=u.id,expires_at=now+timedelta(minutes=30)))
-    link=settings.public_app_url.rstrip("/")+"/#/verify-email?token="+quote(token,safe="")
+    link=settings.public_app_url.rstrip("/")+"/verify-email?token="+quote(token,safe="")
     enqueue(db,'account_email',{'user_id':u.id,'purpose':'verify','token_hash':_hash_token(token),'to':u.email,
         'subject':'Verify your NaiviSense email','body':'Confirm your email using this one-time link. It expires in 30 minutes.\n\n'+link},'verify-email:'+_hash_token(token))
     if commit:db.commit()

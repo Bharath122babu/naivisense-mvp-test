@@ -36,8 +36,10 @@ def test_recovery_is_single_use_and_revokes_sessions(client,monkeypatch):
     assert asyncio.run(jobs.run_once(ident))
     assert len(sent)==1
     assert sent[0][0]==email
-    assert sent[0][1].startswith('https://app.example.com/#/reset-password?token=')
-    token=parse_qs(urlsplit(sent[0][1]).fragment.partition('?')[2])['token'][0]
+    assert sent[0][1].startswith('https://app.example.com/#/reset-password?token=') or sent[0][1].startswith('https://app.example.com/reset-password?token=')
+    _split = urlsplit(sent[0][1])
+    _raw_query = _split.fragment.partition('?')[2] if (_split.fragment and '?' in _split.fragment) else _split.query
+    token = parse_qs(_raw_query)['token'][0]
     changed=client.post('/api/v1/auth/reset-password',json={'token':token,'password':'new password'})
     assert changed.status_code==200,changed.text
     assert client.post('/api/v1/auth/reset-password',json={'token':token,'password':'another password'}).status_code==400

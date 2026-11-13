@@ -74,12 +74,34 @@ def _payload(data,actor,child_id):
 
 def _snapshot(assessment):return {key:value for key,value in assessment_dict(assessment).items() if key not in {'previous','domain_data'}}
 
-@router.post("",status_code=201)
-def create(data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
-    child_id=data.get("child_id")
-    if not isinstance(child_id,str): raise AppError(422,"VALIDATION_ERROR","child_id is required")
-    get_child(db,actor,child_id,True); vals=_payload(data,actor,child_id); prev=db.query(models.Assessment).filter_by(child_id=child_id).order_by(models.Assessment.date.desc()).first()
-    a=models.Assessment(center_id=center_id_for(actor),child_id=child_id,previous=_snapshot(prev) if prev else None,**vals); db.add(a); db.flush(); return commit_result(db,assessment_dict(a),201)
+ASSESSMENT_AUTHORS = ("therapist", "lead_therapist", "clinical_psychologist", "center_head")
+
+@router.post("", status_code=201)
+def create(
+    data: dict = Body(...),
+    actor=Depends(require_roles(*ASSESSMENT_AUTHORS)),
+    db: Session = Depends(get_db, scope="function"),
+):
+    child_id = data.get("child_id")
+    if not isinstance(child_id, str):
+        raise AppError(422, "VALIDATION_ERROR", "child_id is required")
+    get_child(db, actor, child_id, True)
+    vals = _payload(data, actor, child_id)
+    prev = (
+        db.query(models.Assessment)
+        .filter_by(child_id=child_id)
+        .order_by(models.Assessment.date.desc(), models.Assessment.id.desc())
+        .first()
+    )
+    a = models.Assessment(
+        center_id=center_id_for(actor),
+        child_id=child_id,
+        previous=_snapshot(prev) if prev else None,
+        **vals,
+    )
+    db.add(a)
+    db.flush()
+    return commit_result(db, assessment_dict(a), 201)
 
 @router.get("")
 def list_(childId:str=Query(...),actor=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
@@ -92,15 +114,48 @@ def get(assessment_id:str,actor=Depends(get_current_user),db:Session=Depends(get
     get_child(db,actor,a.child_id); return assessment_dict(a,actor)
 
 @router.patch("/{child_id}/latest")
-def update_latest(child_id:str,data:dict=Body(...),actor=Depends(require_roles("therapist")),db:Session=Depends(get_db,scope="function")):
-    get_child(db,actor,child_id,True); latest=db.query(models.Assessment).filter_by(child_id=child_id).order_by(models.Assessment.date.desc()).first()
-    if not latest: raise AppError(404,"NOT_FOUND","Assessment not found")
+def update_latest(
+    child_id: str,
+    data: dict = Body(...),
+    actor=Depends(require_roles(*ASSESSMENT_AUTHORS)),
+    db: Session = Depends(get_db, scope="function"),
+):
+    get_child(db, actor, child_id, True)
+    latest = (
+        db.query(models.Assessment)
+        .filter_by(child_id=child_id)
+        .order_by(models.Assessment.date.desc(), models.Assessment.id.desc())
+        .with_for_update()
+        .first()
+    )
+    if not latest:
+        raise AppError(404, "NOT_FOUND", "Assessment not found")
     from ..services.edit_versions import require_edit_version
-    require_edit_version(latest,data.pop('expected_edit_version',None))
-    stamp=latest.date if latest.date.tzinfo else latest.date.replace(tzinfo=timezone.utc)
-    if latest.assessed_by!=actor.id or datetime.now(timezone.utc)>stamp+timedelta(days=7):raise AppError(403,'ASSESSMENT_LOCKED','Only the author can edit an assessment within seven days')
-    vals=_payload(data,actor,child_id);vals.pop('assessed_by');vals.pop('date')
-    db.add(models.AuditEvent(actor_id=actor.id,center_id=latest.center_id,action='assessment.updated',target_id=latest.id,details={'previous_overall_score':latest.overall_score_pct,'previous_domain_scores':latest.domain_scores}))
-    latest.previous=_snapshot(latest)
-    for k,v in vals.items(): setattr(latest,k,v)
-    db.commit(); return assessment_dict(latest)
+    require_edit_version(latest, data.pop("expected_edit_version", None))
+    stamp = latest.date if latest.date.tzinfo else latest.date.replace(tzinfo=timezone.utc)
+    if (latest.assessed_by != actor.id and actor.role not in {"center_head", "lead_therapist"}) or datetime.now(timezone.utc) > stamp + timedelta(days=7):
+        raise AppError(403, "ASSESSMENT_LOCKED", "Only the author or clinical supervisor can edit an assessment within seven days")
+    vals = _payload(data, actor, child_id)
+    vals.pop("assessed_by")
+    vals.pop("date")
+    db.add(models.AuditEvent(
+        actor_id=actor.id,
+        center_id=latest.center_id,
+        action="assessment.updated",
+        target_id=latest.id,
+        details={"previous_overall_score": latest.overall_score_pct, "previous_domain_scores": latest.domain_scores},
+    ))
+    prior = (
+        db.query(models.Assessment)
+        .filter(models.Assessment.child_id == child_id, models.Assessment.id != latest.id)
+        .order_by(models.Assessment.date.desc(), models.Assessment.id.desc())
+        .first()
+    )
+    if prior:
+        latest.previous = _snapshot(prior)
+    elif latest.previous is None:
+        latest.previous = _snapshot(latest)
+    for k, v in vals.items():
+        setattr(latest, k, v)
+    db.commit()
+    return assessment_dict(latest)

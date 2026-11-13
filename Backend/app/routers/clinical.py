@@ -89,18 +89,36 @@ def _setting_key(key):
 
 # Alerts
 @alerts_router.post("")
-def alert_create(data:AlertWrite=Body(...),user=Depends(require_roles("parent","therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
-    data=data.model_dump(mode='json',exclude_unset=True)
-    cid=_child_param(data); c=get_child(db,user,cid,True); source="parent" if user.role=="parent" else user.role
-    severity=str(data.get("severity","medium")); priority=str(data.get("priority","normal"))
-    if severity not in {"low","medium","high","critical"}: raise AppError(422,"VALIDATION_ERROR","Invalid alert severity")
-    if priority not in {"low","normal","high","urgent"}: raise AppError(422,"VALIDATION_ERROR","Invalid alert priority")
-    linked=data.get("linked_video_id")
+def alert_create(
+    data: AlertWrite = Body(...),
+    user=Depends(require_roles("parent", "therapist", "lead_therapist", "clinical_psychologist", "center_head")),
+    db: Session = Depends(get_db, scope="function"),
+):
+    data = data.model_dump(mode='json', exclude_unset=True)
+    cid = _child_param(data)
+    c = get_child(db, user, cid, True)
+    source = "parent" if user.role == "parent" else user.role
+    severity = str(data.get("severity", "medium"))
+    priority = str(data.get("priority", "normal"))
+    if severity not in {"low", "medium", "high", "critical"}:
+        raise AppError(422, "VALIDATION_ERROR", "Invalid alert severity")
+    if priority not in {"low", "normal", "high", "urgent"}:
+        raise AppError(422, "VALIDATION_ERROR", "Invalid alert priority")
+    linked = data.get("linked_video_id")
     if linked:
-        video=_item(db,models.Video,user,linked)
-        if video.child_id and video.child_id!=c.id: raise AppError(422,"VALIDATION_ERROR","Linked video belongs to another child")
-    a=models.Alert(center_id=c.center_id,child_id=c.id,raised_by=user.id,type=req_str(data,"type",1,40),description=req_str(data,"description",1,5000),severity=severity,priority=priority,category=str(data.get("category","other"))[:40],source=source,status="open",linked_video_id=linked)
-    db.add(a); db.flush();_notify_team(db,c,user,"alert");return commit_result(db,model_dict(a))
+        video = _item(db, models.Video, user, linked)
+        if video.child_id and video.child_id != c.id:
+            raise AppError(422, "VALIDATION_ERROR", "Linked video belongs to another child")
+    a = models.Alert(
+        center_id=c.center_id, child_id=c.id, raised_by=user.id,
+        type=req_str(data, "type", 1, 40), description=req_str(data, "description", 1, 5000),
+        severity=severity, priority=priority, category=str(data.get("category", "other"))[:40],
+        source=source, status="open", linked_video_id=linked,
+    )
+    db.add(a)
+    db.flush()
+    _notify_team(db, c, user, "alert")
+    return commit_result(db, model_dict(a))
 @alerts_router.get("")
 def alert_list(childId:str|None=None,status:str|None=None,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.Alert).filter(models.Alert.center_id==center_id_for(user),child_scope(db,user,models.Alert.child_id));
@@ -109,14 +127,34 @@ def alert_list(childId:str|None=None,status:str|None=None,user=Depends(get_curre
     if status:q=q.filter(models.Alert.status==status)
     return [model_dict(x) for x in page.rows(q.order_by(models.Alert.created_at.desc()))]
 @alerts_router.patch("/{i}")
-def alert_update(i:str,data:AlertWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
-    data=data.model_dump(mode='json',exclude_unset=True)
-    a=_item(db,models.Alert,user,i); get_child(db,user,a.child_id,True)
-    for k in ["status","priority","severity","resolution_note"]:
-        if k in data:setattr(a,k,data[k])
-    if a.status=="resolved": a.resolved_by=user.id; a.resolved_at=datetime.now(timezone.utc)
-    elif a.status=="seen" and not a.acknowledged_at:a.acknowledged_at=datetime.now(timezone.utc)
-    db.commit(); return model_dict(a)
+def alert_update(
+    i: str,
+    data: AlertWrite = Body(...),
+    user=Depends(require_roles("therapist", "center_head", "lead_therapist", "clinical_psychologist")),
+    db: Session = Depends(get_db, scope="function"),
+):
+    data = data.model_dump(mode='json', exclude_unset=True)
+    a = _item(db, models.Alert, user, i)
+    get_child(db, user, a.child_id, True)
+    a = db.query(models.Alert).filter_by(id=a.id).populate_existing().with_for_update().one()
+    for k in ["status", "priority", "severity", "resolution_note"]:
+        if k in data:
+            setattr(a, k, data[k])
+    now = datetime.now(timezone.utc)
+    if a.status == "resolved":
+        a.resolved_by = user.id
+        a.resolved_at = now
+    elif a.status == "seen":
+        if not a.acknowledged_at:
+            a.acknowledged_at = now
+        a.resolved_by = None
+        a.resolved_at = None
+    elif a.status == "open":
+        a.resolved_by = None
+        a.resolved_at = None
+    db.add(models.AuditEvent(actor_id=user.id, center_id=a.center_id, action="alert.updated", target_id=a.id, details={"status": a.status}))
+    db.commit()
+    return model_dict(a)
 
 # Concerns
 @concerns_router.post("")
@@ -135,19 +173,41 @@ def concern_get(i:str,user=Depends(get_current_user),db:Session=Depends(get_db,s
     x=_item(db,models.Concern,user,i); get_child(db,user,x.child_id)
     return concern_dict(x)
 @concerns_router.patch("/{i}")
-def concern_update(i:str,data:ConcernWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
-    data=data.model_dump(mode='json',exclude_unset=True)
-    x=_item(db,models.Concern,user,i); get_child(db,user,x.child_id,True)
-    if "status" in data:x.status=data["status"]
-    if "resolution" in data:x.resolution=data["resolution"]
-    if x.status in {"resolved","dismissed"}:x.resolved_by=user.id;x.resolved_at=datetime.now(timezone.utc)
-    db.commit(); return concern_dict(x)
+def concern_update(
+    i: str,
+    data: ConcernWrite = Body(...),
+    user=Depends(require_roles("therapist", "center_head", "lead_therapist", "clinical_psychologist")),
+    db: Session = Depends(get_db, scope="function"),
+):
+    data = data.model_dump(mode='json', exclude_unset=True)
+    x = _item(db, models.Concern, user, i)
+    get_child(db, user, x.child_id, True)
+    x = db.query(models.Concern).filter_by(id=x.id).populate_existing().with_for_update().one()
+    if "status" in data:
+        x.status = data["status"]
+    if "resolution" in data:
+        x.resolution = data["resolution"]
+    if x.status in {"resolved", "dismissed"}:
+        x.resolved_by = user.id
+        x.resolved_at = datetime.now(timezone.utc)
+    else:
+        x.resolved_by = None
+        x.resolved_at = None
+    db.add(models.AuditEvent(actor_id=user.id, center_id=x.center_id, action="concern.updated", target_id=x.id, details={"status": x.status}))
+    db.commit()
+    return concern_dict(x)
 
 # Goals
 @goals_router.post("")
-def goal_create(data:GoalWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
+def goal_create(data:GoalWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
-    c=get_child(db,user,_child_param(data),True); g=models.Goal(center_id=c.center_id,child_id=c.id,created_by=user.id,title=req_str(data,"title",1,200),description=opt_str(data,"description",5000),priority=int(bounded_num(data.get("priority",0),"priority",0,10,True)),status=str(data.get("status","proposed")),target_date=parse_dt(data["target_date"],"target_date") if data.get("target_date") else None); db.add(g); db.flush(); return commit_result(db,goal_dict(g))
+    c=get_child(db,user,_child_param(data),True)
+    status=str(data.get("status","proposed"))
+    now=datetime.now(timezone.utc)
+    accepted_by=user.id if status in {"accepted","active"} else None
+    accepted_at=now if status in {"accepted","active"} else None
+    g=models.Goal(center_id=c.center_id,child_id=c.id,created_by=user.id,title=req_str(data,"title",1,200),description=opt_str(data,"description",5000),priority=int(bounded_num(data.get("priority",0),"priority",0,10,True)),status=status,accepted_by=accepted_by,accepted_at=accepted_at,target_date=parse_dt(data["target_date"],"target_date") if data.get("target_date") else None)
+    db.add(g); db.flush(); return commit_result(db,goal_dict(g))
 @goals_router.get("")
 def goal_list(childId:str=Query(...),user=Depends(get_current_user),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     get_child(db,user,childId)
@@ -155,7 +215,7 @@ def goal_list(childId:str=Query(...),user=Depends(get_current_user),db:Session=D
     if user.role=='parent':query=query.filter(models.Goal.status.in_({'accepted','active','completed'}))
     return [goal_dict(x) for x in page.rows(query.order_by(models.Goal.priority.desc(),models.Goal.created_at.desc(),models.Goal.id))]
 @goals_router.patch("/{i}")
-def goal_update(i:str,data:GoalWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
+def goal_update(i:str,data:GoalWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     g=_item(db,models.Goal,user,i); get_child(db,user,g.child_id,True)
     from ..services.clinical_history import require_version
@@ -176,7 +236,7 @@ def _published_review_notice(db,review):
     if child:db.add(models.Notification(center_id=review.center_id,user_id=child.parent_id,type='review_published',title='A progress review is available',body='Open your child history to read the published review.',data={'child_id':child.id,'review_id':review.id}))
 
 @reviews_router.post("")
-def review_create(data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
+def review_create(data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     c=get_child(db,user,_child_param(data),True); start=parse_dt(data.get("period_start"),"period_start"); end=parse_dt(data.get("period_end"),"period_end")
     if end<start: raise AppError(422,"VALIDATION_ERROR","period_end must be on or after period_start")
@@ -199,7 +259,7 @@ def review_list(childId:str=Query(...),user=Depends(get_current_user),db:Session
     if user.role=="parent":q=q.filter(models.Review.status=="published")
     return [model_dict(x,omit=("admin_notes",) if user.role=="parent" else ()) for x in page.rows(q.order_by(models.Review.created_at.desc()))]
 @reviews_router.patch("/{i}")
-def review_update(i:str,data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist")),db:Session=Depends(get_db,scope="function")):
+def review_update(i:str,data:ReviewWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     r=_item(db,models.Review,user,i); c=get_child(db,user,r.child_id,True)
     from ..services.clinical_history import require_version
@@ -244,13 +304,13 @@ def notif_read(i:str,user=Depends(get_current_user),db:Session=Depends(get_db,sc
 
 # Diet requests
 @diet_requests_router.post("")
-def dr_create(data:DietRequestWrite=Body(...),user=Depends(require_roles("therapist","center_head")),db:Session=Depends(get_db,scope="function")):
+def dr_create(data:DietRequestWrite=Body(...),user=Depends(require_roles("therapist","center_head","lead_therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function")):
     data=data.model_dump(mode='json',exclude_unset=True)
     c=get_child(db,user,_child_param(data),True); aid=data.get("assigned_dietician_id")
     if aid:ensure_same_center_user(db,user,aid,{"dietician"})
     r=models.DietRequest(center_id=c.center_id,child_id=c.id,requested_by=user.id,requested_by_role=user.role,assigned_dietician_id=aid,reason=req_str(data,"reason",1,5000),status="requested",notes=data.get("notes"));db.add(r);db.flush();return commit_result(db,diet_request_dict(r))
 @diet_requests_router.get("")
-def dr_list(childId:str|None=None,user=Depends(require_roles("therapist","center_head","dietician","lead_therapist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
+def dr_list(childId:str|None=None,user=Depends(require_roles("therapist","center_head","dietician","lead_therapist","clinical_psychologist")),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
     q=db.query(models.DietRequest).filter(models.DietRequest.center_id==center_id_for(user),child_scope(db,user,models.DietRequest.child_id));
     if childId:get_child(db,user,childId);q=q.filter(models.DietRequest.child_id==childId)
     if user.role=="dietician":q=q.filter((models.DietRequest.assigned_dietician_id==user.id)|(models.DietRequest.assigned_dietician_id.is_(None)))
@@ -534,6 +594,8 @@ def _progress(db,user,child_id,from_date=None,to_date=None):
         meals=meals.filter(models.MealLog.log_date<=to_date)
     sessions=sessions.order_by(models.Session.scheduled_at).yield_per(200);byweek={}
     for s in sessions:
+        if s.status == "cancelled":
+            continue
         iso=aware(s.scheduled_at).astimezone(zone).isocalendar();k=(iso.year,iso.week); x=byweek.setdefault(k,{"year":iso.year,"week":iso.week,"total":0,"completed":0,"att":[],"comm":[],"motor":[],"behavior":[]});x["total"]+=1;x["completed"]+=s.status=="completed";n=session_notes(s,user) or {}
         for key,dest in [("attention_score","att"),("communication_score","comm"),("motor_score","motor"),("behavior_score","behavior")]:
             if isinstance(n.get(key),(int,float)):x[dest].append(n[key])
@@ -629,7 +691,10 @@ def parent_homework(cid:str,user=Depends(require_roles("parent")),db:Session=Dep
 def parent_dashboard(user=Depends(require_roles("parent")),db:Session=Depends(get_db,scope="function")):
     cs=db.query(models.Child).filter_by(parent_id=user.id,deleted_at=None).order_by(models.Child.created_at,models.Child.id).all()
     upcoming=db.query(models.Session).join(models.Child,models.Child.id==models.Session.child_id).filter(models.Child.parent_id==user.id,models.Child.deleted_at.is_(None),models.Session.status=='scheduled',models.Session.end_at>=datetime.now(timezone.utc))
-    result={'children':[{'_id':c.id,'name':c.name} for c in cs],'upcoming_sessions':[session_dict(s,user) for s in upcoming.order_by(models.Session.scheduled_at).limit(10)]}
+    rows=upcoming.order_by(models.Session.scheduled_at).limit(10).all()
+    from .sessions import sessions_dict, with_pending_attendance
+    upcoming_serialized = with_pending_attendance(db, rows, sessions_dict(db, rows, user))
+    result={'children':[{'_id':c.id,'name':c.name} for c in cs],'upcoming_sessions':upcoming_serialized}
     # Add the legacy first-child summary without removing multi-child fields.
     first=cs[0] if cs else None
     result.update(child={'id':first.id,'name':first.name} if first else None,

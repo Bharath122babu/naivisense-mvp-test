@@ -66,12 +66,21 @@ def _dict(profile,head):
         'created_at':iso(profile.created_at),'status':profile.status,'status_reason':profile.status_reason,'centre_code':profile.centre_code}
 
 @router.get('/centres')
-def list_centres(status:Literal['pending','active','suspended','rejected']|None=None,
-        actor=Depends(require_roles('platform_admin')),db:Session=Depends(get_db,scope="function"),page:Page=Depends()):
-    query=db.query(models.CenterProfile).join(models.User,models.User.id==models.CenterProfile.user_id).filter(models.User.deleted_at.is_(None))
-    if status:query=query.filter(models.CenterProfile.status==status)
-    rows=page.rows(query.order_by(models.CenterProfile.created_at,models.CenterProfile.user_id))
-    return [_dict(row,db.get(models.User,row.user_id)) for row in rows]
+def list_centres(
+    status: Literal['pending', 'active', 'suspended', 'rejected'] | None = None,
+    actor=Depends(require_roles('platform_admin')),
+    db: Session = Depends(get_db, scope="function"),
+    page: Page = Depends(),
+):
+    query = db.query(models.CenterProfile).join(models.User, models.User.id == models.CenterProfile.user_id).filter(models.User.deleted_at.is_(None))
+    if status:
+        query = query.filter(models.CenterProfile.status == status)
+    rows = page.rows(query.order_by(models.CenterProfile.created_at, models.CenterProfile.user_id))
+    heads = {
+        u.id: u
+        for u in db.query(models.User).filter(models.User.id.in_([r.user_id for r in rows])).all()
+    } if rows else {}
+    return [_dict(row, heads[row.user_id]) for row in rows if row.user_id in heads]
 
 def _transition(db,actor,centre_id,expected,target,reason=None):
     profile=db.query(models.CenterProfile).filter_by(user_id=centre_id).with_for_update().first()

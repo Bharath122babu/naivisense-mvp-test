@@ -243,8 +243,14 @@ def ready():
         if settings.redis_url:
             try:
                 import redis
-                with redis.Redis.from_url(settings.redis_url,socket_connect_timeout=2,socket_timeout=2) as broker:broker.ping()
-            except Exception:raise AppError(503,'REALTIME_BROKER_UNAVAILABLE','Realtime delivery is not ready',retryable=True)
+                broker = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
+                try:
+                    broker.ping()
+                finally:
+                    broker.close()
+                    broker.connection_pool.disconnect()
+            except Exception:
+                raise AppError(503, 'REALTIME_BROKER_UNAVAILABLE', 'Realtime delivery is not ready', retryable=True)
         from .services.readiness import check_delivery,check_storage,failed_jobs
         delivery=check_delivery(app,settings)
         storage=check_storage(settings)

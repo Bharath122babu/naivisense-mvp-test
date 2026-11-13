@@ -20,14 +20,24 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 current_operation=ContextVar('current_operation',default=None)
 current_operation_path=ContextVar('current_operation_path',default=None)
 
-def eligible(path,method):
-    return method=='POST' and (
-        path in {'/api/v1/children','/api/v1/payments','/api/v1/videos','/api/v1/sessions','/api/v1/users/center-heads','/api/v1/users/parents','/api/v1/users/therapists','/api/v1/users/staff','/api/v1/users/me/photo','/api/v1/alerts','/api/v1/concerns','/api/v1/goals','/api/v1/reviews','/api/v1/diet-requests','/api/v1/notifications','/api/v1/home-plans','/api/v1/diet-plans','/api/v1/assessments'}
-        or re.fullmatch(r'/api/v1/users/therapists/[a-f0-9]{24}/(photo|degree|identity)',path)
-        or re.fullmatch(r'/api/v1/(home|diet)-plans/[a-f0-9]{24}/ai-draft',path)
-        or re.fullmatch(r'/api/v1/sessions/[a-f0-9]{24}/(feedback|change-requests)',path)
-        or re.fullmatch(r'/api/v1/chatbot/thread/[a-f0-9]{24}/messages',path)
-        or path in {'/api/v1/ai/plan','/api/v1/ai/therapy-plan','/api/v1/ai/home-plan','/api/v1/ai/diet-summary','/api/v1/ai/reinforcement-activities','/api/v1/ai/insights-v2'}
+def eligible(path, method):
+    return method == 'POST' and (
+        path in {
+            '/api/v1/children', '/api/v1/payments', '/api/v1/videos', '/api/v1/sessions',
+            '/api/v1/users/center-heads', '/api/v1/users/parents', '/api/v1/users/therapists',
+            '/api/v1/users/staff', '/api/v1/users/me/photo', '/api/v1/centre/registration-doc',
+            '/api/v1/alerts', '/api/v1/concerns', '/api/v1/goals', '/api/v1/reviews',
+            '/api/v1/diet-requests', '/api/v1/notifications', '/api/v1/home-plans',
+            '/api/v1/diet-plans', '/api/v1/assessments', '/api/v1/chatbot/thread',
+            '/api/v1/ai/plan', '/api/v1/ai/therapy-plan', '/api/v1/ai/home-plan',
+            '/api/v1/ai/diet-summary', '/api/v1/ai/reinforcement-activities',
+            '/api/v1/ai/insights', '/api/v1/ai/insights-v2', '/api/v1/ai/chat',
+        }
+        or bool(re.fullmatch(r'/api/v1/users/therapists/[a-f0-9]{24}/(photo|degree|identity)', path))
+        or bool(re.fullmatch(r'/api/v1/children/[a-f0-9]{24}/photo', path))
+        or bool(re.fullmatch(r'/api/v1/(home|diet)-plans/[a-f0-9]{24}/ai-draft', path))
+        or bool(re.fullmatch(r'/api/v1/sessions/[a-f0-9]{24}/(feedback|change-requests)', path))
+        or bool(re.fullmatch(r'/api/v1/chatbot/thread/[a-f0-9]{24}/messages', path))
     )
 
 def reserve(request,key,fingerprint):
@@ -69,7 +79,7 @@ def commit_result(db,payload,status=200):
     actor_id=db.info.get('actor_id')
     draft_key=None
     if path.endswith('/children'):draft_key='child-enrollment:new'
-    elif path.endswith('/users/therapists'):draft_key='staff-enrollment:new'
+    elif path.endswith('/users/therapists') or path.endswith('/users/staff'):draft_key='staff-enrollment:new'
     elif path.endswith('/assessments') and isinstance(payload,dict) and payload.get('child_id') and payload.get('type'):
         draft_key=f"assessment:{payload['child_id']}:{payload['type']}"
     if actor_id and draft_key:
@@ -96,39 +106,49 @@ def commit_result(db,payload,status=200):
 
 class OperationRoute(APIRoute):
     def get_route_handler(self):
-        original=super().get_route_handler()
+        original = super().get_route_handler()
         async def handler(request):
-            key=request.headers.get('idempotency-key')
-            if not key or not eligible(request.url.path,request.method):return await original(request)
-            if not re.fullmatch(r'[A-Za-z0-9_-]{8,128}',key):raise AppError(400,'INVALID_OPERATION_ID','Invalid operation identifier')
-            digest=hashlib.sha256((request.method+' '+request.url.path+'?'+request.url.query).encode())
-            if request.headers.get('content-type','').startswith('multipart/form-data'):
-                form=await request.form()
-                for name,value in sorted(form.multi_items(),key=lambda item:item[0]):
-                    digest.update(name.encode()+b'\0')
-                    if hasattr(value,'read'):
-                        digest.update((value.filename or '').encode()+b'\0'+(value.content_type or '').encode())
-                        while chunk:=await value.read(1024*1024):digest.update(chunk)
-                        await value.seek(0)
-                    else:digest.update(str(value).encode())
-                    digest.update(b'\0')
-            else:
-                body=await request.body()
-                try:body=json.dumps(json.loads(body),sort_keys=True,separators=(',',':')).encode()
-                except (ValueError,UnicodeError):pass
-                digest.update(body)
-            operation,cached=await run_in_threadpool(reserve,request,key,digest.hexdigest())
-            if cached:return cached
-            token=current_operation.set(operation)
-            path_token=current_operation_path.set(request.url.path)
+            path_token = current_operation_path.set(request.url.path)
             try:
-                result=await original(request)
-                if result.status_code>=400:await run_in_threadpool(release,operation)
-                return result
-            except Exception:
-                await run_in_threadpool(release,operation)
-                raise
+                key = request.headers.get('idempotency-key')
+                if not key or not eligible(request.url.path, request.method):
+                    return await original(request)
+                if not re.fullmatch(r'[A-Za-z0-9_-]{8,128}', key):
+                    raise AppError(400, 'INVALID_OPERATION_ID', 'Invalid operation identifier')
+                digest = hashlib.sha256((request.method + ' ' + request.url.path + '?' + request.url.query).encode())
+                if request.headers.get('content-type', '').startswith('multipart/form-data'):
+                    form = await request.form()
+                    for name, value in sorted(form.multi_items(), key=lambda item: item[0]):
+                        digest.update(name.encode() + b'\0')
+                        if hasattr(value, 'read'):
+                            digest.update((value.filename or '').encode() + b'\0' + (value.content_type or '').encode())
+                            while chunk := await value.read(1024 * 1024):
+                                digest.update(chunk)
+                            await value.seek(0)
+                        else:
+                            digest.update(str(value).encode())
+                        digest.update(b'\0')
+                else:
+                    body = await request.body()
+                    try:
+                        body = json.dumps(json.loads(body), sort_keys=True, separators=(',', ':')).encode()
+                    except (ValueError, UnicodeError):
+                        pass
+                    digest.update(body)
+                operation, cached = await run_in_threadpool(reserve, request, key, digest.hexdigest())
+                if cached:
+                    return cached
+                token = current_operation.set(operation)
+                try:
+                    result = await original(request)
+                    if result.status_code >= 400:
+                        await run_in_threadpool(release, operation)
+                    return result
+                except Exception:
+                    await run_in_threadpool(release, operation)
+                    raise
+                finally:
+                    current_operation.reset(token)
             finally:
-                current_operation.reset(token)
                 current_operation_path.reset(path_token)
         return handler

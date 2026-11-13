@@ -95,12 +95,17 @@ class BodyLimitMiddleware:
 
                 async def bounded_receive():
                     nonlocal remaining
-                    if remaining<0:return await receive()
-                    chunk=await run_in_threadpool(body.read,min(65536,remaining))
-                    remaining-=len(chunk)
-                    more=remaining>0
-                    if not more:remaining=-1
-                    return {'type':'http.request','body':chunk,'more_body':more}
+                    if remaining < 0:
+                        return await receive()
+                    chunk = await run_in_threadpool(body.read, min(65536, remaining))
+                    if not chunk:
+                        remaining = -1
+                        return {'type': 'http.request', 'body': b'', 'more_body': False}
+                    remaining -= len(chunk)
+                    more = remaining > 0
+                    if not more:
+                        remaining = -1
+                    return {'type': 'http.request', 'body': chunk, 'more_body': more}
 
                 downstream_started=True
                 await self.app(scope,bounded_receive,send)

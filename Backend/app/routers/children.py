@@ -55,13 +55,20 @@ def consent_history(child_id:str,user=Depends(require_roles('center_head')),db:S
     return [model_dict(row) for row in page.rows(db.query(models.ConsentEvent).filter_by(
         child_id=child_id,center_id=user.id).order_by(models.ConsentEvent.recorded_at.desc(),models.ConsentEvent.id))]
 
-def _photo_url(db,actor,value):
-    if not value:return None
+def _photo_url(db, actor, value):
+    if not value:
+        return None
     from ..services.media_links import is_media_path
-    if not is_media_path(value):raise AppError(422,'VALIDATION_ERROR','Child photos must be uploaded to this service')
-    owner=db.query(models.User).filter_by(photo_url=value).first()
-    child=db.query(models.Child).filter_by(photo_url=value,center_id=center_id_for(actor)).first()
-    if not child and (not owner or center_id_for(owner)!=center_id_for(actor)):raise AppError(422,'VALIDATION_ERROR','Photo is not an authorized centre upload')
+    if not is_media_path(value):
+        raise AppError(422, 'VALIDATION_ERROR', 'Child photos must be uploaded to this service')
+    cid = center_id_for(actor)
+    asset = db.query(models.MediaAsset).filter_by(url=value).first()
+    if asset and (asset.center_id in {None, cid} or asset.owner_id == actor.id):
+        return value
+    child = db.query(models.Child).filter_by(photo_url=value, center_id=cid).first()
+    owner = db.query(models.User).filter_by(photo_url=value).first()
+    if not child and (not owner or center_id_for(owner) != cid):
+        raise AppError(422, 'VALIDATION_ERROR', 'Photo is not an authorized centre upload')
     return value
 
 def _validate_assignments(db,actor,items):
@@ -265,13 +272,20 @@ def update(child_id:str,data:ChildWrite=Body(...),user=Depends(get_current_user)
     return result
 
 @router.delete("/{child_id}")
-def remove(child_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
-    c=get_child(db,actor,child_id,True)
+def remove(child_id: str, actor=Depends(require_roles("center_head")), db: Session = Depends(get_db, scope="function")):
+    c = get_child(db, actor, child_id, True)
     from .sessions import cancel_session
-    now=datetime.now(timezone.utc)
-    for session in db.query(models.Session).filter(models.Session.child_id==c.id,models.Session.status=='scheduled',models.Session.end_at>=now).with_for_update():cancel_session(db,session)
-    for cls in (models.HomePlan,models.DietPlan):db.query(cls).filter_by(child_id=c.id,is_active=True).update({'is_active':False})
-    c.deleted_at=now;c.deleted_by=actor.id;db.commit();return {'success':True}
+    now = datetime.now(timezone.utc)
+    for session in db.query(models.Session).filter(models.Session.child_id == c.id, models.Session.status == 'scheduled', models.Session.end_at >= now).with_for_update():
+        cancel_session(db, session)
+    for cls in (models.HomePlan, models.DietPlan):
+        db.query(cls).filter_by(child_id=c.id, is_active=True).update({'is_active': False, 'retired_at': now})
+    db.query(models.ChatThread).filter_by(child_id=c.id, is_active=True).update({'is_active': False})
+    c.deleted_at = now
+    c.deleted_by = actor.id
+    db.add(models.AuditEvent(actor_id=actor.id, center_id=c.center_id, action='child.deleted', target_id=c.id, details={}))
+    db.commit()
+    return {'success': True}
 
 @router.post('/{child_id}/photo')
 def upload_photo(request:Request,child_id:str,photo:UploadFile=File(...),actor=Depends(require_roles('center_head')),db:Session=Depends(get_db,scope="function")):
@@ -287,10 +301,15 @@ def upload_photo(request:Request,child_id:str,photo:UploadFile=File(...),actor=D
     return commit_upload(db,path,lambda:child_dict(db,child))
 
 @router.post("/{child_id}/restore")
-def restore(child_id:str,actor=Depends(require_roles("center_head")),db:Session=Depends(get_db,scope="function")):
-    c=db.get(models.Child,child_id)
-    if not c or c.center_id!=actor.id or c.deleted_at is None: raise AppError(404,"NOT_FOUND","Deleted child not found")
-    c.deleted_at=None; c.deleted_by=None; db.commit(); return child_dict(db,c)
+def restore(child_id: str, actor=Depends(require_roles("center_head")), db: Session = Depends(get_db, scope="function")):
+    c = db.query(models.Child).filter_by(id=child_id, center_id=actor.id).with_for_update().first()
+    if not c or c.deleted_at is None:
+        raise AppError(404, "NOT_FOUND", "Deleted child not found")
+    c.deleted_at = None
+    c.deleted_by = None
+    db.add(models.AuditEvent(actor_id=actor.id, center_id=c.center_id, action='child.restored', target_id=c.id, details={}))
+    db.commit()
+    return child_dict(db, c)
 
 @router.get("/{child_id}/snapshot")
 def snapshot(child_id:str,user=Depends(get_current_user),db:Session=Depends(get_db,scope="function")):

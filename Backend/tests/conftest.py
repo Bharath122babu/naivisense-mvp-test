@@ -20,6 +20,7 @@ os.environ.update({
     'AUTO_CREATE_SCHEMA': 'false' if POSTGRES_URL else 'true',
     'ENVIRONMENT': 'development',
     'UPLOAD_DIR': str(UPLOADS),
+    'UPLOAD_CONCURRENCY': '2',
     'JWT_ACCESS_SECRET': 'a'*48,
     'JWT_REFRESH_SECRET': 'b'*48,
     'GOOGLE_OAUTH_STATE_SECRET': 'c'*48,
