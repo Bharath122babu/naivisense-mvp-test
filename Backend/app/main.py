@@ -228,6 +228,8 @@ from .routers.form_drafts import router as form_drafts_router
 app.include_router(form_drafts_router,prefix=prefix)
 from .routers.audit import router as audit_router
 app.include_router(audit_router,prefix=prefix)
+from .routers.consent import router as consent_router
+app.include_router(consent_router,prefix=prefix)
 
 @app.get("/health")
 def health():return {"status":"ok","version":"2.0.0","release_commit":settings.release_commit or None}

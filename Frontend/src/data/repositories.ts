@@ -32,6 +32,11 @@ import type {
   AuditLogItem,
   ClinicalRevisionItem,
   RevisionDiffResponse,
+  ConsentPolicyItem,
+  ChildConsentPermissionItem,
+  ChildConsentOverview,
+  GuardianVerificationInfo,
+  ConsentEventItem,
 } from './domain';
 import { paths } from './paths';
 
@@ -312,5 +317,40 @@ export const data = {
         { revision_id: revisionId, reason },
         { idempotent: false }
       ),
+  },
+  consent: {
+    policies: () => api.get<ConsentPolicyItem[]>('/consent/policies'),
+    overview: (childId: string) => api.get<ChildConsentOverview>(`/consent/children/${encodeURIComponent(childId)}`),
+    grant: (childId: string, category: string, policyVersion?: string, evidence?: Record<string, unknown>) =>
+      api.post<ChildConsentPermissionItem>(`/consent/children/${encodeURIComponent(childId)}/grant`, {
+        category,
+        policy_version: policyVersion || 'v1.0',
+        method: 'digital_app_auth',
+        evidence: evidence || {},
+      }, { idempotent: false }),
+    decline: (childId: string, category: string, policyVersion?: string) =>
+      api.post<ChildConsentPermissionItem>(`/consent/children/${encodeURIComponent(childId)}/decline`, {
+        category,
+        policy_version: policyVersion || 'v1.0',
+      }, { idempotent: false }),
+    withdraw: (childId: string, category: string, reason: string) =>
+      api.post<ChildConsentPermissionItem>(`/consent/children/${encodeURIComponent(childId)}/withdraw`, {
+        category,
+        reason,
+      }, { idempotent: false }),
+    history: (childId: string) =>
+      api.get<ConsentEventItem[]>(`/consent/children/${encodeURIComponent(childId)}/history`),
+    guardianship: (childId: string) =>
+      api.get<GuardianVerificationInfo>(`/consent/children/${encodeURIComponent(childId)}/guardianship`),
+    dispute: (childId: string, reason: string) =>
+      api.post<{ status: string; message: string }>(`/consent/children/${encodeURIComponent(childId)}/guardianship/dispute`, {
+        reason,
+      }, { idempotent: false }),
+    resolve: (childId: string, guardianId: string, status: string, notes?: string) =>
+      api.post<{ status: string; message: string }>(`/consent/children/${encodeURIComponent(childId)}/guardianship/resolve`, {
+        guardian_id: guardianId,
+        status,
+        notes,
+      }, { idempotent: false }),
   },
 };

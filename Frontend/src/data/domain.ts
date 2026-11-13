@@ -514,3 +514,63 @@ export interface RevisionDiffResponse {
   changed_fields: string[];
   diff: Record<string, { before: unknown; after: unknown }>;
 }
+
+export interface ConsentPolicyItem {
+  category: string;
+  name: string;
+  description: string;
+  purpose: string;
+  is_required: boolean;
+  current_version: string;
+  summary_points: string[];
+  retention_period_days: number;
+  requires_supervision: boolean;
+}
+
+export interface ChildConsentPermissionItem {
+  category: string;
+  name: string;
+  description: string;
+  purpose: string;
+  is_required: boolean;
+  status: 'granted' | 'declined' | 'withdrawn' | 'pending';
+  policy_version: string;
+  granted_at: string | null;
+  declined_at: string | null;
+  revoked_at: string | null;
+  revocation_reason: string | null;
+  evidence_meta: Record<string, unknown> | null;
+}
+
+export interface ChildConsentOverview {
+  child_id: string;
+  child_name: string;
+  guardian_verified: boolean;
+  guardian_status: string;
+  pending_required_count: number;
+  permissions: ChildConsentPermissionItem[];
+}
+
+export interface GuardianVerificationInfo {
+  id: string;
+  child_id: string;
+  guardian_user_id: string;
+  verification_status: 'verified' | 'pending' | 'rejected' | 'disputed';
+  relationship: string;
+  disputed_reason?: string | null;
+}
+
+export interface ConsentEventItem {
+  id: string;
+  child_id: string;
+  user_id: string;
+  user_role: string;
+  center_id: string;
+  decision: string;
+  purpose: string;
+  policy_version: string;
+  recorded_at: string;
+  method: string;
+  evidence?: Record<string, unknown> | null;
+  reason?: string | null;
+}

@@ -1553,6 +1553,69 @@
    "method": "POST",
    "relative_path": "/audit/history/{resource}/{resource_id}/restore",
    "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/consent/policies",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/consent/children/{child_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/consent/children/{child_id}/grant",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/consent/children/{child_id}/decline",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/consent/children/{child_id}/withdraw",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/consent/children/{child_id}/history",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/consent/children/{child_id}/guardianship",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/consent/children/{child_id}/guardianship/dispute",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/consent/children/{child_id}/guardianship/resolve",
+   "declared_prefix": ""
   }
  ]
 }

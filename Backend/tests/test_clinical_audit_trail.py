@@ -10,7 +10,7 @@ from app.services.clinical_history import (
     get_revision_diff,
     restore_revision,
 )
-from tests.test_backend import bootstrap
+from test_backend import bootstrap
 
 
 def test_redact_sensitive_strips_credentials():

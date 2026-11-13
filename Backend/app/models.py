@@ -627,3 +627,50 @@ class AiGenerationRun(Base,IdTsMixin):
     output_hash: Mapped[str|None]=mapped_column(String(64),nullable=True)
     draft_id: Mapped[str|None]=mapped_column(String(24),ForeignKey('ai_drafts.id',ondelete='RESTRICT'),nullable=True)
     error_code: Mapped[str|None]=mapped_column(String(80),nullable=True)
+
+
+class ConsentDocument(Base, IdTsMixin):
+    __tablename__ = 'consent_documents'
+    version: Mapped[str] = mapped_column(String(32), index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    summary: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    is_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    effective_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    center_id: Mapped[str|None] = mapped_column(String(24), ForeignKey('users.id', ondelete='SET NULL'), nullable=True, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ChildConsent(Base, IdTsMixin):
+    __tablename__ = 'child_consents'
+    __table_args__ = (UniqueConstraint('child_id', 'category', name='uq_child_consent_category'),)
+    center_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='RESTRICT'), index=True)
+    child_id: Mapped[str] = mapped_column(String(24), ForeignKey('children.id', ondelete='RESTRICT'), index=True)
+    guardian_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='RESTRICT'), index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(20), default='pending', index=True)
+    purpose: Mapped[str] = mapped_column(String(120))
+    policy_version: Mapped[str] = mapped_column(String(32), default='v1.0')
+    granted_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    effective_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revocation_reason: Mapped[str|None] = mapped_column(Text, nullable=True)
+    method: Mapped[str] = mapped_column(String(40), default='digital_app_auth')
+    evidence_meta: Mapped[dict] = mapped_column(JSONType, default=dict)
+
+
+class GuardianVerification(Base, IdTsMixin):
+    __tablename__ = 'guardian_verifications'
+    __table_args__ = (UniqueConstraint('child_id', 'guardian_id', name='uq_child_guardian_verification'),)
+    center_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='RESTRICT'), index=True)
+    child_id: Mapped[str] = mapped_column(String(24), ForeignKey('children.id', ondelete='RESTRICT'), index=True)
+    guardian_id: Mapped[str] = mapped_column(String(24), ForeignKey('users.id', ondelete='RESTRICT'), index=True)
+    relationship: Mapped[str] = mapped_column(String(40), default='parent')
+    verification_status: Mapped[str] = mapped_column(String(20), default='verified', index=True)
+    verified_by: Mapped[str|None] = mapped_column(String(24), ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    verified_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dispute_reason: Mapped[str|None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str|None] = mapped_column(Text, nullable=True)
+    document_url: Mapped[str|None] = mapped_column(Text, nullable=True)
+

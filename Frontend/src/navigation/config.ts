@@ -272,6 +272,15 @@ const SIDEBAR_AND_MORE_CATALOG: readonly CatalogNavItem[] = [
     icon: 'diet',
     roles: ['center_head', 'therapist', 'lead_therapist', 'dietician'],
   },
+  {
+    id: 'consent',
+    section: 'care',
+    label: 'Parent Consent',
+    description: 'Digital consent, permissions, and guardian verification',
+    href: '/(app)/consent',
+    icon: 'lock',
+    roles: ['parent', 'center_head', 'lead_therapist', 'therapist', 'dietician', 'clinical_psychologist', 'platform_admin'],
+  },
 
   // Centre & Platform Operations
   {
@@ -866,6 +875,18 @@ const ROUTE_RULES: readonly RouteRule[] = [
     detailRoute: false,
     showBackOnDesktop: false,
     activeNavHref: '/(app)/audit',
+    mobileFallbackHref: '/(app)/more',
+    fallbackBackHref: '/(app)/more',
+  },
+  {
+    pattern: /^\/consent$/,
+    exactPath: '/consent',
+    allowedRoles: ['parent', 'center_head', 'lead_therapist', 'therapist', 'dietician', 'clinical_psychologist', 'platform_admin'],
+    title: 'Parent Consent',
+    subtitle: 'Permissions & Guardian Verification',
+    detailRoute: false,
+    showBackOnDesktop: false,
+    activeNavHref: '/(app)/consent',
     mobileFallbackHref: '/(app)/more',
     fallbackBackHref: '/(app)/more',
   },

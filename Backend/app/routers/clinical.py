@@ -751,7 +751,10 @@ def video_create(request:Request,video:UploadFile=File(...),title:str=Form(...),
     user=get_current_user(request,request.headers.get('authorization'),db)
     if identity!=(user.id,center_id_for(user),user.role):
         raise AppError(409,'ACCESS_CHANGED','Your access changed during upload. Refresh before trying again')
-    if child_id:get_child(db,user,child_id,True)
+    if child_id:
+        get_child(db,user,child_id,True)
+        from ..services.consent import check_consent
+        check_consent(db, child_id, 'photo_video', raise_error=True)
     for field,ident,cls in [('linked_concern_id',linked_concern_id,models.Concern),('linked_alert_id',linked_alert_id,models.Alert),('linked_review_id',linked_review_id,models.Review)]:
         if ident:
             record=_item(db,cls,user,ident)

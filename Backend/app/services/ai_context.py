@@ -13,7 +13,7 @@ def require_provider_consent(child,provider):
     consent=child.consent_record or {}
     restricted=(get_settings().production_like or (get_settings().public_test_mode and consent.get('synthetic_data') is not True)
                 or provider!='gemini' or 'external_ai_providers' in consent)
-    if restricted and consent.get('allow_external_ai') is not True:
+    if (restricted or consent.get('allow_external_ai') is False) and consent.get('allow_external_ai') is not True:
         raise AppError(403,'AI_CONSENT_REQUIRED','Guardian permission is required before sending child information to the AI provider')
     providers=consent.get('external_ai_providers',['gemini'] if consent.get('allow_external_ai') is True else [])
     if restricted and (not isinstance(providers,list) or provider not in providers):
