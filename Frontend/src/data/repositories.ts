@@ -265,12 +265,14 @@ export const data = {
   chat: {
     config: () => api.get<AssistantConfig>('/chatbot/config'),
     threads: () => api.get<ChatThread[]>('/chatbot'),
-    open: (childId?: string, childName?: string, title?: string, newThread = false) =>
-      api.post<ChatThread>(
-        '/chatbot/thread',
-        { child_id: childId ?? null, child_name: childName ?? null, title: title ?? null, new_thread: newThread },
-        { idempotent: false }
-      ),
+    open: (childId?: string, childName?: string, title?: string, newThread = false) => {
+      const payload: Record<string, unknown> = {};
+      if (childId) payload.child_id = childId;
+      if (childName) payload.child_name = childName;
+      if (title) payload.title = title;
+      if (newThread) payload.new_thread = true;
+      return api.post<ChatThread>('/chatbot/thread', payload, { idempotent: false });
+    },
     messages: (id: string) => api.get<ChatMessage[]>(`/chatbot/thread/${encodeURIComponent(id)}/messages`),
     send: (id: string, message: string, inputMode: 'text' | 'speech' = 'text') =>
       api.post<ChatMessage>(`/chatbot/thread/${encodeURIComponent(id)}/messages`, { message, input_mode: inputMode }),
