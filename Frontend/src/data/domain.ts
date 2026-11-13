@@ -472,3 +472,45 @@ export function sessionCentreDate(session: Session): string {
   }
   return `${instant.toISOString().slice(0,16).replace('T',' ')} UTC`;
 }
+
+export interface AuditLogItem {
+  id: string;
+  actor_id?: string | null;
+  actor_name: string;
+  actor_role: string;
+  action: string;
+  entity_type?: string | null;
+  target_id?: string | null;
+  center_id: string;
+  timestamp: string;
+  outcome: 'success' | 'failure';
+  request_id?: string | null;
+  details: Record<string, unknown>;
+}
+
+export interface ClinicalRevisionItem {
+  id: string;
+  resource: string;
+  resource_id: string;
+  child_id?: string | null;
+  operation: 'create' | 'update' | 'delete';
+  changed_fields: string[];
+  actor_id?: string | null;
+  actor_name: string;
+  actor_role: string;
+  created_at: string;
+  correction_reason?: string | null;
+  changes: Record<string, { before: unknown; after: unknown }>;
+  record_snapshot: Record<string, unknown>;
+}
+
+export interface RevisionDiffResponse {
+  resource: string;
+  resource_id: string;
+  v1_id: string;
+  v1_label: string;
+  v2_id?: string | null;
+  v2_label: string;
+  changed_fields: string[];
+  diff: Record<string, { before: unknown; after: unknown }>;
+}

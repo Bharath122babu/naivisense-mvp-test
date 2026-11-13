@@ -200,6 +200,8 @@ def create(data:ChildCreate=Body(...),actor=Depends(require_roles("center_head")
     db.flush()
     from ..services.recurrence import ensure_next_sessions
     recurrence=ensure_next_sessions(db,c,actor)
+    from ..services.audit import record_audit
+    record_audit(db, actor=actor, action='child.created', resource='children', target_id=c.id, details={'name': c.name, 'parent_id': c.parent_id})
     return commit_result(db,{**child_dict(db,c),'recurrence':recurrence},201)
 
 @router.get("/deleted")

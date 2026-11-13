@@ -29,6 +29,9 @@ import type {
   FollowUpOption,
   GoogleCalendarStatus,
   TherapistDocumentType,
+  AuditLogItem,
+  ClinicalRevisionItem,
+  RevisionDiffResponse,
 } from './domain';
 import { paths } from './paths';
 
@@ -294,5 +297,20 @@ export const data = {
     generateReinforcementActivities: (childId: string) => api.post<AiDraftRecord>('/ai/reinforcement-activities', { child_id: childId }),
     generateInsights: (childId: string) => api.post<AiDraftRecord>('/ai/insights-v2', { child_id: childId }),
     approveDraft: (draftId: string) => api.patch<AiDraftRecord>(`/ai/drafts/${encodeURIComponent(draftId)}/approve`),
+  },
+  audit: {
+    logs: (params?: { entity_type?: string; action?: string; actor_id?: string; from_date?: string; to_date?: string; page?: number; per_page?: number }) =>
+      api.get<{ items: AuditLogItem[]; total: number; page: number; pages: number }>('/audit/logs', params),
+    one: (id: string) => api.get<AuditLogItem>(`/audit/logs/${encodeURIComponent(id)}`),
+    revisions: (resource: string, resourceId: string, page?: number) =>
+      api.get<ClinicalRevisionItem[]>(`/audit/history/${encodeURIComponent(resource)}/${encodeURIComponent(resourceId)}`, page ? { page } : undefined),
+    diff: (resource: string, resourceId: string, v1Id: string, v2Id?: string) =>
+      api.get<RevisionDiffResponse>(`/audit/history/${encodeURIComponent(resource)}/${encodeURIComponent(resourceId)}/diff`, { v1_id: v1Id, ...(v2Id ? { v2_id: v2Id } : {}) }),
+    restore: (resource: string, resourceId: string, revisionId: string, reason: string) =>
+      api.post<{ success: boolean; message: string; restored_fields: string[]; resource: string; resource_id: string; revision_id: string }>(
+        `/audit/history/${encodeURIComponent(resource)}/${encodeURIComponent(resourceId)}/restore`,
+        { revision_id: revisionId, reason },
+        { idempotent: false }
+      ),
   },
 };

@@ -346,6 +346,15 @@ const SIDEBAR_AND_MORE_CATALOG: readonly CatalogNavItem[] = [
     icon: 'activity',
     roles: ['center_head'],
   },
+  {
+    id: 'audit',
+    section: 'operations',
+    label: 'Audit & History',
+    description: 'Clinical record revision history and security audit trail',
+    href: '/(app)/audit',
+    icon: 'shield',
+    roles: ['center_head', 'lead_therapist', 'therapist', 'dietician', 'clinical_psychologist', 'platform_admin'],
+  },
 ];
 
 function mapCatalogItems(role: Role, items: readonly CatalogNavItem[]): NavLink[] {
@@ -845,6 +854,18 @@ const ROUTE_RULES: readonly RouteRule[] = [
     detailRoute: false,
     showBackOnDesktop: false,
     activeNavHref: '/(app)/reference-jobs',
+    mobileFallbackHref: '/(app)/more',
+    fallbackBackHref: '/(app)/more',
+  },
+  {
+    pattern: /^\/audit$/,
+    exactPath: '/audit',
+    allowedRoles: ['center_head', 'lead_therapist', 'therapist', 'dietician', 'clinical_psychologist', 'platform_admin'],
+    title: 'Audit & History',
+    subtitle: 'Clinical Record Trail',
+    detailRoute: false,
+    showBackOnDesktop: false,
+    activeNavHref: '/(app)/audit',
     mobileFallbackHref: '/(app)/more',
     fallbackBackHref: '/(app)/more',
   },

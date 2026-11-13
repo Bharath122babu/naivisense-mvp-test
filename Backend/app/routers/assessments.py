@@ -101,6 +101,8 @@ def create(
     )
     db.add(a)
     db.flush()
+    from ..services.audit import record_audit
+    record_audit(db, actor=actor, action="assessment.created", resource="assessments", target_id=a.id, details={"type": a.type, "overall_score_pct": a.overall_score_pct, "child_id": a.child_id})
     return commit_result(db, assessment_dict(a), 201)
 
 @router.get("")

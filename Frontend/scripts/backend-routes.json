@@ -1518,6 +1518,41 @@
    "method": "DELETE",
    "relative_path": "/videos/{i}/assign/{cid}",
    "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/audit/logs",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/audit/logs/{log_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/audit/history/{resource}/{resource_id}",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "GET",
+   "relative_path": "/audit/history/{resource}/{resource_id}/diff",
+   "declared_prefix": ""
+  },
+  {
+   "router": "",
+   "file": "openapi",
+   "method": "POST",
+   "relative_path": "/audit/history/{resource}/{resource_id}/restore",
+   "declared_prefix": ""
   }
  ]
 }
